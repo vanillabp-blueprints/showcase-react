@@ -133,3 +133,58 @@ test('TL-009 the follow-up column shows only for All open', async ({ page }) => 
   await primaryFilters(page).getByRole('button', { name: /^Closed/ }).click();
   await expect(headings).not.toContainText(['Follow-up']);
 });
+
+test('TL-010 the ended column shows only for Closed', async ({ page }) => {
+  const businessId = `B-${randomUUID().slice(0, 8)}`;
+  await reportEndedUserTask(page.request, { businessId, assignee: 'jane' }, 'completed');
+  const headings = page.getByRole('table', { name: 'All tasks' }).locator('thead th');
+
+  await page.goto('/tasks');
+  await expect(headings).not.toContainText(['Ended']);
+  await primaryFilters(page).getByRole('button', { name: /^All open/ }).click();
+  await expect(headings).not.toContainText(['Ended']);
+
+  await primaryFilters(page).getByRole('button', { name: /^Closed/ }).click();
+  await expect(headings.last()).toHaveText('Ended');
+  await expect(rowsOf(page, 'All tasks').filter({ hasText: businessId }).locator('td[data-column="ended"]')).not.toBeEmpty();
+});
+
+test('TL-021 a task on follow-up leaves Open until its day', async ({ page }) => {
+  const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  await reportUserTask(page.request, { assignee: 'jane', title: { en: 'Put aside until next week' }, followUpDate: inTheFuture(7) });
+  await reportUserTask(page.request, { assignee: 'jane', title: { en: 'Its day has come' }, followUpDate: yesterday });
+  await reportUserTask(page.request, { assignee: 'jane', title: { en: 'Never put aside' } });
+
+  await page.goto('/tasks');
+
+  const titles = rowsOf(page, 'All tasks').locator('td[data-column="title"]');
+  await expect(titles).toHaveText(['Its day has come', 'Never put aside']);
+  await primaryFilters(page).getByRole('button', { name: /^All open/ }).click();
+  await expect(titles).toHaveText(['Put aside until next week', 'Its day has come', 'Never put aside']);
+});
+
+test('TL-028 the status line is a footer that does not scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 500 });
+  for (let task = 0; task < 20; task++) {
+    await reportUserTask(page.request, { assignee: 'jane', title: { en: `Task ${task + 1}` } });
+  }
+
+  await page.goto('/tasks');
+
+  const rows = rowsOf(page, 'All tasks');
+  await expect(rows).toHaveCount(20);
+  const footer = page.locator('footer[data-status-line]');
+  await expect(footer).toBeInViewport({ ratio: 1 });
+  const before = await footer.boundingBox();
+
+  // Only the rows scroll, the page does not.
+  const grid = page.locator('[data-list-grid]');
+  await grid.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  await expect(rows.last()).toBeInViewport();
+  expect(await page.evaluate(() => document.scrollingElement!.scrollTop)).toBe(0);
+  await expect(footer).toBeInViewport({ ratio: 1 });
+  expect(await footer.boundingBox()).toEqual(before);
+  // The footer stands below the last row.
+  const lastRow = await rows.last().boundingBox();
+  expect(before!.y).toBeGreaterThanOrEqual(lastRow!.y + lastRow!.height - 1);
+});
