@@ -33,20 +33,31 @@ function askForThePage(list: TaskListName, userTasksRequest: UserTasksRequest) {
 export interface TaskPage {
   userTasks: UserTask[];
   totalElements?: number;
+  // Counts the loads that failed, so the list shows each failure.
+  failedLoads: number;
 }
 
 // The first page of a task list for the primary filter the user chose. It loads again when the user
-// opens another list or chooses another primary filter.
+// opens another list or chooses another primary filter, also after a load failed. A failed load
+// shows no rows. A lost login is no failure: the client loads the page again for the login.
 export function useTaskPage(list: TaskListName, primaryFilter: UserTaskRetrieveMode): TaskPage {
-  const [page, setPage] = useState<TaskPage>({ userTasks: [] });
+  const [page, setPage] = useState<TaskPage>({ userTasks: [], failedLoads: 0 });
 
   useEffect(() => {
     let isStillWanted = true;
-    askForThePage(list, { pageNumber: 0, pageSize, mode: primaryFilter }).then((answer) => {
+    askForThePage(list, { pageNumber: 0, pageSize, mode: primaryFilter }).then(
+      (answer) => {
         if (isStillWanted) {
-          setPage({ userTasks: answer.userTasks, totalElements: answer.page.totalElements });
+          setPage((earlier) => ({ ...earlier, userTasks: answer.userTasks, totalElements: answer.page.totalElements }));
         }
-      });
+      },
+      (error: unknown) => {
+        console.warn('A page of the task list could not be loaded.', error);
+        if (isStillWanted) {
+          setPage((earlier) => ({ userTasks: [], failedLoads: earlier.failedLoads + 1 }));
+        }
+      },
+    );
     return () => {
       isStillWanted = false;
     };

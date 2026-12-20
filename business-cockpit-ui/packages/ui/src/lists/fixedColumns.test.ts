@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { columnsOfTheList, fixedTaskColumns, sortPathOf } from './fixedColumns';
+import { columnsOfTheList, filterPathOf, fixedTaskColumns, sortPathOf } from './fixedColumns';
 
 const moduleColumn = (path: string, priority: number, show = true) => ({ path, priority, show });
 
@@ -23,13 +23,25 @@ describe('COL-015 the columns of a list', () => {
   });
 });
 
-describe('COL-021 the sort path of a fixed column', () => {
-  it('names the language for a text per language and the sort field for a person', () => {
-    const byName = (name: string) => fixedTaskColumns.find((column) => column.name === name)!;
+describe('COL-021 the paths of the fixed columns', () => {
+  it('are the paths the end-to-end test of COL-021 sends, in the order of Q-TASK-COLUMNS', () => {
+    expect(fixedTaskColumns.map((column) => [sortPathOf(column, 'en'), filterPathOf(column, 'en')])).toEqual([
+      ['id', 'id'],
+      ['businessId', 'businessId'],
+      ['workflowTitle.en', 'workflowTitle.en'],
+      ['title.en', 'title.en'],
+      ['dueDate', 'dueDate'],
+      ['assignee.sort,assignee.id', 'assignee.fulltext'],
+      ['candidateUsers.sort,candidateUsers.id', 'candidateUsers.fulltext'],
+      ['note', 'note'],
+      ['followUpDate', 'followUpDate'],
+      ['endedAt', 'endedAt'],
+    ]);
+  });
 
-    expect(sortPathOf(byName('caseKind'), 'de')).toBe('workflowTitle.de');
-    expect(sortPathOf(byName('title'), 'en')).toBe('title.en');
-    expect(sortPathOf(byName('assignee'), 'en')).toBe('assignee.sort,assignee.id');
-    expect(sortPathOf(byName('due'), 'en')).toBe('dueDate');
+  it('name the language of the user for a text per language', () => {
+    const caseKind = fixedTaskColumns.find((column) => column.name === 'caseKind')!;
+
+    expect(sortPathOf(caseKind, 'de')).toBe('workflowTitle.de');
   });
 });

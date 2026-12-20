@@ -46,8 +46,14 @@ export function App() {
   return (
     <AppInformationContext.Provider value={appInformation}>
       <CurrentUserContext.Provider value={user}>
-        <AppHeader appInformation={appInformation} user={user} />
-        <ScreenRoutes />
+        {/* The frame fills the window. A list keeps its header and its footer in sight and scrolls
+            only its rows; any other screen scrolls as a whole below the header. */}
+        <Box sx={{ display: 'flex', flexDirection: 'column', height: '100dvh' }}>
+          <AppHeader appInformation={appInformation} user={user} />
+          <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column' }}>
+            <ScreenRoutes />
+          </Box>
+        </Box>
       </CurrentUserContext.Provider>
     </AppInformationContext.Provider>
   );

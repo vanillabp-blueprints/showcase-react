@@ -1,10 +1,12 @@
-import { Checkbox, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from '@mui/material';
+import { Checkbox, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material';
 import type { UserTask, UserTaskRetrieveMode } from '../api/generated/official-gui-api';
 import { textInLanguage, useLanguage, useTexts } from '../i18n/i18n';
 import { fixedTaskColumnsShownFor, type FixedTaskColumnName } from '../lists/fixedColumns';
 import { AssigneeCell } from '../lists/cells/AssigneeCell';
 import { CandidatesCell, CandidatesHeading, widthOfTheCandidatesColumn } from '../lists/cells/CandidatesCell';
 import { DateCell } from '../lists/cells/DateCell';
+import { ListError } from '../lists/ListError';
+import { ListGrid } from '../lists/ListGrid';
 import { ListSurface } from '../lists/ListSurface';
 import { TaskTitleLink } from './TaskTitleLink';
 import { useTaskPage, type TaskListName } from './useTaskPage';
@@ -50,12 +52,12 @@ export function TaskList({ list }: { list: TaskListName }) {
   const texts = useTexts();
   const primaryFilter = defaultPrimaryFilter;
   const columns = fixedTaskColumnsShownFor(primaryFilter);
-  const { userTasks } = useTaskPage(list, primaryFilter);
+  const { userTasks, failedLoads } = useTaskPage(list, primaryFilter);
 
   return (
     <ListSurface>
-      <TableContainer>
-        <Table size="small" stickyHeader aria-label={texts(list === 'myTasks' ? 'lists.myTasks' : 'lists.allTasks')}>
+      <ListGrid>
+        <Table size="small" stickyHeader sx={{ '& th, & td': { whiteSpace: 'nowrap' } }} aria-label={texts(list === 'myTasks' ? 'lists.myTasks' : 'lists.allTasks')}>
           <TableHead>
             <TableRow>
               {columns.map(({ name, heading }) => (
@@ -77,7 +79,8 @@ export function TaskList({ list }: { list: TaskListName }) {
             ))}
           </TableBody>
         </Table>
-      </TableContainer>
+      </ListGrid>
+      <ListError attempt={failedLoads} />
     </ListSurface>
   );
 }

@@ -3,6 +3,7 @@
 // required field gets 400.
 
 import { expect, test } from '@playwright/test';
+import { fieldsTheCockpitAlsoRequires } from './bpms-api.ts';
 import { readOpenApiFile } from './openapi-files.ts';
 
 type Schema = {
@@ -62,7 +63,10 @@ for (const { path, method, operation } of operations) {
   const pathValues = Object.fromEntries(
     [...path.matchAll(/\{([^}]+)\}/g)].map(([, name]) => [name, `${operation.operationId}-${name}`]));
   const url = `${bpmsApiFile.servers[0].url}${path.replace(/\{([^}]+)\}/g, (_match, name: string) => pathValues[name])}`;
-  const body = smallestValidBody(operation.requestBody!.content['application/json'].schema as Schema, pathValues);
+  const body = {
+    ...smallestValidBody(operation.requestBody!.content['application/json'].schema as Schema, pathValues),
+    ...Object.fromEntries((fieldsTheCockpitAlsoRequires[operation.operationId] ?? []).map((name) => [name, `${name}-1`])),
+  };
   const successStatus = Number(Object.keys(operation.responses).find((status) => status.startsWith('2')));
   const firstRequiredField = Object.keys(body)[0];
 
@@ -76,6 +80,12 @@ for (const { path, method, operation } of operations) {
     const invalidAnswer = await request.fetch(url, { method, data: bodyWithoutRequiredField });
     expect(invalidAnswer.status()).toBe(400);
     expect(await invalidAnswer.text()).toContain(`'${firstRequiredField}' is missing`);
+
+    for (const alsoRequired of fieldsTheCockpitAlsoRequires[operation.operationId] ?? []) {
+      const { [alsoRequired]: _missing, ...bodyWithoutIt } = body;
+      const answerWithoutIt = await request.fetch(url, { method, data: bodyWithoutIt });
+      expect(answerWithoutIt.status(), `the cockpit also requires '${alsoRequired}'`).toBe(400);
+    }
   });
 }
 

@@ -66,6 +66,19 @@ export function fixedTaskColumnsShownFor(primaryFilter: UserTaskRetrieveMode) {
   return fixedTaskColumns.filter(({ showsFor }) => !showsFor || showsFor(primaryFilter));
 }
 
+// What a filter on a column searches. A text per language is searched in the language of the user,
+// and a person in the field `fulltext`, which the server stores for every person.
+export function filterPathOf({ path, type }: { path: string; type?: string }, language: string) {
+  switch (type) {
+    case 'i18n':
+      return `${path}.${language}`;
+    case 'person':
+      return `${path}.fulltext`;
+    default:
+      return path;
+  }
+}
+
 // The part of a column of a workflow module that decides where it stands in the list.
 export interface ModuleColumnPlace {
   path: string;

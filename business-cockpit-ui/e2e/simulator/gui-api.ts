@@ -14,6 +14,7 @@ import type {
   WorkflowModule,
   WorkflowRetrieveMode,
 } from './generated/official-gui-api/types.gen.ts';
+import { inTheOrderOfTheCockpit, matchesAllSearchQueries, whyThePathsAreRefused, type PathsOfAQuery } from './list-query.ts';
 import type { RegisteredWorkflowModule, SimulatorStore, StoredUserTask, StoredWorkflow } from './store.ts';
 import { testUserById, type TestUser } from './users.ts';
 
@@ -203,31 +204,26 @@ function userTaskAsTheCockpitAnswersIt(store: SimulatorStore, userTask: StoredUs
   } as UserTask;
 }
 
-// Like the cockpit: without \`sort\` the rows come by due date, a task without one at the back, and
-// then by the time of creation and the id, so a page is the same twice.
-const farFuture = '9999-12-31T23:59:59Z';
-
-function inTheOrderOfTheCockpit(first: StoredUserTask, second: StoredUserTask) {
-  return (first.dueDate ?? farFuture).localeCompare(second.dueDate ?? farFuture)
-    || first.createdAt.localeCompare(second.createdAt)
-    || first.userTaskId.localeCompare(second.userTaskId);
-}
-
-// One page of a task list. Search queries, \`sort\` and module ids are not simulated yet; a test
-// which needs them adds them here.
+// One page of a task list, sorted and filtered like the cockpit does it. Module ids are not
+// simulated yet; a test which needs them adds them here.
 function pageOfUserTasks(store: SimulatorStore, user: TestUser, list: UserTaskList, body: unknown, initialTimestamp: string | null): GuiApiAnswer {
-  const request = body as { pageNumber?: number; pageSize?: number; mode?: UserTaskRetrieveMode } | undefined;
+  const request = body as (PathsOfAQuery & { pageNumber?: number; pageSize?: number; mode?: UserTaskRetrieveMode; sortAscending?: boolean }) | undefined;
   const pageSize = request?.pageSize;
   const pageNumber = request?.pageNumber ?? 0;
   const mode = request?.mode ?? 'OpenTasksWithFollowUp';
   if (typeof pageSize !== 'number' || pageSize < 1 || pageNumber < 0 || !userTaskModes.includes(mode)) {
     return badRequest;
   }
+  const refusal = whyThePathsAreRefused(request ?? {});
+  if (refusal) {
+    return { status: 400, json: { message: refusal } };
+  }
   const now = initialTimestamp ?? new Date().toISOString();
   const groups = new Set(store.groupsWithHierarchy(user.groups));
   const rows = [...store.userTasks.values()]
     .filter((userTask) => userTaskIsVisible(userTask, user.id, groups, list) && userTaskMatchesMode(userTask, mode, now))
-    .sort(inTheOrderOfTheCockpit);
+    .filter((userTask) => matchesAllSearchQueries(userTask, request?.searchQueries))
+    .sort(inTheOrderOfTheCockpit(request?.sort, request?.sortAscending));
   const page: UserTasks = {
     serverTimestamp: now,
     page: { number: pageNumber, size: pageSize, totalElements: rows.length, totalPages: Math.ceil(rows.length / pageSize) },

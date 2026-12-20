@@ -17,7 +17,7 @@ export function ListSurface({ children }: { children: ReactNode }) {
   const lookOfThePage = (theme: Theme) =>
     isWhite(theme.palette.background.default) ? { backgroundColor: white } : frostedGlass;
   return (
-    <Paper variant="outlined" data-list-surface sx={[lookOfThePage, { overflow: 'hidden' }]}>
+    <Paper variant="outlined" data-list-surface sx={[lookOfThePage, { overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }]}>
       {children}
     </Paper>
   );

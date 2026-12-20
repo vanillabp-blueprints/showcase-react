@@ -1,0 +1,130 @@
+// Sorting and filtering of a list, with the rules of the cockpit. A path names a field of the
+// document the cockpit stores, never a field of the JSON it answers: a person is stored with `id`,
+// `fulltext` and `sort`. A path outside the fields of the list is refused with 400.
+
+import type { SearchQuery } from './generated/official-gui-api/types.gen.ts';
+import type { StoredUserTask } from './store.ts';
+import { testUserById } from './users.ts';
+
+// The fields of a user task that the cockpit stores under the name of the API. `uiUri`,
+// `workflowModuleUri` and `read` are computed when the cockpit answers, so no path reaches them.
+const fieldsOfTheTaskList = new Set([
+  'id', 'version', 'initiator', 'createdAt', 'updatedAt', 'endedAt', 'endReason', 'suspendedAt', 'suspendedBy',
+  'note', 'workflowModuleId', 'comment', 'bpmnProcessId', 'bpmnProcessVersion', 'workflowTitle', 'workflowId',
+  'businessId', 'title', 'bpmnTaskId', 'taskDefinition', 'taskDefinitionTitle', 'uiUriType', 'assignee',
+  'candidateUsers', 'candidateGroups', 'dueDate', 'followUpDate', 'details', 'detailsFulltextSearch',
+]);
+
+const partOfAPath = /^[A-Za-z0-9_]+$/;
+const partOfAPathBelowDetails = /^[A-Za-z0-9_-]+$/;
+const fieldsHoldingAList = ['candidateGroups', 'candidateUsers'];
+
+function isAPathOfTheList(path: string) {
+  const [field, ...rest] = path.split('.');
+  if (!fieldsOfTheTaskList.has(field)) {
+    return false;
+  }
+  const pattern = field === 'details' ? partOfAPathBelowDetails : partOfAPath;
+  return (field !== 'details' || rest.length > 0) && rest.every((part) => pattern.test(part));
+}
+
+export type PathsOfAQuery = { sort?: string; searchQueries?: SearchQuery[] };
+
+// The message of the cockpit for a sort or a filter it refuses, or undefined when all paths hold.
+export function whyThePathsAreRefused({ sort, searchQueries = [] }: PathsOfAQuery) {
+  if (sort !== undefined) {
+    const paths = sort.split(',');
+    if (paths.length > 5 || sort.length > 500) {
+      return "The request is not valid: 'sort' names at most five paths in at most 500 characters.";
+    }
+    if (!paths.every(isAPathOfTheList)) {
+      return "The request is not valid: 'sort' may only name fields of the list or keys below 'details.'.";
+    }
+    const listFields = new Set(paths.map((path) => path.split('.')[0]).filter((field) => fieldsHoldingAList.includes(field)));
+    if (listFields.size > 1) {
+      return "The request is not valid: 'sort' may name only one of the fields 'candidateGroups' and 'candidateUsers' at a time.";
+    }
+  }
+  if (searchQueries.some(({ path }) => path !== undefined && !isAPathOfTheList(path))) {
+    return "The request is not valid: 'searchQueries.path' may only name fields of the list or keys below 'details.'.";
+  }
+  return undefined;
+}
+
+// A person as the cockpit stores it. The application builds `sort`; the simulator takes the long
+// form of the name.
+function storedPerson(userId: string) {
+  const user = testUserById(userId);
+  const display = user ? `${user.firstName} ${user.lastName}` : userId;
+  return { id: userId, fulltext: `${display} ${user?.email ?? ''}`.trim(), sort: user ? `${user.lastName} ${user.firstName}` : userId };
+}
+
+function storedDocument(userTask: StoredUserTask): Record<string, unknown> {
+  return {
+    ...userTask,
+    id: userTask.userTaskId,
+    assignee: userTask.assignee ? storedPerson(userTask.assignee) : undefined,
+    candidateUsers: (userTask.candidateUsers ?? []).map(storedPerson),
+  };
+}
+
+// The values at a path. A field that holds a list gives the values of all its entries.
+function valuesAt(document: unknown, path: string): unknown[] {
+  return path.split('.').reduce<unknown[]>(
+    (values, part) => values
+      .flatMap((value) => (Array.isArray(value) ? value : [value]))
+      .map((value) => (value !== null && typeof value === 'object' ? (value as Record<string, unknown>)[part] : undefined))
+      .filter((value) => value !== undefined),
+    [document],
+  ).flatMap((value) => (Array.isArray(value) ? value : [value]));
+}
+
+function textsOf(values: unknown[]) {
+  return values.map((value) => (typeof value === 'object' ? JSON.stringify(value) : String(value)));
+}
+
+function matches(document: unknown, { path, query, caseInsensitive }: SearchQuery) {
+  const texts = path === undefined
+    ? textsOf([...valuesAt(document, 'detailsFulltextSearch'), ...valuesAt(document, 'note')])
+    : textsOf(valuesAt(document, path));
+  const wanted = caseInsensitive ? query.toLowerCase() : query;
+  return texts.some((text) => (caseInsensitive ? text.toLowerCase() : text).includes(wanted));
+}
+
+// Entries with the same path are joined with OR, entries with different paths with AND. Entries
+// without a path count as one more path.
+export function matchesAllSearchQueries(userTask: StoredUserTask, searchQueries: SearchQuery[] = []) {
+  const document = storedDocument(userTask);
+  const paths = new Set(searchQueries.map(({ path }) => path));
+  return [...paths].every((path) => searchQueries
+    .filter((searchQuery) => searchQuery.path === path)
+    .some((searchQuery) => matches(document, searchQuery)));
+}
+
+// Like the cockpit: the paths of `sort` first, then its own order, which keeps paging stable. A task
+// without a due date counts as due in the far future, so it comes last.
+const farFuture = '9999-12-31T23:59:59Z';
+
+function firstValueAt(document: unknown, path: string) {
+  const [value] = valuesAt(document, path);
+  if (path === 'dueDate') {
+    return (value as string | undefined) ?? farFuture;
+  }
+  return value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+}
+
+export function inTheOrderOfTheCockpit(sort: string | undefined, sortAscending = true) {
+  const pathsSent = sort ? sort.split(',') : ['dueDate'];
+  const addedByTheCockpit = ['dueDate', 'createdAt', 'id'].filter((path) => !pathsSent.includes(path));
+  return (first: StoredUserTask, second: StoredUserTask) => {
+    const firstDocument = storedDocument(first);
+    const secondDocument = storedDocument(second);
+    for (const [index, path] of [...pathsSent, ...addedByTheCockpit].entries()) {
+      const order = String(firstValueAt(firstDocument, path)).localeCompare(String(firstValueAt(secondDocument, path)));
+      if (order !== 0) {
+        return index < pathsSent.length && !sortAscending ? -order : order;
+      }
+    }
+    return 0;
+  };
+}

@@ -270,3 +270,138 @@ test('COL-015 fixed columns stay and a module column does not replace one', asyn
   await expect(rowsOf(page, 'All tasks')).toHaveCount(2);
   await expect(headings).toHaveText(fixedHeadings);
 });
+
+test('COL-017 a wide list scrolls horizontally with its header', async ({ page, loginAs }) => {
+  await page.setViewportSize({ width: 600, height: 700 });
+  await loginAs('jane');
+  const businessId = newBusinessId();
+  await reportUserTask(page.request, { businessId, assignee: 'jane', title: { en: 'A task with a rather long title to read' } });
+
+  await page.goto('/tasks');
+
+  const grid = page.locator('[data-list-grid]');
+  const notesHeading = grid.locator('th[data-column="notes"]');
+  const notesCell = rowsOf(page, 'All tasks').first().locator('td[data-column="notes"]');
+  await expect(notesCell).toBeAttached();
+  const sizes = await grid.evaluate((element) => ({ scrollWidth: element.scrollWidth, clientWidth: element.clientWidth }));
+  expect(sizes.scrollWidth).toBeGreaterThan(sizes.clientWidth);
+  const cellBefore = await notesCell.boundingBox();
+
+  await grid.evaluate((element) => { element.scrollLeft = 150; });
+  await expect.poll(async () => (await notesCell.boundingBox())?.x).toBe((cellBefore?.x ?? 0) - 150);
+
+  // The heading moved sideways with its column.
+  const cellAfter = await notesCell.boundingBox();
+  expect((await notesHeading.boundingBox())?.x).toBe(cellAfter?.x);
+  // The header stays at the top of the list while it moves sideways.
+  await expect(grid.locator('thead')).toBeVisible();
+});
+
+test('COL-018 room for both scroll bars is reserved', async ({ page, loginAs }) => {
+  await loginAs('jane');
+  await page.goto('/tasks');
+  const grid = page.locator('[data-list-grid]');
+  await expect(grid.locator('thead th').first()).toBeVisible();
+  const style = await grid.evaluate((element) => ({
+    gutter: getComputedStyle(element).scrollbarGutter,
+    overflowX: getComputedStyle(element).overflowX,
+  }));
+  expect(style.gutter).toBe('stable');
+  expect(style.overflowX).toBe('scroll');
+  const emptySize = await grid.evaluate((element) => ({ width: element.clientWidth, height: element.clientHeight }));
+
+  // A full page of rows needs the vertical scroll bar, and the list keeps its inner size.
+  for (let task = 0; task < 20; task++) {
+    await reportUserTask(page.request, { assignee: 'jane' });
+  }
+  await page.getByRole('button', { name: /^My tasks/ }).click();
+  await page.getByRole('button', { name: /^All tasks/ }).click();
+  await expect(rowsOf(page, 'All tasks')).toHaveCount(20);
+  const fullSize = await grid.evaluate((element) => ({
+    width: element.clientWidth,
+    height: element.clientHeight,
+    scrolls: element.scrollHeight > element.clientHeight,
+  }));
+  expect(fullSize.scrolls).toBe(true);
+  expect({ width: fullSize.width, height: fullSize.height }).toEqual(emptySize);
+});
+
+test('COL-019 no date with a time shows the T', async ({ page, loginAs }) => {
+  await loginAs('jane');
+  const businessId = newBusinessId();
+  const dueDate = '2031-03-04T10:30:00.000Z';
+  await reportUserTask(page.request, { businessId, assignee: 'jane', dueDate });
+
+  await page.goto('/tasks');
+
+  const due = rowsOf(page, 'All tasks').filter({ hasText: businessId }).locator('td[data-column="due"] span');
+  await due.hover();
+  const tooltip = page.getByRole('tooltip');
+  const expected = await page.evaluate((value) => {
+    const date = new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(new Date(value));
+    const time = new Intl.DateTimeFormat('en', { timeStyle: 'short' }).format(new Date(value));
+    return `${date} ${time}`;
+  }, dueDate);
+  await expect(tooltip).toHaveText(expected);
+  expect(await page.locator('main').innerText()).not.toMatch(/\dT\d/);
+  expect(await tooltip.innerText()).not.toMatch(/\dT\d/);
+});
+
+test('COL-021 each fixed column sorts and filters by its GUI API path', async ({ page, loginAs }) => {
+  await loginAs('jane');
+  for (const title of ['Bravo', 'Alpha', 'Charlie']) {
+    await reportUserTask(page.request, { assignee: 'jane', title: { en: title }, workflowTitle: { en: `${title} case` } });
+  }
+  const listOf = async (query: object) => page.request.post('/gui/api/v1/usertask', {
+    data: { pageNumber: 0, pageSize: 20, mode: 'OpenTasksWithFollowUp', ...query },
+  });
+
+  // The paths of the fixed columns of `Q-TASK-COLUMNS` in the GUI API. `fixedColumns.test.ts` proves
+  // that the user interface derives exactly these from its columns.
+  const pathsOfTheFixedColumns = [
+    { column: 'id', sort: 'id', filter: 'id' },
+    { column: 'business id', sort: 'businessId', filter: 'businessId' },
+    { column: 'case kind', sort: 'workflowTitle.en', filter: 'workflowTitle.en' },
+    { column: 'title', sort: 'title.en', filter: 'title.en' },
+    { column: 'due', sort: 'dueDate', filter: 'dueDate' },
+    { column: 'assignee', sort: 'assignee.sort,assignee.id', filter: 'assignee.fulltext' },
+    { column: 'candidate users', sort: 'candidateUsers.sort,candidateUsers.id', filter: 'candidateUsers.fulltext' },
+    { column: 'notes', sort: 'note', filter: 'note' },
+    { column: 'follow-up', sort: 'followUpDate', filter: 'followUpDate' },
+    { column: 'ended', sort: 'endedAt', filter: 'endedAt' },
+  ];
+  for (const { column, sort, filter } of pathsOfTheFixedColumns) {
+    const sorted = await listOf({ sort, sortAscending: true });
+    expect(sorted.status(), `sort by the column ${column}`).toBe(200);
+    const filtered = await listOf({ searchQueries: [{ path: filter, query: 'a', caseInsensitive: true }] });
+    expect(filtered.status(), `filter by the column ${column}`).toBe(200);
+  }
+  // The case kind is the case title, so it sorts by `workflowTitle` in the language of the user.
+  const byCaseKind = await (await listOf({ sort: 'workflowTitle.en', sortAscending: false })).json();
+  expect(byCaseKind.userTasks.map((userTask: { title: { en: string } }) => userTask.title.en)).toEqual(['Charlie', 'Bravo', 'Alpha']);
+  // A path made up from the heading is refused, as by the cockpit.
+  expect((await listOf({ sort: 'caseKind' })).status()).toBe(400);
+});
+
+test('TL-033 a failed list keeps toolbar and status line and shows a toast', async ({ page, loginAs }) => {
+  await loginAs('jane');
+  const businessId = newBusinessId();
+  await reportUserTask(page.request, { businessId, assignee: 'jane' });
+  await page.route('**/gui/api/v1/usertask', (route) => route.fulfill({ status: 500, body: 'database is down' }));
+
+  await page.goto('/tasks');
+
+  const toast = page.getByRole('alert');
+  await expect(toast).toHaveText('The list could not be loaded. Please try again.');
+  await expect(toast).not.toContainText('500');
+  await expect(toast).not.toContainText('database');
+  const table = page.getByRole('table', { name: 'All tasks' });
+  await expect(table.locator('thead th').first()).toBeVisible();
+  await expect(rowsOf(page, 'All tasks')).toHaveCount(0);
+
+  // The next action that loads the list tries again.
+  await page.unroute('**/gui/api/v1/usertask');
+  await page.getByRole('button', { name: /^My tasks/ }).click();
+  await page.getByRole('button', { name: /^All tasks/ }).click();
+  await expect(rowsOf(page, 'All tasks').filter({ hasText: businessId })).toHaveCount(1);
+});

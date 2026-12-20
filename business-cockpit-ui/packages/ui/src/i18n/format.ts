@@ -4,7 +4,6 @@
 
 const numberFormats = new Map<string, Intl.NumberFormat>();
 const dateFormats = new Map<string, Intl.DateTimeFormat>();
-const dateTimeFormats = new Map<string, Intl.DateTimeFormat>();
 const timeFormats = new Map<string, Intl.DateTimeFormat>();
 
 function formatOf<T>(formats: Map<string, T>, language: string, create: () => T) {
@@ -26,10 +25,11 @@ export function formatDate(language: string, value: Date | string) {
     .format(new Date(value));
 }
 
-// A point in time, for example when a case was created.
+// A point in time, for example when a case was created: the date, a space and the time. Some
+// languages put a comma or the word "at" between them, and the ISO form puts a `T` there. The list
+// shows the same form in every place, so it builds it from both parts.
 export function formatDateTime(language: string, value: Date | string) {
-  return formatOf(dateTimeFormats, language, () => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }))
-    .format(new Date(value));
+  return `${formatDate(language, value)} ${formatTime(language, value)}`;
 }
 
 // The hour and the minute of a point in time, for example a due date of today.

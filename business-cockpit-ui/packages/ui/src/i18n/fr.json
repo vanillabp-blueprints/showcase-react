@@ -21,6 +21,7 @@
   "lists.allTasks": "Toutes les tâches",
   "lists.cases": "Dossiers",
   "lists.myTasks": "Mes tâches",
+  "lists.notLoaded": "La liste n'a pas pu être chargée. Veuillez réessayer.",
   "menu.email": "E-mail : {email}",
   "menu.groups": "Groupes : {groups}",
   "menu.languages": "Langue",

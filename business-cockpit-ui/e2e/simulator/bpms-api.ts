@@ -48,12 +48,23 @@ function patternOf(path: string) {
   return { pathPattern: new RegExp(`^${pattern}$`), pathParameterNames };
 }
 
+// Fields the cockpit refuses to miss, although the file does not mark them as required. A module
+// registers the address the cockpit forwards its parts to, and the cockpit answers 400 without it.
+export const fieldsTheCockpitAlsoRequires: Record<string, string[]> = {
+  registerWorkflowModule: ['uri'],
+};
+
+function withTheFieldsTheCockpitAlsoRequires(operationId: string, schema: object) {
+  const alsoRequired = fieldsTheCockpitAlsoRequires[operationId];
+  return alsoRequired ? { allOf: [schema, { required: alsoRequired }] } : schema;
+}
+
 export const bpmsApiOperations: BpmsApiOperation[] = Object.entries(bpmsApiFile.paths).flatMap(
   ([path, operationsOfPath]) => Object.entries(operationsOfPath).map(([method, operation]) => ({
     method: method.toUpperCase(),
     ...patternOf(path),
     operationId: operation.operationId,
-    validateBody: ajv.compile(bodySchemaOf(operation)),
+    validateBody: ajv.compile(withTheFieldsTheCockpitAlsoRequires(operation.operationId, bodySchemaOf(operation))),
   })),
 );
 

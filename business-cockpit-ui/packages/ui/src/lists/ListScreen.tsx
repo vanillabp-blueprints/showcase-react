@@ -16,7 +16,7 @@ export function ListScreen({ name }: { name: TextKey }) {
   useDocumentTitle(texts(name));
   const tasksOfTheScreen = taskListOfTheScreen[name];
   return (
-    <Box component="main" sx={{ padding: 2 }}>
+    <Box component="main" sx={{ padding: 2, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
       <Typography variant="h5" component="h1">
         {texts(name)}
       </Typography>

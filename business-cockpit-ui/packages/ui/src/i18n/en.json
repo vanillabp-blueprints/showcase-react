@@ -21,6 +21,7 @@
   "lists.allTasks": "All tasks",
   "lists.cases": "Cases",
   "lists.myTasks": "My tasks",
+  "lists.notLoaded": "The list could not be loaded. Please try again.",
   "menu.email": "Email: {email}",
   "menu.groups": "Groups: {groups}",
   "menu.languages": "Language",

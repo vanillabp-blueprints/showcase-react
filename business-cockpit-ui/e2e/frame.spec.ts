@@ -508,8 +508,9 @@ test('I18N-005 numbers and dates follow the chosen language', async ({ page, log
   expect(formatDate('de', christmasEve)).toBe('24.12.2026');
   expect(formatDate('fr', christmasEve)).toBe('24 déc. 2026');
   expect(formatDate('es', christmasEve)).toBe('24 dic 2026');
-  expect(formatDateTime('en', christmasEve)).toMatch(/^Dec 24, 2026, 6:30\sPM$/);
-  expect(formatDateTime('de', christmasEve)).toBe('24.12.2026, 18:30');
+  // A date with a time is the date, a space and the time (COL-019).
+  expect(formatDateTime('en', christmasEve)).toMatch(/^Dec 24, 2026 6:30\sPM$/);
+  expect(formatDateTime('de', christmasEve)).toBe('24.12.2026 18:30');
   expect(formatNumber('es', 1234567)).toBe('1.234.567');
 });
 
