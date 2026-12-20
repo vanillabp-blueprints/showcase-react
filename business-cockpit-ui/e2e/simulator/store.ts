@@ -30,6 +30,8 @@ export interface StoredWorkflow extends Partial<WorkflowUpdatedEvent> {
 
 export interface RegisteredWorkflowModule extends RegisterWorkflowModuleEvent {
   workflowModuleId: string;
+  // Counts the registrations of the module: the first one is 0, each later one adds 1.
+  version: number;
 }
 
 // Fields of a report that describe the event and not the record.
@@ -42,14 +44,50 @@ export class SimulatorStore {
   readonly workflowModules = new Map<string, RegisteredWorkflowModule>();
   readonly userTasks = new Map<string, StoredUserTask>();
   readonly workflows = new Map<string, StoredWorkflow>();
+  // The last report which created, updated or ended a user task, exactly as it came in.
+  private readonly lastReportsOfUserTasks = new Map<string, object>();
+
+  lastReportOfUserTask(userTaskId: string) {
+    return this.lastReportsOfUserTasks.get(userTaskId);
+  }
 
   registerWorkflowModule(workflowModuleId: string, registration: RegisterWorkflowModuleEvent) {
-    this.workflowModules.set(workflowModuleId, { ...registration, workflowModuleId });
+    const earlierRegistration = this.workflowModules.get(workflowModuleId);
+    const version = earlierRegistration ? earlierRegistration.version + 1 : 0;
+    this.workflowModules.set(workflowModuleId, { ...registration, workflowModuleId, version });
+  }
+
+  // The groups of a user, completed by the group hierarchies of all registered modules, as the
+  // cockpit does it: a member of `group` gets each of its `targets` as well.
+  groupsWithHierarchy(groups: string[]) {
+    const allGroups = new Set(groups);
+    const hierarchies = [...this.workflowModules.values()].flatMap((module) => module.groupHierarchy ?? []);
+    let grown = true;
+    while (grown) {
+      grown = false;
+      for (const { group, targets } of hierarchies) {
+        for (const target of group && allGroups.has(group) ? targets ?? [] : []) {
+          grown ||= !allGroups.has(target);
+          allGroups.add(target);
+        }
+      }
+    }
+    return [...allGroups];
+  }
+
+  // A module which registered groups is listed for a member of one of them. A module which
+  // registered no groups, or an empty list, is listed for nobody.
+  workflowModulesVisibleTo(groups: string[]) {
+    const allGroups = new Set(this.groupsWithHierarchy(groups));
+    return [...this.workflowModules.values()]
+      .filter((module) => (module.accessibleToGroups ?? []).some((group) => allGroups.has(group)))
+      .sort((first, second) => first.workflowModuleId.localeCompare(second.workflowModuleId));
   }
 
   // A creation, an update and an end all carry the whole task. An end may overtake the creation;
   // then the task starts at `createdAt` of the end, or at its timestamp.
   reportUserTask(report: UserTaskUpdatedEvent & { createdAt?: string }, end?: EndReason) {
+    this.lastReportsOfUserTasks.set(report.userTaskId, report);
     const known = this.userTasks.get(report.userTaskId);
     const userTask: StoredUserTask = {
       ...known,

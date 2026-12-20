@@ -1,0 +1,72 @@
+// The paths of the dev shell simulator API that belong to the simulator alone: the choice of a
+// made-up user below `/dev-shell/user`, and what a test reads below `/simulator-api`.
+// They follow `dev-shell-simulator-api.yaml` of the Business Cockpit. None needs a login.
+
+import { workflowModuleAsTheCockpitAnswersIt } from './gui-api.ts';
+import type { SimulatorStore } from './store.ts';
+import { testUserById, testUsers, type TestUser } from './users.ts';
+
+export const signOutUserId = '---';
+
+export interface DevShellAnswer {
+  status: number;
+  json?: unknown;
+  text?: string;
+  // The id of the user the login cookie names from now on, or null to remove the cookie.
+  signedInUserId?: string | null;
+}
+
+function asDevShellUser(user: TestUser) {
+  return { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, groups: user.groups };
+}
+
+export function answerDevShellRequest(
+  store: SimulatorStore,
+  currentUser: TestUser | undefined,
+  method: string,
+  path: string,
+  query: URLSearchParams,
+): DevShellAnswer | undefined {
+  if (method === 'GET' && path === '/dev-shell/user/all/id') {
+    return { status: 200, json: testUsers.map((user) => user.id) };
+  }
+  if (method === 'GET' && path === '/dev-shell/user/all') {
+    return { status: 200, json: testUsers.map(asDevShellUser) };
+  }
+  if (method === 'GET' && path === '/dev-shell/user/') {
+    return currentUser ? { status: 200, text: currentUser.id } : { status: 404 };
+  }
+  if (method === 'GET' && path === '/dev-shell/user/details') {
+    return currentUser ? { status: 200, json: asDevShellUser(currentUser) } : { status: 404 };
+  }
+  const userIdOfPath = /^\/dev-shell\/user\/([^/]*)$/.exec(path)?.[1];
+  if (userIdOfPath !== undefined) {
+    const userId = decodeURIComponent(userIdOfPath);
+    if (method === 'POST' && userId === signOutUserId) {
+      return { status: 200, signedInUserId: null };
+    }
+    if (method === 'POST' && userId.trim() === '') {
+      return { status: 400 };
+    }
+    const user = testUserById(userId);
+    if (method === 'GET') {
+      return user ? { status: 200, json: asDevShellUser(user) } : { status: 404 };
+    }
+    if (method === 'POST') {
+      return user ? { status: 200, signedInUserId: user.id } : { status: 404 };
+    }
+  }
+  if (method === 'GET' && path === '/simulator-api/workflow-module') {
+    const user = testUserById(query.get('user') ?? undefined);
+    if (!user) {
+      return { status: 404 };
+    }
+    return { status: 200, json: { modules: store.workflowModulesVisibleTo(user.groups).map(workflowModuleAsTheCockpitAnswersIt) } };
+  }
+  const reportedUserTaskId = /^\/simulator-api\/usertask\/([^/]+)\/report$/.exec(path)?.[1];
+  if (method === 'GET' && reportedUserTaskId) {
+    const report = store.lastReportOfUserTask(decodeURIComponent(reportedUserTaskId));
+    return report ? { status: 200, json: report } : { status: 404 };
+  }
+  return undefined;
+}

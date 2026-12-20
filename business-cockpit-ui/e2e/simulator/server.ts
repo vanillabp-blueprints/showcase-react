@@ -6,13 +6,42 @@
 
 import { createServer, request as forwardRequest, type IncomingMessage, type ServerResponse } from 'node:http';
 import { answerBpmsApiRequest, bpmsApiBasePath } from './bpms-api.ts';
+import { answerDevShellRequest, type DevShellAnswer } from './dev-shell-api.ts';
 import { answerGuiApiRequest, guiApiBasePath, officialGuiApiBasePath } from './gui-api.ts';
 import { SimulatorStore } from './store.ts';
+import { testUserById } from './users.ts';
 
 export const simulatorPort = Number(process.env.BC_SIMULATOR_PORT ?? 8079);
 const devServer = { host: '127.0.0.1', port: Number(process.env.BC_DEV_SERVER_PORT ?? 5173) };
 
 const store = new SimulatorStore();
+
+// The login cookie names the user signed in. The tests and the dev shells set it with
+// `POST /dev-shell/user/{userId}`.
+const loginCookieName = 'bc-simulator-user';
+
+function signedInUser(request: IncomingMessage) {
+  const cookies = (request.headers.cookie ?? '').split(';').map((cookie) => cookie.trim().split('='));
+  const userId = cookies.find(([name]) => name === loginCookieName)?.[1];
+  return testUserById(userId === undefined ? undefined : decodeURIComponent(userId));
+}
+
+function loginCookieHeader(userId: string | null) {
+  return userId === null
+    ? `${loginCookieName}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`
+    : `${loginCookieName}=${encodeURIComponent(userId)}; Path=/; HttpOnly; SameSite=Lax`;
+}
+
+function answerDevShell(response: ServerResponse, devShellAnswer: DevShellAnswer) {
+  if (devShellAnswer.signedInUserId !== undefined) {
+    response.setHeader('Set-Cookie', loginCookieHeader(devShellAnswer.signedInUserId));
+  }
+  if (devShellAnswer.text !== undefined) {
+    answerText(response, devShellAnswer.status, devShellAnswer.text);
+    return;
+  }
+  answerJson(response, devShellAnswer.status, devShellAnswer.json);
+}
 
 async function readJsonBody(request: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
@@ -67,7 +96,9 @@ function pathBelow(basePath: string, path: string) {
 
 async function answer(request: IncomingMessage, response: ServerResponse) {
   const method = request.method ?? 'GET';
-  const path = new URL(request.url ?? '/', 'http://simulator').pathname;
+  const url = new URL(request.url ?? '/', 'http://simulator');
+  const path = url.pathname;
+  const currentUser = signedInUser(request);
 
   const bpmsApiPath = pathBelow(bpmsApiBasePath, path);
   if (bpmsApiPath !== undefined) {
@@ -83,12 +114,23 @@ async function answer(request: IncomingMessage, response: ServerResponse) {
 
   const guiApiPath = pathBelow(guiApiBasePath, path) ?? pathBelow(officialGuiApiBasePath, path);
   if (guiApiPath !== undefined) {
-    const guiAnswer = answerGuiApiRequest(store, method, guiApiPath);
+    const guiAnswer = answerGuiApiRequest(store, currentUser, method, guiApiPath);
     if (guiAnswer) {
       answerJson(response, guiAnswer.status, guiAnswer.json);
       return;
     }
     console.error(`The simulator does not answer ${method} ${path} yet`);
+    answerText(response, 404);
+    return;
+  }
+
+  if (path.startsWith('/dev-shell/') || path.startsWith('/simulator-api/')) {
+    const devShellAnswer = answerDevShellRequest(store, currentUser, method, path, url.searchParams);
+    if (devShellAnswer) {
+      answerDevShell(response, devShellAnswer);
+      return;
+    }
+    console.error(`The simulator does not answer ${method} ${path}`);
     answerText(response, 404);
     return;
   }
