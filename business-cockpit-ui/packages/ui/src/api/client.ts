@@ -16,3 +16,18 @@ export function loadThePageAgainOnEvery401(client: Pick<Client, 'interceptors'>)
     return new Promise<Response>(() => {});
   });
 }
+
+// The generated client throws only the body of an answer which is not a success, without its
+// status. This error keeps the status, so a caller can tell "there is none" (404) from a fault.
+export class GuiApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly body: unknown,
+  ) {
+    super(`The GUI API answered ${status}.`);
+  }
+}
+
+export function keepTheStatusOfEveryError(client: Pick<Client, 'interceptors'>) {
+  client.interceptors.error.use((error, response) => (response ? new GuiApiError(response.status, error) : error));
+}

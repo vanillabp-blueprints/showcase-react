@@ -10,6 +10,9 @@ export default defineConfig({
   testDir: 'e2e',
   testMatch: '**/*.spec.ts',
   fullyParallel: false,
+  // All tests share the one simulator, its data in memory and the test users. Tests at the same
+  // time would change the settings and the counts another test looks at.
+  workers: 1,
   forbidOnly: !!process.env.CI,
   reporter: [['list']],
   use: {

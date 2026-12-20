@@ -9,7 +9,14 @@ import { reportUserTask, reportWorkflow } from './fixtures/reports.ts';
 
 test('PKG-054 the end-to-end tests run against the one TypeScript simulator', async ({ page, loginAs }) => {
   const consoleErrors: string[] = [];
-  page.on('console', (message) => message.type() === 'error' && consoleErrors.push(message.text()));
+  page.on('console', (message) => {
+    // A setting the user never wrote answers 404, and Chromium logs that answer as an error. It is
+    // the normal answer for a new user, so only this line is left out.
+    const isASettingNobodyWrote = message.location().url.includes('/app/current-user/settings/') && message.text().includes('404');
+    if (message.type() === 'error' && !isASettingNobodyWrote) {
+      consoleErrors.push(message.text());
+    }
+  });
   page.on('pageerror', (error) => consoleErrors.push(error.message));
   const appInformation = page.waitForResponse((response) => response.url().endsWith('/gui/api/v1/app/info'));
 

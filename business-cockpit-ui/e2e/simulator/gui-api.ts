@@ -32,6 +32,54 @@ const appInformation: AppInformation = {
 
 const unauthorized: GuiApiAnswer = { status: 401 };
 const badRequest: GuiApiAnswer = { status: 400 };
+const noContent: GuiApiAnswer = { status: 204 };
+
+// The rules of the cockpit for the settings of a user. A key holds letters, digits, `-`, `_` and
+// `:` only, because it becomes the name of a field in MongoDB. `_class` is reserved by the database
+// layer, as a key and as the name of a field at any depth of a value.
+const reservedName = '_class';
+const settingKeyPattern = /^[A-Za-z0-9_:-]{1,200}$/;
+
+function isStorableSettingKey(key: string) {
+  return settingKeyPattern.test(key) && key !== reservedName;
+}
+
+function isStorableValue(value: unknown): boolean {
+  if (Array.isArray(value)) {
+    return value.every(isStorableValue);
+  }
+  if (value !== null && typeof value === 'object') {
+    return Object.entries(value).every(([name, inner]) =>
+      name !== reservedName && !name.includes('.') && !name.startsWith('$') && isStorableValue(inner));
+  }
+  return true;
+}
+
+function isJson(body: unknown) {
+  return typeof body !== 'symbol';
+}
+
+function answerSettingRequest(store: SimulatorStore, user: TestUser, method: string, key: string, body: unknown): GuiApiAnswer | undefined {
+  if (!isStorableSettingKey(key)) {
+    return badRequest;
+  }
+  const settings = store.settingsOf(user.id);
+  switch (method) {
+    case 'GET':
+      return settings.has(key) ? { status: 200, json: settings.get(key) } : { status: 404 };
+    case 'PUT':
+      if (body === undefined || body === null || !isJson(body) || !isStorableValue(body)) {
+        return badRequest;
+      }
+      settings.set(key, body);
+      return noContent;
+    case 'DELETE':
+      settings.delete(key);
+      return noContent;
+    default:
+      return undefined;
+  }
+}
 
 // Who sees which user task, a short form of the views the cockpit ships. `/gui/api/v1` shows
 // everything the user may work on: the tasks assigned to the user, naming the user as a candidate,
@@ -168,6 +216,10 @@ export function answerGuiApiRequest(
   if (method === 'GET' && workflowModuleId) {
     const module = visibleModules().find(({ workflowModuleId: id }) => id === decodeURIComponent(workflowModuleId));
     return module ? { status: 200, json: workflowModuleAsTheCockpitAnswersIt(module) } : { status: 404 };
+  }
+  const settingKey = /^\/app\/current-user\/settings\/([^/]+)$/.exec(path)?.[1];
+  if (settingKey !== undefined) {
+    return answerSettingRequest(store, currentUser, method, decodeURIComponent(settingKey), body);
   }
   if (method === 'POST' && path === '/usertask/count') {
     return countUserTasks(store, currentUser, 'everything', body);

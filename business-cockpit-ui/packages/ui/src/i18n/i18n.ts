@@ -1,11 +1,13 @@
 // The texts of the user interface. Every text a user reads comes from a language file, one file per
 // language, and never from the code. A component asks for a text by its key with `useTexts`.
-import { createContext, createElement, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { AppInformation } from '../api/generated/cockpit-gui-api';
 import de from './de.json';
 import en from './en.json';
 import es from './es.json';
 import fr from './fr.json';
+import { languageSetting } from '../settings/settingKeys';
+import { settings } from '../settings/settingsService';
 import { formatDate, formatDateTime, formatNumber } from './format';
 
 export type TextKey = keyof typeof en;
@@ -46,18 +48,38 @@ export function translate(language: string, key: TextKey, values: Record<string,
 
 interface ChosenLanguage {
   language: string;
+  // The user chooses a language in the menu. The choice is kept as a setting of the user.
   chooseLanguage: (language: string) => void;
+  // The frame takes the language the user chose earlier, in this or another browser.
+  takeTheStoredLanguage: (offered: string[]) => Promise<void>;
 }
 
-const LanguageContext = createContext<ChosenLanguage>({ language: defaultLanguage, chooseLanguage: () => {} });
+const LanguageContext = createContext<ChosenLanguage>({
+  language: defaultLanguage,
+  chooseLanguage: () => {},
+  takeTheStoredLanguage: async () => {},
+});
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [language, chooseLanguage] = useState(defaultLanguage);
+  const [language, setLanguage] = useState(defaultLanguage);
   // Screen readers and the spelling of the browser follow the language of the page.
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
-  const chosenLanguage = useMemo(() => ({ language, chooseLanguage }), [language]);
+  const chooseLanguage = useCallback((chosen: string) => {
+    setLanguage(chosen);
+    settings.write(languageSetting, chosen);
+  }, []);
+  const takeTheStoredLanguage = useCallback(async (offered: string[]) => {
+    const stored = await settings.read<string>(languageSetting);
+    if (stored && offered.includes(stored)) {
+      setLanguage(stored);
+    }
+  }, []);
+  const chosenLanguage = useMemo(
+    () => ({ language, chooseLanguage, takeTheStoredLanguage }),
+    [language, chooseLanguage, takeTheStoredLanguage],
+  );
   return createElement(LanguageContext.Provider, { value: chosenLanguage }, children);
 }
 

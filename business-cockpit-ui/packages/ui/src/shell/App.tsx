@@ -5,7 +5,7 @@ import type { AppInformation } from '../api/generated/cockpit-gui-api';
 import type { User } from '../api/generated/official-gui-api';
 import { loadTheUserOrGoToTheLogin } from '../auth/currentUser';
 import { AppHeader } from '../header/AppHeader';
-import { useTexts } from '../i18n/i18n';
+import { languagesOffered, useLanguage, useTexts } from '../i18n/i18n';
 import { ScreenRoutes } from '../routes';
 import { AppInformationContext } from './appInformation';
 
@@ -17,13 +17,25 @@ export function App() {
   const texts = useTexts();
   const [appInformation, setAppInformation] = useState<AppInformation>();
   const [user, setUser] = useState<User>();
+  const [isLanguageKnown, setLanguageKnown] = useState(false);
+  const { takeTheStoredLanguage } = useLanguage();
 
   useEffect(() => {
     loginApi.appInformation().then(setAppInformation);
     loadTheUserOrGoToTheLogin().then(setUser);
   }, []);
 
-  if (!appInformation || !user) {
+  // The settings belong to the user, so they are read once the user is known. The screens wait
+  // for the language, so they do not show the default language for a moment first.
+  useEffect(() => {
+    if (appInformation && user) {
+      takeTheStoredLanguage(languagesOffered(appInformation))
+        .catch((error: unknown) => console.error('The language of the user could not be read, so the default language is used.', error))
+        .finally(() => setLanguageKnown(true));
+    }
+  }, [appInformation, user, takeTheStoredLanguage]);
+
+  if (!appInformation || !user || !isLanguageKnown) {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', marginTop: 8 }}>
         <CircularProgress aria-label={texts('app.loading')} />
