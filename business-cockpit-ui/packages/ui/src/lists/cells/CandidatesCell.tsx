@@ -25,12 +25,13 @@ export function CandidatesHeading() {
 
 interface CandidatesCellProps {
   candidates: Person[];
+  mayRemove: boolean;
   removeCandidate: (candidate: Person) => void;
 }
 
 // One person shows the icon of one person, several the icon of several people. On mouse-over the
 // list of all persons appears, each with a bin icon that removes the person from the task.
-export function CandidatesCell({ candidates, removeCandidate }: CandidatesCellProps) {
+export function CandidatesCell({ candidates, mayRemove, removeCandidate }: CandidatesCellProps) {
   const texts = useTexts();
   if (candidates.length === 0) {
     return null;
@@ -45,6 +46,7 @@ export function CandidatesCell({ candidates, removeCandidate }: CandidatesCellPr
           <IconButton
             size="small"
             color="inherit"
+            disabled={!mayRemove}
             aria-label={texts('actions.removeCandidate', { name: person.displayShort || person.display || person.id })}
             onClick={() => removeCandidate(person)}
           >

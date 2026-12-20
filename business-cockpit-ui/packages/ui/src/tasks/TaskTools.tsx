@@ -9,21 +9,29 @@ import { NoteEditor } from '../lists/NoteEditor';
 import { FollowUpDetails } from '../lists/tools/FollowUpTool';
 import { ProposeDetails } from '../lists/tools/ProposeTool';
 import { ReadTools } from '../lists/tools/ReadTool';
+import { tasksThatAllow, type TaskAction } from './actionAvailability';
 import type { TaskActions } from './taskActions';
 
 // The tools of a task list, the bulk actions of the interview (`Q-BULK-ACTIONS`). Each acts on the
-// selected rows, also when only one row is selected, and is disabled while no row is selected.
-export function TaskTools({ selectedTasks, actions }: { selectedTasks: UserTask[]; actions: TaskActions }) {
+// selected rows, also when only one row is selected. A tool is disabled while no selected row
+// allows its action, for example while no row is selected, or only ended tasks for a claim.
+interface TaskToolsProps {
+  selectedTasks: UserTask[];
+  actions: TaskActions;
+  claim: (userTasks: UserTask[]) => void;
+}
+
+export function TaskTools({ selectedTasks, actions, claim }: TaskToolsProps) {
   const texts = useTexts();
-  const nothingSelected = selectedTasks.length === 0;
+  const nothingAllows = (action: TaskAction) => tasksThatAllow(selectedTasks, action).length === 0;
 
   return (
     <ListToolbar>
-      <Tool label={texts('tools.claim')} icon={<AssignmentIndIcon />} isDisabled={nothingSelected} onClick={() => actions.claim(selectedTasks)} />
+      <Tool label={texts('tools.claim')} icon={<AssignmentIndIcon />} isDisabled={nothingAllows('claim')} onClick={() => claim(selectedTasks)} />
       <ToolWithDetails
         label={texts('tools.proposeTo')}
         icon={<PersonAddIcon />}
-        isDisabled={nothingSelected}
+        isDisabled={nothingAllows('propose')}
         details={(close) => (
           <ProposeDetails
             propose={(person) => {
@@ -33,11 +41,11 @@ export function TaskTools({ selectedTasks, actions }: { selectedTasks: UserTask[
           />
         )}
       />
-      <ReadTools isDisabled={nothingSelected} markAsRead={(isRead) => actions.markAsRead(selectedTasks, isRead)} />
+      <ReadTools isDisabled={nothingAllows('markAsRead')} markAsRead={(isRead) => actions.markAsRead(selectedTasks, isRead)} />
       <ToolWithDetails
         label={texts('tools.followUp')}
         icon={<EventIcon />}
-        isDisabled={nothingSelected}
+        isDisabled={nothingAllows('followUp')}
         details={(close) => (
           <FollowUpDetails
             setFollowUp={(timestamp) => {
@@ -50,7 +58,7 @@ export function TaskTools({ selectedTasks, actions }: { selectedTasks: UserTask[
       <ToolWithDetails
         label={texts('tools.note')}
         icon={<EditNoteIcon />}
-        isDisabled={nothingSelected}
+        isDisabled={nothingAllows('note')}
         details={(close) => (
           <NoteEditor
             note=""

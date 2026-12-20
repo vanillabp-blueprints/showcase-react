@@ -18,13 +18,15 @@ const claimCheckboxOnMouseOver = {
 interface AssigneeCellProps {
   assignee?: Person;
   taskTitle: string;
+  mayClaim: boolean;
   claim: () => void;
   giveBack: () => void;
 }
 
 // The assignee of a task, and the checkbox that claims the task. A task the user has claimed shows
-// the bar, and its checked checkbox gives the task back.
-export function AssigneeCell({ assignee, taskTitle, claim, giveBack }: AssigneeCellProps) {
+// the bar, and its checked checkbox gives the task back. The checkbox is disabled where the task
+// takes no claim, for example when it has ended.
+export function AssigneeCell({ assignee, taskTitle, mayClaim, claim, giveBack }: AssigneeCellProps) {
   const texts = useTexts();
   const currentUser = useCurrentUser();
   const isClaimedByTheUser = assignee?.id === currentUser.id;
@@ -34,6 +36,7 @@ export function AssigneeCell({ assignee, taskTitle, claim, giveBack }: AssigneeC
         size="small"
         className="claim-checkbox"
         checked={isClaimedByTheUser}
+        disabled={!mayClaim}
         onChange={isClaimedByTheUser ? giveBack : claim}
         sx={{ padding: 0.25 }}
         slotProps={{ input: { 'aria-label': texts('actions.claimTask', { title: taskTitle }) } }}

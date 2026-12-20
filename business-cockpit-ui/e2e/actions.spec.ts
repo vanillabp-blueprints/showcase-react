@@ -1,7 +1,7 @@
-import type { Page } from '@playwright/test';
+import { request as newRequestContext, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from './fixtures/login.ts';
-import { forgetAllUserTasksAndCases, reportUserTask } from './fixtures/reports.ts';
+import { forgetAllUserTasksAndCases, reportEndedUserTask, reportUserTask, suspendUserTask } from './fixtures/reports.ts';
 
 function newBusinessId() {
   return `B-${randomUUID().slice(0, 8)}`;
@@ -38,14 +38,22 @@ async function taskOnTheServer(page: Page, userTaskId: string) {
 
 // A fault in the browser shows as an error in its console, also when the screen looks right.
 let errorsInTheConsole: string[] = [];
+// The statuses a test provokes on purpose. Chromium logs each such answer as an error.
+let refusalsTheTestExpects: number[] = [];
+
+function expectRefusals(...statuses: number[]) {
+  refusalsTheTestExpects = statuses;
+}
 
 test.beforeEach(async ({ page, loginAs }) => {
   errorsInTheConsole = [];
+  refusalsTheTestExpects = [];
   page.on('console', (message) => {
     // A setting the user never wrote answers 404, and Chromium logs that answer as an error. It is
     // the normal answer for a new user, so only this line is left out.
     const isASettingNobodyWrote = message.location().url.includes('/app/current-user/settings/') && message.text().includes('404');
-    if (message.type() === 'error' && !isASettingNobodyWrote) {
+    const isAnExpectedRefusal = refusalsTheTestExpects.some((status) => message.text().includes(`status of ${status}`));
+    if (message.type() === 'error' && !isASettingNobodyWrote && !isAnExpectedRefusal) {
       errorsInTheConsole.push(message.text());
     }
   });
@@ -314,4 +322,178 @@ test.describe('in the time zone of Vienna', () => {
     expect((await taskOnTheServer(page, firstId)).followUpDate).toBeUndefined();
     expect((await taskOnTheServer(page, secondId)).followUpDate).toBeUndefined();
   });
+});
+
+// Another user acts at the same time, in a session of their own.
+async function actAs(userId: string, act: (request: Awaited<ReturnType<typeof newRequestContext.newContext>>) => Promise<void>) {
+  const request = await newRequestContext.newContext({ baseURL: 'http://127.0.0.1:8079' });
+  expect((await request.post(`/dev-shell/user/${userId}`)).status()).toBe(200);
+  await act(request);
+  await request.dispose();
+}
+
+function toastOf(page: Page) {
+  return page.locator('[data-action-toast]');
+}
+
+test('ACT-008 the effect shows once the server accepted it', async ({ page }) => {
+  const businessId = newBusinessId();
+  await reportUserTask(page.request, { businessId, candidateGroups: ['LOAN_OFFICERS'] });
+  let acceptTheClaim = () => {};
+  const claimAccepted = new Promise<void>((resolve) => {
+    acceptTheClaim = resolve;
+  });
+  await page.route('**/gui/api/v1/usertask/*/claim', async (route) => {
+    await claimAccepted;
+    await route.continue();
+  });
+
+  await page.goto('/tasks');
+  await selectRow(page, businessId);
+  await toolbarOf(page).getByRole('button', { name: 'Claim' }).click();
+  // While the server has not answered, the row shows no change.
+  await page.waitForTimeout(300);
+  await expect(cellOf(page, businessId, 'assignee')).not.toContainText('Jane');
+
+  // Once the server accepted the claim, the row shows it at once, without the update stream.
+  acceptTheClaim();
+  await expect(cellOf(page, businessId, 'assignee')).toContainText('Jane', { timeout: 1000 });
+});
+
+test('ACT-009 actions are disabled for an ended task', async ({ page }) => {
+  const businessId = newBusinessId();
+  await reportEndedUserTask(page.request, { businessId, assignee: 'jane', candidateUsers: ['mary'] }, 'completed');
+
+  await page.goto('/tasks');
+  await page.getByRole('group', { name: 'Show tasks' }).getByRole('button', { name: /^Closed/ }).click();
+  await selectRow(page, businessId);
+
+  const toolbar = toolbarOf(page);
+  for (const tool of ['Claim', 'Propose to', 'Follow-up', 'Note']) {
+    await expect(toolbar.getByRole('button', { name: tool })).toBeDisabled();
+  }
+  for (const tool of ['Mark as read', 'Mark as unread']) {
+    await expect(toolbar.getByRole('button', { name: tool })).toBeEnabled();
+  }
+  await toolbar.getByRole('button', { name: 'Mark as read' }).click();
+  await expect(rowOf(page, businessId)).toHaveAttribute('data-unread', 'false');
+
+  // The cells of the row offer no change either: claim, give back, remove candidate and the note.
+  await cellOf(page, businessId, 'assignee').hover();
+  await expect(cellOf(page, businessId, 'assignee').getByRole('checkbox')).toBeDisabled();
+  await expect(cellOf(page, businessId, 'notes').getByRole('button')).toBeDisabled();
+  await cellOf(page, businessId, 'candidateUsers').getByRole('img', { name: 'One candidate' }).hover();
+  await expect(page.getByRole('tooltip').getByRole('button', { name: 'Remove Mary' })).toBeDisabled();
+});
+
+test('ACT-010 a failed action does not reveal whether the task exists', async ({ page }) => {
+  expectRefusals(404);
+  const businessId = newBusinessId();
+  await reportUserTask(page.request, { businessId, candidateGroups: ['LOAN_OFFICERS'] });
+
+  await page.goto('/tasks');
+  await expect(rowOf(page, businessId)).toBeVisible();
+  // The task is gone before the user acts.
+  await forgetAllUserTasksAndCases(page.request);
+  await cellOf(page, businessId, 'assignee').hover();
+  await cellOf(page, businessId, 'assignee').getByRole('checkbox').click();
+
+  await expect(toastOf(page)).toHaveText('The action could not be done. Please try again.');
+  await expect(toastOf(page)).not.toContainText(/exist|found|404|access|permission/i);
+});
+
+test('ACT-012 claiming the task of another user always asks', async ({ page }) => {
+  const first = newBusinessId();
+  const second = newBusinessId();
+  const third = newBusinessId();
+  const free = newBusinessId();
+  const firstId = await reportUserTask(page.request, { businessId: first, assignee: 'mary', candidateGroups: ['LOAN_OFFICERS'] });
+  await reportUserTask(page.request, { businessId: second, assignee: 'john', candidateGroups: ['LOAN_OFFICERS'] });
+  await reportUserTask(page.request, { businessId: third, assignee: 'mary', candidateGroups: ['LOAN_OFFICERS'] });
+  await reportUserTask(page.request, { businessId: free, candidateGroups: ['LOAN_OFFICERS'] });
+  const question = page.getByRole('dialog', { name: 'Claim tasks of colleagues?' });
+
+  await page.goto('/tasks');
+
+  // One task: on no, nothing is sent.
+  await cellOf(page, first, 'assignee').hover();
+  await cellOf(page, first, 'assignee').getByRole('checkbox').click();
+  await expect(question).toContainText('The task is held by a colleague. Claim it and take it away from your colleague?');
+  await expect(question.getByRole('checkbox')).toHaveCount(0);
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  await expect(question).toBeHidden();
+  expect((await taskOnTheServer(page, firstId)).assignee?.id).toBe('mary');
+
+  // The same task again: it asks again, and on yes the claim goes out.
+  await cellOf(page, first, 'assignee').hover();
+  await cellOf(page, first, 'assignee').getByRole('checkbox').click();
+  await question.getByRole('button', { name: 'Claim' }).click();
+  await expect(cellOf(page, first, 'assignee')).toContainText('Jane');
+  expect((await taskOnTheServer(page, firstId)).assignee?.id).toBe('jane');
+
+  // Several selected tasks: one question with the number of tasks colleagues hold.
+  await selectRow(page, second);
+  await selectRow(page, third);
+  await selectRow(page, free);
+  await toolbarOf(page).getByRole('button', { name: 'Claim' }).click();
+  await expect(question).toContainText(
+    '2 of the selected tasks are held by colleagues. Claim them as well and take them away from your colleagues?');
+  await question.getByRole('button', { name: 'Claim' }).click();
+  await expect(cellOf(page, second, 'assignee')).toContainText('Jane');
+  await expect(cellOf(page, third, 'assignee')).toContainText('Jane');
+  await expect(cellOf(page, free, 'assignee')).toContainText('Jane');
+});
+
+test('ACT-013 a 409 reads the task again and says why', async ({ page }) => {
+  expectRefusals(409);
+  const suspended = newBusinessId();
+  const ended = newBusinessId();
+  const suspendedId = await reportUserTask(page.request, { businessId: suspended, candidateGroups: ['LOAN_OFFICERS'] });
+  const endedId = await reportUserTask(page.request, { businessId: ended, candidateGroups: ['LOAN_OFFICERS'] });
+
+  await page.goto('/tasks');
+  await expect(rowOf(page, suspended)).toHaveAttribute('data-row-state', 'active');
+
+  // Suspended behind the back of the list.
+  await suspendUserTask(page.request, suspendedId);
+  await cellOf(page, suspended, 'assignee').hover();
+  await cellOf(page, suspended, 'assignee').getByRole('checkbox').click();
+  await expect(toastOf(page)).toHaveText('The task was suspended in the meantime. Its row shows it now.');
+  await expect(rowOf(page, suspended)).toHaveAttribute('data-row-state', 'suspended');
+  await toastOf(page).getByRole('button', { name: 'Close' }).click();
+
+  // Ended behind the back of the list.
+  const endReport = await page.request.post(`/bpms/api/v1_1/usertask/${endedId}/completed`, {
+    data: {
+      id: `event-${randomUUID()}`, userTaskId: endedId, timestamp: new Date().toISOString(), businessId: ended, candidateGroups: ['LOAN_OFFICERS'],
+      workflowModuleId: 'test-module', bpmnProcessId: 'test-process', taskDefinition: 'check', title: { en: 'Check the order' }, uiUriPath: '/', uiUriType: 'ES_MODULES',
+    },
+  });
+  expect(endReport.status()).toBe(200);
+  await selectRow(page, ended);
+  await toolbarOf(page).getByRole('button', { name: 'Note' }).click();
+  await page.getByRole('dialog', { name: 'Note' }).getByLabel('Note').fill('Too late');
+  await page.getByRole('dialog', { name: 'Note' }).getByRole('button', { name: 'Save note' }).click();
+  await expect(toastOf(page)).toHaveText('The task has ended in the meantime. Its row shows it now.');
+  await expect(rowOf(page, ended)).toHaveAttribute('data-row-state', 'completed');
+  await expect(cellOf(page, ended, 'notes')).not.toContainText('Too late');
+});
+
+test('ACT-015 a 400 of give back says another user holds the task', async ({ page }) => {
+  expectRefusals(400);
+  const businessId = newBusinessId();
+  const userTaskId = await reportUserTask(page.request, { businessId, assignee: 'jane', candidateGroups: ['LOAN_OFFICERS', 'LOAN_APPROVAL_USERS'] });
+
+  await page.goto('/tasks');
+  await expect(cellOf(page, businessId, 'assignee')).toContainText('Jane');
+  // Mary claims the task in the meantime.
+  await actAs('mary', async (request) => {
+    expect((await request.patch(`/gui/api/v1/usertask/${userTaskId}/claim`)).status()).toBe(200);
+  });
+
+  await cellOf(page, businessId, 'assignee').hover();
+  await cellOf(page, businessId, 'assignee').getByRole('checkbox').click();
+  await expect(toastOf(page)).toHaveText('Another user holds the task now, so you cannot give it back.');
+  await expect(cellOf(page, businessId, 'assignee')).toContainText('Mary');
+  expect((await taskOnTheServer(page, userTaskId)).assignee?.id).toBe('mary');
 });

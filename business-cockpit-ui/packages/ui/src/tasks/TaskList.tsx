@@ -15,6 +15,8 @@ import { defaultPrimaryFilter, PrimaryFilter } from '../lists/PrimaryFilter';
 import { useSelection, type Selection } from '../lists/selection';
 import { StatusLine } from '../lists/StatusLine';
 import { ActionToast } from './ActionToast';
+import { mayActOn } from './actionAvailability';
+import { useClaimThatAsksFirst } from './ConfirmClaimDialog';
 import { useTaskActions, type TaskActions } from './taskActions';
 import { TaskTools } from './TaskTools';
 import { useChosenPrimaryFilter } from './useChosenPrimaryFilter';
@@ -27,9 +29,10 @@ interface TaskCellProps {
   userTask: UserTask;
   selection: Selection;
   actions: TaskActions;
+  claim: (userTasks: UserTask[]) => void;
 }
 
-function TaskCell({ column, userTask, selection, actions }: TaskCellProps) {
+function TaskCell({ column, userTask, selection, actions, claim }: TaskCellProps) {
   const texts = useTexts();
   const { language } = useLanguage();
   const title = textInLanguage(userTask.title, language) ?? userTask.id;
@@ -56,16 +59,28 @@ function TaskCell({ column, userTask, selection, actions }: TaskCellProps) {
         <AssigneeCell
           assignee={userTask.assignee}
           taskTitle={title}
-          claim={() => actions.claim([userTask])}
+          mayClaim={mayActOn(userTask, 'claim')}
+          claim={() => claim([userTask])}
           giveBack={() => actions.giveBack(userTask)}
         />
       );
     case 'candidateUsers':
       return (
-        <CandidatesCell candidates={userTask.candidateUsers ?? []} removeCandidate={(candidate) => actions.removeCandidate(userTask, candidate)} />
+        <CandidatesCell
+          candidates={userTask.candidateUsers ?? []}
+          mayRemove={mayActOn(userTask, 'removeCandidate')}
+          removeCandidate={(candidate) => actions.removeCandidate(userTask, candidate)}
+        />
       );
     case 'notes':
-      return <NoteCell note={userTask.note} taskTitle={title} writeNote={(text) => actions.writeNote([userTask], text)} />;
+      return (
+        <NoteCell
+          note={userTask.note}
+          taskTitle={title}
+          mayWrite={mayActOn(userTask, 'note')}
+          writeNote={(text) => actions.writeNote([userTask], text)}
+        />
+      );
     case 'followUp':
       return <DateCell value={userTask.followUpDate} />;
     case 'ended':
@@ -90,11 +105,12 @@ export function TaskList({ list }: { list: TaskListName }) {
   const [toast, setToast] = useState<string>();
   const closeToast = useCallback(() => setToast(undefined), []);
   const actions = useTaskActions(rows, setToast);
+  const { claim, dialog: questionBeforeClaim } = useClaimThatAsksFirst(actions.claim);
   const { counts, mouseOverClosed } = usePrimaryFilterCounts(list, primaryFilter ?? defaultPrimaryFilter, totalElements);
 
   return (
     <ListSurface>
-      <TaskTools selectedTasks={selectedTasks} actions={actions} />
+      <TaskTools selectedTasks={selectedTasks} actions={actions} claim={claim} />
       <ListGrid>
         <Table
           size="small"
@@ -122,7 +138,7 @@ export function TaskList({ list }: { list: TaskListName }) {
               >
                 {columns.map(({ name }) => (
                   <TableCell key={name} data-column={name} sx={widthOf(name)}>
-                    <TaskCell column={name} userTask={userTask} selection={selection} actions={actions} />
+                    <TaskCell column={name} userTask={userTask} selection={selection} actions={actions} claim={claim} />
                   </TableCell>
                 ))}
               </ListRow>
@@ -142,6 +158,7 @@ export function TaskList({ list }: { list: TaskListName }) {
       />
       <ListError attempt={failedLoads} />
       <ActionToast message={toast} close={closeToast} />
+      {questionBeforeClaim}
     </ListSurface>
   );
 }
