@@ -10,7 +10,7 @@ Started: 2026-12-20
 | S02 | The UI repository builds and tests itself (2 of 4)                          | done   | PKG-055, PKG-047, PKG-046, PKG-066, PKG-067, PKG-014       | `sh plan/checks/S02.sh` |
 | S03 | The UI repository builds and tests itself (3 of 4)                          | done   | PKG-008, PKG-052, PKG-063, PKG-064, PKG-054, PKG-070       | `sh plan/checks/S03.sh` |
 | S04 | The UI repository builds and tests itself (4 of 4)                          | done   | PKG-071                                                    | `sh plan/checks/S04.sh` |
-| S05 | The backend starts and serves the user interface (1 of 3)                   | open   | BE-001, BE-035, PKG-068, BE-024, BE-025, BE-002            | `sh plan/checks/S05.sh` |
+| S05 | The backend starts and serves the user interface (1 of 3)                   | done   | BE-001, BE-035, PKG-068, BE-024, BE-025, BE-002            | `sh plan/checks/S05.sh` |
 | S06 | The backend starts and serves the user interface (2 of 3)                   | open   | BE-003, BE-014, BE-028, BE-012, BE-006, BE-037             | `sh plan/checks/S06.sh` |
 | S07 | The backend starts and serves the user interface (3 of 3)                   | open   | PKG-059, BE-031                                            | `sh plan/checks/S07.sh` |
 | S08 | A user logs in and out (1 of 4)                                             | open   | BE-005, BE-010, BE-011, BE-007, BE-008, BE-013             | `sh plan/checks/S08.sh` |

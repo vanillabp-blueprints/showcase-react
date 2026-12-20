@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.acme</groupId>
+    <artifactId>business-cockpit-backend</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>business-cockpit-ui-types</artifactId>
+  <name>ACME Business Cockpit UI types</name>
+  <description>The values of ui-uri-type the ACME cockpit user interface understands, as Java constants for the workflow modules.</description>
+
+  <properties>
+    <!-- Where the build reads @acme/bc-types. The default is the local registry of the
+         docker-compose.yaml, so a developer's machine needs no property. -->
+    <bc-types.registry>http://localhost:4873</bc-types.registry>
+  </properties>
+
+  <build>
+    <plugins>
+      <plugin>
+        <!-- The list of values belongs to the user interface. A small Java program reads it from the
+             npm package of the types library and writes UiUriTypes.java. Java starts a single source
+             file without compiling it first, so the program needs no build of its own. -->
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>write-ui-uri-types</id>
+            <phase>generate-sources</phase>
+            <goals>
+              <goal>exec</goal>
+            </goals>
+            <configuration>
+              <executable>${java.home}/bin/java</executable>
+              <arguments>
+                <argument>${project.basedir}/src/build/WriteUiUriTypes.java</argument>
+                <argument>--package=@acme/bc-types</argument>
+                <argument>--version=${ui.version}</argument>
+                <argument>--registry=${bc-types.registry}</argument>
+                <argument>--java-package=com.acme.cockpit.ui</argument>
+                <argument>--target=${project.build.directory}/generated-sources/ui-uri-types</argument>
+              </arguments>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>build-helper-maven-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>add-ui-uri-types</id>
+            <phase>generate-sources</phase>
+            <goals>
+              <goal>add-source</goal>
+            </goals>
+            <configuration>
+              <sources>
+                <source>${project.build.directory}/generated-sources/ui-uri-types</source>
+              </sources>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+
+</project>

@@ -12,7 +12,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "ui-uri-types.json"
   ],
   "engines": {
     "node": ">=24"

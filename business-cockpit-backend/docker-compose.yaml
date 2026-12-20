@@ -1,0 +1,20 @@
+# Everything the cockpit application needs on a developer's machine: `docker compose up -d`.
+# Every image is pinned to a version. Renovate raises the versions.
+services:
+
+  # The local npm registry for the packages of the UI repository. The organisation has no npm
+  # registry of its own, so the types build of this repository reads @acme/bc-types from here.
+  # It runs on a developer's machine only: anybody may publish the scope @acme without a login.
+  # Stay on the major version 6: Verdaccio 7 refuses the token of the UI repository's .npmrc, so
+  # npm publish fails there.
+  verdaccio:
+    image: verdaccio/verdaccio:6.11.5
+    ports:
+      - "4873:4873"
+    volumes:
+      - ./verdaccio/config.yaml:/verdaccio/conf/config.yaml:ro
+      - verdaccio-storage:/verdaccio/storage
+
+volumes:
+  # Keeps the published packages when the container starts again. `docker compose down -v` empties it.
+  verdaccio-storage:
