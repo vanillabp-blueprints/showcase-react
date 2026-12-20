@@ -144,6 +144,33 @@ class CockpitApplicationIT {
                 .isEqualTo(HttpStatus.UNAUTHORIZED.value());
     }
 
+    @Test
+    void BE_017_the_information_about_the_application_names_its_title_without_a_login() {
+        final var information = get("/gui/api/v1/app/info", null);
+
+        assertThat(information.statusCode()).isEqualTo(HttpStatus.OK.value());
+        assertThat(information.body()).contains("ACME Business Cockpit");
+    }
+
+    @Test
+    void BE_017_a_list_answers_401_without_a_login() {
+        assertThat(get("/gui/api/v1/tasklist/user-tasks", null).statusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED.value());
+    }
+
+    @Test
+    void BE_017_a_page_without_a_login_is_sent_on_to_the_provider() {
+        final var page = send(HttpRequest.newBuilder(url("/tasks/4711")).header("Accept", "text/html").GET().build());
+        assertThat(page.statusCode()).isEqualTo(HttpStatus.FOUND.value());
+        final var startOfTheLogin = url("/").resolve(page.headers().firstValue("Location").orElseThrow());
+        assertThat(startOfTheLogin.getPath()).isEqualTo("/oauth2/authorization/keycloak");
+
+        final var toTheProvider = send(HttpRequest.newBuilder(startOfTheLogin).header("Accept", "text/html").GET().build());
+        assertThat(toTheProvider.statusCode()).isEqualTo(HttpStatus.FOUND.value());
+        assertThat(toTheProvider.headers().firstValue("Location").orElseThrow())
+                .startsWith(LoginWithoutKeycloak.AUTHORIZATION_URI + "?");
+    }
+
     private static URI url(final String path) {
         return URI.create("http://localhost:" + port + path);
     }

@@ -58,9 +58,37 @@
   "groups": [
     {
       "name": "LOAN_OFFICERS"
+    },
+    {
+      "name": "RISK_ASSESSMENT"
+    },
+    {
+      "name": "LOAN_APPROVAL"
+    },
+    {
+      "name": "LOAN_APPROVAL_USERS"
+    },
+    {
+      "name": "CUSTOMER_SERVICE"
     }
   ],
   "users": [
+    {
+      "username": "visitor",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Vera",
+      "lastName": "Visitor",
+      "email": "visitor@acme.com",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "visitor",
+          "temporary": false
+        }
+      ],
+      "groups": []
+    },
     {
       "username": "officer",
       "enabled": true,
@@ -77,6 +105,62 @@
       ],
       "groups": [
         "/LOAN_OFFICERS"
+      ]
+    },
+    {
+      "username": "jane",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Jane",
+      "lastName": "Doe",
+      "email": "jane@doe.com",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "jane",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/LOAN_OFFICERS",
+        "/RISK_ASSESSMENT",
+        "/LOAN_APPROVAL"
+      ]
+    },
+    {
+      "username": "mary",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Mary",
+      "lastName": "Doe",
+      "email": "mary@doe.com",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "mary",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/LOAN_APPROVAL_USERS"
+      ]
+    },
+    {
+      "username": "john",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "John",
+      "lastName": "Doe",
+      "email": "john@doe.com",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "john",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/CUSTOMER_SERVICE"
       ]
     },
     {

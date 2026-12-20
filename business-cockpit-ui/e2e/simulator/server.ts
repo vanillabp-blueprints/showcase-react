@@ -9,7 +9,7 @@ import { answerBpmsApiRequest, bpmsApiBasePath } from './bpms-api.ts';
 import { answerDevShellRequest, type DevShellAnswer } from './dev-shell-api.ts';
 import { answerGuiApiRequest, guiApiBasePath, officialGuiApiBasePath } from './gui-api.ts';
 import { SimulatorStore } from './store.ts';
-import { testUserById } from './users.ts';
+import { testUserById, testUsers } from './users.ts';
 
 export const simulatorPort = Number(process.env.BC_SIMULATOR_PORT ?? 8079);
 const devServer = { host: '127.0.0.1', port: Number(process.env.BC_DEV_SERVER_PORT ?? 5173) };
@@ -61,7 +61,8 @@ async function readJsonBody(request: IncomingMessage): Promise<unknown> {
 
 function answerJson(response: ServerResponse, status: number, json?: unknown) {
   if (json === undefined) {
-    response.writeHead(status).end();
+    // An answer without a body says so, as the cockpit does.
+    response.writeHead(status, { 'Content-Length': '0' }).end();
     return;
   }
   response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(json));
@@ -73,6 +74,44 @@ function answerText(response: ServerResponse, status: number, text?: string) {
     return;
   }
   response.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8' }).end(text);
+}
+
+// The login path of the backend. The backend sends the browser on to Keycloak. The simulator
+// plays both and shows a page where a developer or a test picks one of the test users.
+const loginPath = '/oauth2/authorization/keycloak';
+
+function escapeHtml(text: string) {
+  return text.replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`);
+}
+
+function answerLoginPage(response: ServerResponse) {
+  const buttons = testUsers
+    .map((user) => `<button type="submit" name="user" value="${escapeHtml(user.id)}">${escapeHtml(user.id)}</button>`)
+    .join('\n');
+  response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(`<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Simulated login</title></head>
+<body>
+<h1>Simulated login</h1>
+<form method="post" action="${loginPath}">
+${buttons}
+</form>
+</body>
+</html>
+`);
+}
+
+async function logInAndGoToTheStartPage(request: IncomingMessage, response: ServerResponse) {
+  const chunks: Buffer[] = [];
+  for await (const chunk of request) {
+    chunks.push(chunk as Buffer);
+  }
+  const userId = new URLSearchParams(Buffer.concat(chunks).toString('utf8')).get('user');
+  if (!userId || !testUserById(userId)) {
+    answerText(response, 400, `There is no test user ${userId}.`);
+    return;
+  }
+  response.writeHead(302, { 'Set-Cookie': loginCookieHeader(userId), Location: '/' }).end();
 }
 
 function passToDevServer(request: IncomingMessage, response: ServerResponse) {
@@ -132,6 +171,15 @@ async function answer(request: IncomingMessage, response: ServerResponse) {
     }
     console.error(`The simulator does not answer ${method} ${path}`);
     answerText(response, 404);
+    return;
+  }
+
+  if (path === loginPath) {
+    if (method === 'POST') {
+      await logInAndGoToTheStartPage(request, response);
+      return;
+    }
+    answerLoginPage(response);
     return;
   }
 
