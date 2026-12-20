@@ -1,6 +1,7 @@
 import { ToggleButton, ToggleButtonGroup } from '@mui/material';
 import type { UserTaskRetrieveMode } from '../api/generated/official-gui-api';
 import { useFormats, useTexts, type TextKey } from '../i18n/i18n';
+import { CountWithCapNotice } from './window/CapNotice';
 
 // The primary filters of the interview (`Q-PRIMARY-FILTERS`), in their order. `OpenTaskOnlyFollowUp`
 // is not offered.
@@ -53,7 +54,9 @@ export function PrimaryFilter({ chosen, counts, choose, mouseOverClosed }: Prima
           onMouseEnter={primaryFilter === 'ClosedTasksOnly' ? () => mouseOverClosed(true) : undefined}
           onMouseLeave={primaryFilter === 'ClosedTasksOnly' ? () => mouseOverClosed(false) : undefined}
         >
-          {labelWithCount(primaryFilter)}
+          <CountWithCapNotice count={counts[primaryFilter]}>
+            <span>{labelWithCount(primaryFilter)}</span>
+          </CountWithCapNotice>
         </ToggleButton>
       ))}
     </ToggleButtonGroup>

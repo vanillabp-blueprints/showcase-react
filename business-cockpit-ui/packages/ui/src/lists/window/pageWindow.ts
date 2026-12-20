@@ -1,4 +1,5 @@
 import { MAX_LIST_ENTRIES, PAGE_SIZE } from '../listLimits';
+import { PageRequests } from './pageRequests';
 import { ScrollSettle } from './scrollSettle';
 
 // One page as the server answered it.
@@ -62,9 +63,7 @@ const defaultPause = 100;
 // window keeps the pages of these rows and one page ahead above and below, and drops every other
 // page. So the memory of a list depends on the height of its area, not on the number of entries.
 //
-// A page to load goes into a queue, and the queue sends each page once. A value that keeps only its
-// latest state would lose requests that come fast one after the other, and some rows would stay
-// placeholders for good.
+// A page to load goes into the queue of `PageRequests`, and the window sends each page once.
 export class PageWindow<Row> {
   private readonly askForAPage: AskForAPage<Row>;
   private readonly queryKey: string;
@@ -74,8 +73,7 @@ export class PageWindow<Row> {
 
   private pages = new Map<number, readonly Row[]>();
   private wantedPages = new Set<number>();
-  private readonly pagesToAsk: number[] = [];
-  private readonly pagesOnTheirWay = new Set<string>();
+  private readonly requests = new PageRequests();
   private totalElements?: number;
   private startedAt?: string;
   private isFirstLoadRunning = true;
@@ -121,8 +119,7 @@ export class PageWindow<Row> {
     this.close();
     this.isFirstLoadRunning = true;
     this.wantedPages = new Set([0]);
-    this.pagesToAsk.push(0);
-    this.askForTheQueuedPages();
+    this.askFor([0]);
     this.publish();
   }
 
@@ -132,8 +129,7 @@ export class PageWindow<Row> {
     this.scrollSettle.cancel();
     this.pages = new Map();
     this.wantedPages = new Set();
-    this.pagesToAsk.length = 0;
-    this.pagesOnTheirWay.clear();
+    this.requests.forgetAll();
     this.totalElements = undefined;
     this.startedAt = undefined;
     this.isFirstLoadRunning = false;
@@ -193,7 +189,7 @@ export class PageWindow<Row> {
   }
 
   private isInTheWindowOrOnItsWay(pageNumber: number) {
-    return this.pages.has(pageNumber) || this.pagesOnTheirWay.has(this.keyOf(pageNumber));
+    return this.pages.has(pageNumber) || this.requests.isOnItsWay(this.keyOf(pageNumber));
   }
 
   private dropThePagesNotWanted() {
@@ -208,18 +204,18 @@ export class PageWindow<Row> {
   }
 
   private askFor(pageNumbers: number[]) {
-    this.pagesToAsk.push(...pageNumbers);
+    this.requests.add(pageNumbers);
     this.askForTheQueuedPages();
   }
 
   // Sends the queued pages that are still wanted, each one once. Until the first answer has brought
   // the start timestamp, only one request is on its way.
   private askForTheQueuedPages() {
-    while (this.pagesToAsk.length > 0) {
-      if (this.startedAt === undefined && this.pagesOnTheirWay.size > 0) {
+    while (this.requests.hasQueued()) {
+      if (this.startedAt === undefined && this.requests.numberOnTheirWay() > 0) {
         return;
       }
-      const pageNumber = this.pagesToAsk.shift()!;
+      const pageNumber = this.requests.takeTheNext()!;
       if (this.wantedPages.has(pageNumber) && !this.isInTheWindowOrOnItsWay(pageNumber)) {
         this.ask(pageNumber);
       }
@@ -229,20 +225,20 @@ export class PageWindow<Row> {
   private ask(pageNumber: number) {
     const key = this.keyOf(pageNumber);
     const opening = this.opening;
-    this.pagesOnTheirWay.add(key);
+    this.requests.sent(key);
     this.askForAPage(pageNumber, this.startedAt).then(
       (answer) => {
         if (opening !== this.opening) {
           return;
         }
-        this.pagesOnTheirWay.delete(key);
+        this.requests.answered(key);
         this.takeThePage(pageNumber, answer);
       },
       (error: unknown) => {
         if (opening !== this.opening) {
           return;
         }
-        this.pagesOnTheirWay.delete(key);
+        this.requests.answered(key);
         if (!this.whenALoadFails?.(error)) {
           console.warn(`Page ${pageNumber} of a list could not be loaded.`, error);
           this.failedLoads += 1;

@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures/login.ts';
 import {
+  capNotice,
   dragTheScrollBarToTheEnd,
   drawnRows,
   expectWithinTenPercent,
@@ -12,12 +13,15 @@ import {
   pageSize,
   pagesInTheWindow,
   placeholders,
+  pretendEveryCountIs,
+  pretendTheTaskListHas,
   recordListRequests,
   rowHeight,
   scrollFromTopToBottom,
   scrollTo,
   scrollToTheRow,
   startCountingLongFrames,
+  textOfTheCapNotice,
   turnTheWheel,
   usedHeapAfterGarbageCollection,
   visiblePlaceholders,
@@ -300,9 +304,13 @@ test('SRCH-019 jumps of the scroll bar fill every row within 3 seconds', async (
       grid.scrollTop = (grid.scrollHeight - grid.clientHeight) * part;
     }, share);
     const expectedRow = Math.floor(openTasks * share);
+    const jumpedAt = Date.now();
+    // The list draws the rows of the new place first, then they get their data.
+    await expect
+      .poll(async () => Math.abs((await indexesOfTheDrawnRows(page))[0] - expectedRow), { timeout: 3_000 })
+      .toBeLessThan(100);
     await expect(placeholders(page), `the rows at ${share * 100} %`).toHaveCount(0, { timeout: 3_000 });
-    const drawn = await indexesOfTheDrawnRows(page);
-    expect(Math.abs(drawn[0] - expectedRow)).toBeLessThan(100);
+    expect(Date.now() - jumpedAt, `the time until the rows at ${share * 100} % have their data`).toBeLessThan(3_000);
   }
 });
 
@@ -317,4 +325,201 @@ test('SRCH-020 a fast drag asks only for the pages where it stops', async ({ pag
   const windowWhereItStopped = await pagesInTheWindow(page);
   const pagesAsked = requests.map(({ pageNumber }) => pageNumber).sort((first, second) => first - second);
   expect(pagesAsked).toEqual(windowWhereItStopped);
+});
+
+test('SRCH-021 no page is asked again while on its way or in the window', async ({ page }) => {
+  // Slow answers, so pages are on their way while the user scrolls on.
+  await page.route(/\/gui\/api\/v1\/usertask(\?.*)?$/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await route.fallback();
+  });
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+  const requests = recordListRequests(page);
+  const countRequests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/count')) {
+      countRequests.push(request.url());
+    }
+  });
+
+  // Down and up again within a few pages, faster than the answers come.
+  await turnTheWheel(page, 10, 3 * rowHeight, 30);
+  await turnTheWheel(page, 10, -3 * rowHeight, 30);
+  await turnTheWheel(page, 10, 3 * rowHeight, 30);
+  await waitUntilEveryRowHasItsData(page);
+
+  // A page may be asked again only after the answer to the first request has come.
+  expect(requests.length).toBeGreaterThan(2);
+  requests.forEach((request, index) => {
+    const earlierOfTheSamePage = requests.slice(0, index).filter(({ pageNumber }) => pageNumber === request.pageNumber);
+    for (const earlier of earlierOfTheSamePage) {
+      expect(earlier.answeredAt, `page ${request.pageNumber} was asked again while on its way`).toBeLessThanOrEqual(request.sentAt);
+    }
+  });
+
+  // A small move asks for no page of the window.
+  await scrollToTheRow(page, 9_000);
+  await waitUntilEveryRowHasItsData(page);
+  const windowBefore = await pagesInTheWindow(page);
+  const requestsBefore = requests.length;
+  await scrollToTheRow(page, 9_005);
+  await waitUntilEveryRowHasItsData(page);
+  const pagesAskedAfterTheMove = requests.slice(requestsBefore).map(({ pageNumber }) => pageNumber);
+  expect(pagesAskedAfterTheMove.filter((pageNumber) => windowBefore.includes(pageNumber))).toEqual([]);
+  // The answer to a page starts no other request, for example no count.
+  expect(countRequests).toEqual([]);
+});
+
+test('SRCH-022 a list over 100,000 entries lists only that many and counts the total', async ({ page }) => {
+  await pretendTheTaskListHas(page, 150_000, openTasks);
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+
+  await expect(page.getByRole('table', { name: 'All tasks' })).toHaveAttribute('aria-rowcount', '100001');
+  await expect(primaryFilters(page).getByRole('button', { name: /^Open/ })).toHaveText('Open (150,000)');
+  await listGrid(page).evaluate((grid) => {
+    grid.scrollTop = grid.scrollHeight;
+  });
+  await waitUntilEveryRowHasItsData(page);
+  await expect(drawnRows(page).last()).toHaveAttribute('aria-rowindex', '100001');
+});
+
+test('SRCH-023 only a capped list shows the notice row', async ({ page }) => {
+  // A list below the limit ends with its last entry.
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+  await scrollTo(page, Number.MAX_SAFE_INTEGER);
+  await waitUntilEveryRowHasItsData(page);
+  await expect(drawnRows(page).last()).toHaveAttribute('aria-rowindex', String(openTasks + 1));
+  await expect(capNotice(page)).toHaveCount(0);
+
+  // A capped list shows the notice after its last entry.
+  await pretendTheTaskListHas(page, 150_000, openTasks);
+  await page.reload();
+  await waitUntilEveryRowHasItsData(page);
+  await expect(capNotice(page)).toHaveCount(0);
+  await scrollTo(page, Number.MAX_SAFE_INTEGER);
+  await waitUntilEveryRowHasItsData(page);
+  const notice = capNotice(page);
+  await expect(notice).toBeInViewport();
+  await expect(notice).toHaveText(textOfTheCapNotice);
+  const lastEntry = drawnRows(page).last();
+  await expect(lastEntry).toHaveAttribute('aria-rowindex', '100001');
+  expect(await notice.evaluate((row) => row.previousElementSibling?.getAttribute('aria-rowindex'))).toBe('100001');
+  // It spans all columns.
+  const columns = await page.getByRole('table', { name: 'All tasks' }).locator('thead th').count();
+  await expect(notice.locator('td')).toHaveAttribute('colspan', String(columns));
+  // It cannot be selected, and a click or a double click opens nothing.
+  await expect(notice.getByRole('checkbox')).toHaveCount(0);
+  await expect(notice).not.toHaveAttribute('aria-selected');
+  const address = page.url();
+  await notice.click();
+  await notice.dblclick();
+  expect(page.url()).toBe(address);
+  await expect(notice).toBeVisible();
+});
+
+test('SRCH-024 a count above the cap shows the notice on mouse-over', async ({ page }) => {
+  await pretendTheTaskListHas(page, 150_000, openTasks);
+  await pretendEveryCountIs(page, 250_000);
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+
+  // The count of the chosen primary filter, the counts of the other filters, and the toggle of the
+  // header.
+  const countsAboveTheCap = [
+    primaryFilters(page).getByRole('button', { name: /^Open \(150,000\)/ }),
+    primaryFilters(page).getByRole('button', { name: /^All open \(250,000\)/ }),
+    page.getByRole('banner').getByRole('button', { name: /^All tasks \(250,000\)/ }),
+  ];
+  for (const count of countsAboveTheCap) {
+    await count.locator('span').first().hover();
+    await expect(page.getByRole('tooltip')).toHaveText(textOfTheCapNotice);
+    await page.mouse.move(0, 0);
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+  }
+});
+
+test('SRCH-024 a count at or below the cap shows no notice on mouse-over', async ({ page }) => {
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+  await primaryFilters(page).getByRole('button', { name: /^Open \(30,000\)/ }).locator('span').first().hover();
+  await page.waitForTimeout(500);
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
+});
+
+test('SRCH-025 with 1,000,000 entries the wheel scrolling of SRCH-016 still passes', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'long-animation-frame exists in Chromium only.');
+  test.setTimeout(60_000);
+  await pretendTheTaskListHas(page, 1_000_000, openTasks);
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+  await scrollToTheRow(page, 50_000);
+  await waitUntilEveryRowHasItsData(page);
+  await startCountingLongFrames(page);
+
+  const emptyRowsSeen: number[] = [];
+  await listGrid(page).hover();
+  const end = Date.now() + 10_000;
+  while (Date.now() < end) {
+    await page.mouse.wheel(0, 3 * rowHeight);
+    await page.waitForTimeout(50);
+    emptyRowsSeen.push(await visiblePlaceholders(page));
+  }
+
+  expect(emptyRowsSeen.filter((emptyRows) => emptyRows > 0)).toEqual([]);
+  expect(await longFramesCounted(page)).toBeLessThanOrEqual(5);
+  await scrollTo(page, 0);
+  await waitUntilEveryRowHasItsData(page);
+  await dragTheScrollBarToTheEnd(page);
+  await expect(placeholders(page)).toHaveCount(0, { timeout: 3_000 });
+});
+
+test('SRCH-025 with 1,000,000 entries the user reaches the notice row', async ({ page }) => {
+  await pretendTheTaskListHas(page, 1_000_000, openTasks);
+  // The list is opened fresh and then scrolled to its end, see the note on Chromium in the skill.
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+
+  await scrollTo(page, Number.MAX_SAFE_INTEGER);
+  await waitUntilEveryRowHasItsData(page);
+
+  await expect(capNotice(page)).toBeInViewport();
+  await expect(primaryFilters(page).getByRole('button', { name: /^Open/ })).toHaveText('Open (1,000,000)');
+});
+
+test('SRCH-028 the loading sign shows on the first load only', async ({ page }) => {
+  // Every answer takes a while, so a loading sign would be seen.
+  await page.route(/\/gui\/api\/v1\/usertask(\?.*)?$/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await route.fallback();
+  });
+  await page.goto('/tasks');
+  const loadingSign = page.getByRole('progressbar', { name: 'The list is loading' });
+  await expect(loadingSign).toBeVisible();
+  await waitUntilEveryRowHasItsData(page);
+  await expect(loadingSign).toHaveCount(0);
+
+  // Loading more pages shows the placeholders of the rows, never the loading sign.
+  const requests = recordListRequests(page);
+  await scrollToTheRow(page, 10_000);
+  await expect(placeholders(page).first()).toBeVisible();
+  await expect(loadingSign).toHaveCount(0);
+  await waitUntilEveryRowHasItsData(page);
+  await expect(loadingSign).toHaveCount(0);
+  expect(requests.length).toBeGreaterThan(0);
+});
+
+test('I18N-007 the number in the notice of a capped list uses the separators of the language', async ({ page }) => {
+  await pretendTheTaskListHas(page, 150_000, openTasks);
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+  await scrollTo(page, Number.MAX_SAFE_INTEGER);
+  await waitUntilEveryRowHasItsData(page);
+  await expect(capNotice(page)).toContainText('the first 100,000 entries');
+
+  await chooseLanguage(page, 'Deutsch');
+
+  await expect(capNotice(page)).toContainText('die ersten 100.000 Einträge');
 });

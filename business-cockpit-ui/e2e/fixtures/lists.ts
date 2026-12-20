@@ -13,6 +13,9 @@ export interface ListRequest {
   mode?: string;
   initialTimestamp: string | null;
   serverTimestamp?: Promise<string | undefined>;
+  sentAt: number;
+  // When the answer came or the request failed; undefined while it is on its way.
+  answeredAt?: number;
 }
 
 function isAListRequest(request: Request) {
@@ -27,7 +30,7 @@ export function recordListRequests(page: Page) {
       return;
     }
     const body = request.postDataJSON() as { pageNumber: number; pageSize: number; mode?: string };
-    requests.push({
+    const listRequest: ListRequest = {
       pageNumber: body.pageNumber,
       pageSize: body.pageSize,
       mode: body.mode,
@@ -36,7 +39,16 @@ export function recordListRequests(page: Page) {
         .response()
         .then(async (response) => ((await response?.json()) as { serverTimestamp?: string } | undefined)?.serverTimestamp)
         .catch(() => undefined),
-    });
+      sentAt: Date.now(),
+    };
+    requests.push(listRequest);
+    const noteTheAnswer = (finished: Request) => {
+      if (finished === request) {
+        listRequest.answeredAt = Date.now();
+      }
+    };
+    page.on('requestfinished', noteTheAnswer);
+    page.on('requestfailed', noteTheAnswer);
   });
   return requests;
 }
@@ -186,3 +198,44 @@ export async function startCountingLongFrames(page: Page) {
 export async function longFramesCounted(page: Page) {
   return page.evaluate(() => (window as unknown as { longFramesOfTheTest: { longFrames: number } }).longFramesOfTheTest.longFrames);
 }
+
+// Makes a task list as long as `totalElements` without a large backend. The browser's requests
+// still go to the simulator: page `n` gets the rows of page `n` modulo the real number of pages, and
+// the answer names the larger total.
+export async function pretendTheTaskListHas(page: Page, totalElements: number, realNumberOfRows: number) {
+  const realPages = Math.ceil(realNumberOfRows / pageSize);
+  await page.route(/\/gui\/api\/v1(\/current-user)?\/usertask(\?.*)?$/, async (route) => {
+    const request = route.request();
+    if (request.method() !== 'POST') {
+      await route.fallback();
+      return;
+    }
+    const asked = request.postDataJSON() as { pageNumber: number; pageSize: number };
+    const response = await route.fetch({ postData: JSON.stringify({ ...asked, pageNumber: asked.pageNumber % realPages }) });
+    const answer = (await response.json()) as { page: Record<string, number> };
+    answer.page = {
+      ...answer.page,
+      number: asked.pageNumber,
+      totalElements,
+      totalPages: Math.ceil(totalElements / asked.pageSize),
+    };
+    await route.fulfill({ response, json: answer });
+  });
+}
+
+// Makes every answer of a count endpoint name this count.
+export async function pretendEveryCountIs(page: Page, count: number) {
+  await page.route(/\/gui\/api\/v1(\/current-user)?\/(usertask|workflow)\/count$/, async (route) => {
+    const response = await route.fetch();
+    const answer = (await response.json()) as { counts: Array<{ key: string; count: number }> };
+    answer.counts = answer.counts.map((counted) => ({ ...counted, count }));
+    await route.fulfill({ response, json: answer });
+  });
+}
+
+export function capNotice(page: Page) {
+  return listGrid(page).locator('tbody tr[data-cap-notice]');
+}
+
+export const textOfTheCapNotice =
+  'Only the first 100,000 entries in the current sort order are listed. Please narrow down the list with more criteria.';

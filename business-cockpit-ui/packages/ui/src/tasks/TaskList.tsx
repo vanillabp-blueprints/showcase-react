@@ -1,4 +1,4 @@
-import { Box, Checkbox, TableCell, TableRow, TableSortLabel } from '@mui/material';
+import { Box, Checkbox, LinearProgress, TableCell, TableRow, TableSortLabel } from '@mui/material';
 import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { UserTask } from '../api/generated/official-gui-api';
 import { textInLanguage, useLanguage, useTexts } from '../i18n/i18n';
@@ -11,6 +11,7 @@ import { ListError } from '../lists/ListError';
 import { ListRow } from '../lists/ListGrid';
 import { rowAt, type PageWindow } from '../lists/window/pageWindow';
 import { useRowsOfTheWindow, useWindowContent } from '../lists/window/windowHooks';
+import { CapNoticeRow } from '../lists/window/CapNotice';
 import { PlaceholderRow, VirtualRows } from '../lists/window/VirtualRows';
 import { stateOf } from '../lists/rowLook';
 import { ListSurface } from '../lists/ListSurface';
@@ -155,6 +156,7 @@ function TaskRows({ pageWindow, 'aria-label': ariaLabel, columns, head, selectio
       pagesInTheWindow={[...content.pages.keys()]}
       drawnRangeChanged={drawnRangeChanged}
       head={head}
+      rowAfterTheLast={content.isCapped ? <CapNoticeRow columns={columns.length} /> : undefined}
       drawRow={(index) => {
         const userTask = rowAt(content, index);
         return userTask ? (
@@ -307,6 +309,7 @@ export function TaskList({ list }: { list: TaskListName }) {
           </>
         }
       />
+      {rows.isFirstLoadRunning && <LinearProgress aria-label={texts('lists.loading')} sx={{ marginBottom: '-4px', zIndex: 3 }} />}
       <TaskRows
         pageWindow={rows.pageWindow}
         aria-label={texts(list === 'myTasks' ? 'lists.myTasks' : 'lists.allTasks')}

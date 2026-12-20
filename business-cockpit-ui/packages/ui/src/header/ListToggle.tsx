@@ -1,5 +1,6 @@
 import { ToggleButton, ToggleButtonGroup } from '@mui/material';
 import { useLocation, useNavigate } from 'react-router';
+import { CountWithCapNotice } from '../lists/window/CapNotice';
 import { useFormats, useTexts, type TextKey } from '../i18n/i18n';
 import { pathOf } from '../screens';
 import { useCounts, type ListCounts } from './useCounts';
@@ -32,9 +33,13 @@ export function ListToggle() {
     >
       {lists.map(({ count, label, path }) => (
         <ToggleButton key={path} value={path} sx={{ textTransform: 'none' }}>
-          {counts[count] === undefined
-            ? texts(label)
-            : texts('header.listWithCount', { list: texts(label), count: formats.number(counts[count]) })}
+          <CountWithCapNotice count={counts[count]}>
+            <span>
+              {counts[count] === undefined
+                ? texts(label)
+                : texts('header.listWithCount', { list: texts(label), count: formats.number(counts[count]) })}
+            </span>
+          </CountWithCapNotice>
         </ToggleButton>
       ))}
     </ToggleButtonGroup>

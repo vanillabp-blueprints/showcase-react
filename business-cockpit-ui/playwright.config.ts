@@ -19,7 +19,12 @@ export default defineConfig({
     baseURL: simulatorAddress,
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    // Firefox draws a lower highest element than Chromium, so the end of a list of 1,000,000 entries
+    // is checked there as well. The other tests run in Chromium only.
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] }, grep: /SRCH-025/ },
+  ],
   webServer: [
     {
       command: 'npm run simulator',
