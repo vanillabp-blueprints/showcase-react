@@ -145,3 +145,18 @@ Where: `references/rough-edges.md` (new section "Tests in parallel share the one
 Found while: running the whole suite after the settings service
 The problem: project.md describes one simulator with data in memory and shared test users. Playwright runs test files in several workers by default. A test that changes a setting of a user, or reports a task and compares a count, then breaks another test of the same user now and then. The skill did not say to run the tests one after the other.
 The fix: a new rough edge: `workers: 1` in `playwright.config.ts`, and each test starts from a known state.
+
+## F-21 A list test cannot find its rows in the shared simulator
+
+Where: `references/rough-edges.md`, section "Tests in parallel share the one simulator"
+Found while: writing the first end-to-end tests of the task list
+The problem: the section says each test starts from a known state, but names only the settings. The tasks of earlier tests stay in the simulator. A list loads one page of `Q-PAGE-SIZE` rows (20), so after some tests a new row is not on the first page, and a test that compares a count sees the rows of other tests. Nothing says how a test gets an empty list.
+The fix: added a paragraph: the simulator gets a request that forgets all reported user tasks and cases, for example `DELETE /simulator-api/data`, and each test that reads a list or a count calls it first. Modules and settings stay.
+
+## F-22 The cockpit needs `uri` to register a module, the BPMS API file does not say so
+
+Where: `references/project.md`, section "The simulator of the UI repository"
+Found while: writing the integration test of the lists in the backend, which registers a module through the BPMS API
+The problem: the skill says the simulator checks each report against `v1_1.yaml` like the cockpit, and the contract test sends the smallest body the file allows. For `POST /workflow-module/{id}` the file marks only `id` as required, so the simulator took a registration without `uri`. Cockpit 1.0.0 answers it with 400 "'uri' is missing". A setup that passed against the simulator failed against the backend.
+The fix: added to the paragraph that cockpit 1.0.0 also requires `uri` for a module registration, so the simulator requires it as well and the contract test checks it.
+
