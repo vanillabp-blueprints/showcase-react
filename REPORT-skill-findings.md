@@ -168,3 +168,16 @@ Where: `references/working-in-stories.md`, section "The fixed list of slices"
 Found while: generating the fourth story of the slice `actions` (ACT-016, ACT-017) of the React example
 The problem: The fixed list put `ACT-017` (a suspended task gets its actions back when an update shows it was activated, without a reload) into the slice `actions`. That slice comes long before the slice `live`, which builds the update stream. So the story had to build a small update stream of its own (the simulator sends `UserTask` events, the list reads a named row again by `GET /usertask/{id}`), which the slice `live` will replace. `ACT-016` also names the header of the open task, which the slice `task-page` builds later; the text did not say where that part is proved.
 The fix: Moved `ACT-017` to the end of the line `live`. Added a paragraph after the one on the slice `actions`: its stories prove `ACT-016` in the rows, the header part comes with the header in the slice `task-page`, and `ACT-017` is in the slice `live`.
+
+## F-24 The skill does not say which fixed columns sort and filter
+
+Where: `references/behaviour.md`, section "Fixed columns"
+Found while: generating the filter per column of the task lists
+The problem: `SRCH-009` and the section "Sorting" tie sorting and filtering to the flags `sortable`
+and `filterable` of a module column. A fixed column has no such flags, and no section said which
+fixed columns offer a sort or a filter. The checkbox of `id` and the icon of `candidateUsers` have
+no room for either, and a text filter on a date column never matches, because the server stores a
+date as a date.
+The fix: a paragraph at the end of "Fixed columns": every fixed column sorts and filters by its
+path, except `id` and `candidateUsers` (neither) and the date columns (sort only).
+
