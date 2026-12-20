@@ -17,18 +17,22 @@ async function chooseUser(page: Page, userId: string) {
 }
 
 // The simulator keeps the settings of a user while it runs, also between tests. A test that
-// switches the language would leave it for the next test. So every test starts with the default
-// language.
-async function forgetTheLanguage(page: Page) {
-  const answer = await page.request.delete('/gui/api/v1/app/current-user/settings/bc:language');
-  expect(answer.status(), 'the simulator forgets the language of the user').toBe(204);
+// switches the language or the primary filter of a list would leave it for the next test. So every
+// test starts with the defaults.
+const settingsATestMayChange = ['bc:language', 'bc:all-tasks:primaryFilter', 'bc:my-tasks:primaryFilter'];
+
+async function forgetTheSettings(page: Page) {
+  for (const key of settingsATestMayChange) {
+    const answer = await page.request.delete(`/gui/api/v1/app/current-user/settings/${key}`);
+    expect(answer.status(), `the simulator forgets the setting ${key}`).toBe(204);
+  }
 }
 
 export const test = base.extend<LoginFixtures>({
   loginAs: async ({ page }, use) => {
     await use(async (userId) => {
       await chooseUser(page, userId);
-      await forgetTheLanguage(page);
+      await forgetTheSettings(page);
     });
   },
   logout: async ({ page }, use) => {

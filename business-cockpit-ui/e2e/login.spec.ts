@@ -85,8 +85,10 @@ test('AUTH-006 no request runs in the background only to stay logged in', async 
   await loginAs('jane');
   await page.goto('/');
   await expect(page.getByLabel('User logged in')).toHaveText('Jane');
-  // The counts of the header belong to the opening of the application.
+  // The counts of the header and the first page of the list belong to the opening of the
+  // application. The count of the chosen primary filter comes with that page.
   await expect(page.getByRole('button', { name: /^Cases \(\d+\)$/ })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Show tasks' }).getByRole('button', { pressed: true })).toHaveText(/\(\d+\)$/);
 
   const laterRequests: string[] = [];
   page.on('request', (request) => laterRequests.push(request.url()));

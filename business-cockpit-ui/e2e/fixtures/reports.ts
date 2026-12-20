@@ -33,24 +33,42 @@ export interface WorkflowReport {
   accessibleToGroups?: string[];
 }
 
+function userTaskEvent(userTaskId: string, userTask: UserTaskReport) {
+  return {
+    id: `event-${randomUUID()}`,
+    userTaskId,
+    timestamp: new Date().toISOString(),
+    workflowModuleId: 'test-module',
+    bpmnProcessId: 'test-process',
+    taskDefinition: 'check',
+    title: { en: 'Check the order', de: 'Bestellung prüfen' },
+    uiUriPath: '/',
+    uiUriType: 'ES_MODULES',
+    ...userTask,
+  };
+}
+
 export async function reportUserTask(request: APIRequestContext, userTask: UserTaskReport) {
   const userTaskId = `task-${randomUUID()}`;
-  const answer = await request.post(`${bpmsApiBasePath}/usertask/created`, {
-    data: {
-      id: `event-${randomUUID()}`,
-      userTaskId,
-      timestamp: new Date().toISOString(),
-      workflowModuleId: 'test-module',
-      bpmnProcessId: 'test-process',
-      taskDefinition: 'check',
-      title: { en: 'Check the order', de: 'Bestellung prüfen' },
-      uiUriPath: '/',
-      uiUriType: 'ES_MODULES',
-      ...userTask,
-    },
-  });
+  const answer = await request.post(`${bpmsApiBasePath}/usertask/created`, { data: userTaskEvent(userTaskId, userTask) });
   expect(answer.status(), await answer.text()).toBe(200);
   return userTaskId;
+}
+
+// Reports a user task that has already ended, as a module reports the end: with the whole task.
+export async function reportEndedUserTask(request: APIRequestContext, userTask: UserTaskReport, end: 'completed' | 'cancelled') {
+  const userTaskId = await reportUserTask(request, userTask);
+  const answer = await request.post(`${bpmsApiBasePath}/usertask/${userTaskId}/${end}`, { data: userTaskEvent(userTaskId, userTask) });
+  expect(answer.status(), await answer.text()).toBe(200);
+  return userTaskId;
+}
+
+// The BPMS suspended or activated the process instance of a user task.
+export async function suspendUserTask(request: APIRequestContext, userTaskId: string, suspended = true) {
+  const answer = await request.post(`${bpmsApiBasePath}/usertask/${userTaskId}/${suspended ? 'suspended' : 'activated'}`, {
+    data: { id: `event-${randomUUID()}`, userTaskId, timestamp: new Date().toISOString() },
+  });
+  expect(answer.status(), await answer.text()).toBe(200);
 }
 
 export async function reportWorkflow(request: APIRequestContext, workflow: WorkflowReport) {

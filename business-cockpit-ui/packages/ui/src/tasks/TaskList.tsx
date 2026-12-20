@@ -1,5 +1,5 @@
 import { Checkbox, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material';
-import type { UserTask, UserTaskRetrieveMode } from '../api/generated/official-gui-api';
+import type { UserTask } from '../api/generated/official-gui-api';
 import { textInLanguage, useLanguage, useTexts } from '../i18n/i18n';
 import { fixedTaskColumnsShownFor, type FixedTaskColumnName } from '../lists/fixedColumns';
 import { AssigneeCell } from '../lists/cells/AssigneeCell';
@@ -8,11 +8,12 @@ import { DateCell } from '../lists/cells/DateCell';
 import { ListError } from '../lists/ListError';
 import { ListGrid } from '../lists/ListGrid';
 import { ListSurface } from '../lists/ListSurface';
+import { defaultPrimaryFilter, PrimaryFilter } from '../lists/PrimaryFilter';
+import { StatusLine } from '../lists/StatusLine';
+import { useChosenPrimaryFilter } from './useChosenPrimaryFilter';
+import { usePrimaryFilterCounts } from './usePrimaryFilterCounts';
 import { TaskTitleLink } from './TaskTitleLink';
 import { useTaskPage, type TaskListName } from './useTaskPage';
-
-// The default primary filter of the interview (`Q-PRIMARY-FILTERS`).
-const defaultPrimaryFilter: UserTaskRetrieveMode = 'OpenTasksWithoutFollowUp';
 
 function TaskCell({ column, userTask }: { column: FixedTaskColumnName; userTask: UserTask }) {
   const texts = useTexts();
@@ -50,14 +51,20 @@ function widthOf(column: FixedTaskColumnName) {
 // interview.
 export function TaskList({ list }: { list: TaskListName }) {
   const texts = useTexts();
-  const primaryFilter = defaultPrimaryFilter;
-  const columns = fixedTaskColumnsShownFor(primaryFilter);
-  const { userTasks, failedLoads } = useTaskPage(list, primaryFilter);
+  const [primaryFilter, choosePrimaryFilter] = useChosenPrimaryFilter(list);
+  const columns = fixedTaskColumnsShownFor(primaryFilter ?? defaultPrimaryFilter);
+  const { userTasks, totalElements, failedLoads } = useTaskPage(list, primaryFilter);
+  const { counts, mouseOverClosed } = usePrimaryFilterCounts(list, primaryFilter ?? defaultPrimaryFilter, totalElements);
 
   return (
     <ListSurface>
       <ListGrid>
-        <Table size="small" stickyHeader sx={{ '& th, & td': { whiteSpace: 'nowrap' } }} aria-label={texts(list === 'myTasks' ? 'lists.myTasks' : 'lists.allTasks')}>
+        <Table
+          size="small"
+          stickyHeader
+          sx={{ '& th, & td': { whiteSpace: 'nowrap' } }}
+          aria-label={texts(list === 'myTasks' ? 'lists.myTasks' : 'lists.allTasks')}
+        >
           <TableHead>
             <TableRow>
               {columns.map(({ name, heading }) => (
@@ -80,6 +87,16 @@ export function TaskList({ list }: { list: TaskListName }) {
           </TableBody>
         </Table>
       </ListGrid>
+      <StatusLine
+        primaryFilter={
+          <PrimaryFilter
+            chosen={primaryFilter ?? defaultPrimaryFilter}
+            counts={counts}
+            choose={choosePrimaryFilter}
+            mouseOverClosed={mouseOverClosed}
+          />
+        }
+      />
       <ListError attempt={failedLoads} />
     </ListSurface>
   );

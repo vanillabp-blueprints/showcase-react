@@ -73,10 +73,14 @@ test('SET-002 a setting read once comes from the cache', async ({ page, loginAs 
   await chooseLanguage(page, 'English');
   await page.getByRole('button', { name: /^Cases/ }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cases');
+  await page.getByRole('button', { name: /^My tasks/ }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('My tasks');
 
   // One read of the language when the application opens, although strict mode starts the frame
-  // twice, and no read after the changes.
-  expect(requests.filter(({ method }) => method === 'GET')).toEqual([{ method: 'GET', key: 'bc:language', body: null }]);
+  // twice, and one read of the primary filter of My tasks, also when the list opens again. No
+  // read after the changes.
+  const reads = requests.filter(({ method }) => method === 'GET').map(({ key }) => key);
+  expect(reads.sort()).toEqual(['bc:language', 'bc:my-tasks:primaryFilter']);
 });
 
 test('SET-004 no setting in localStorage, sessionStorage or a cookie', async ({ page, loginAs }) => {

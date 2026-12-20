@@ -182,9 +182,12 @@ test('NAV-010 a count in the header toggle uses the default primary filter', asy
   await page.goto('/');
   await expect.poll(() => countRequests.length).toBeGreaterThanOrEqual(3);
 
+  // The status line of the list asks counts of its own; the header names its counts `toggle`.
   const modesOf = (path: string) => countRequests
     .filter((request) => request.path === path)
-    .flatMap(({ body }) => (body as { filters: Array<{ mode: string }> }).filters.map(({ mode }) => mode));
+    .flatMap(({ body }) => (body as { filters: Array<{ key: string; mode: string }> }).filters)
+    .filter(({ key }) => key === 'toggle')
+    .map(({ mode }) => mode);
   expect(new Set(modesOf('/gui/api/v1/current-user/usertask/count'))).toEqual(new Set(['OpenTasksWithoutFollowUp']));
   expect(new Set(modesOf('/gui/api/v1/usertask/count'))).toEqual(new Set(['OpenTasksWithoutFollowUp']));
   expect(new Set(modesOf('/gui/api/v1/workflow/count'))).toEqual(new Set(['InProgress']));

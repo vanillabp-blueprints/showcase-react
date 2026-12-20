@@ -397,6 +397,7 @@ test('TL-033 a failed list keeps toolbar and status line and shows a toast', asy
   await expect(toast).not.toContainText('database');
   const table = page.getByRole('table', { name: 'All tasks' });
   await expect(table.locator('thead th').first()).toBeVisible();
+  await expect(page.locator('footer[data-status-line]').getByRole('group', { name: 'Show tasks' })).toBeVisible();
   await expect(rowsOf(page, 'All tasks')).toHaveCount(0);
 
   // The next action that loads the list tries again.
