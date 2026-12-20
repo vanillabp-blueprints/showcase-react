@@ -94,3 +94,32 @@ Found while: writing the security chains of the backend slice
 The problem: The slice `backend` builds the BPMS API chain and the actuator chain (`BE-006`, `BE-037`), and the GUI chain comes only with the slice `login`. With any chain in the context, Spring Boot's default chain backs off, so every path no chain takes, the GUI API included, is open until the login story. The library says so in its start log. `BE-006` also asks for a start log without a missing chain, which cannot hold without a GUI chain. And the application of the backend slice does not start at all without the bean `userDetailsProvider`, a `UserDirectoryService` and the two mappers (`BE-011`), which the plan puts into the login slice.
 The fix: "The BPMS API" says that the story of this chain writes a closed `guiHttpSecurity` with `@Order(99)` that answers 401, that the login replaces it, and that the first story which starts the application writes the user beans of `BE-011` and the configuration of the library's user directory as well.
 
+
+
+## F-14 The start test cannot run without Keycloak when the provider has an issuer-uri
+
+Where: `references/backend.md`, section "The test that starts the application"
+Found while: switching the closed GUI chain to the OIDC login (S08)
+The problem: The section says the start test needs no Keycloak. "Logging out at the provider" says to configure the provider with `issuer-uri`. Spring Boot reads the discovery document of the issuer while the application starts, so every test that starts the application without a Keycloak fails. An empty `issuer-uri` does not help: Spring Boot still calls `fromIssuerLocation("")`.
+The fix: The section now says to point the registration at a second provider with fixed endpoints in such a test, lists the six keys, says that `application.yaml` must then name the grant type and the redirect address of the registration, and says to keep the keys in one helper class of the tests.
+
+## F-15 The realm template leaves full scope on, and Keycloak 26.8 warns at every token
+
+Where: `references/backend.md`, section "The docker-compose.yaml"
+Found while: writing `keycloak/realm.json` (S08)
+The problem: The list of the realm says nothing about `fullScopeAllowed`. With the default `true`, Keycloak 26.8 logs a warning that the switch is deprecated at every token of the directory client, which is every few minutes in the log of Keycloak. Turning it off alone makes the admin API answer 403, because the token then lacks `view-users`.
+The fix: The list now says to set `fullScopeAllowed` to `false` on both clients and to give the directory client its role through `clientScopeMappings` of `realm-management`.
+
+## F-16 The chain of the skill turns off the anonymous login, and current-user then answers 401
+
+Where: `references/backend.md`, section "OIDC, the default"
+Found while: writing the login test of the backend (S08)
+The problem: The chain of the section has `.anonymous(AbstractHttpConfigurer::disable)`, copied from `container`. Without the anonymous login a request without a login has no authentication. `UserContext.getUserLoggedInDetails()` of the library 1.0.0 then throws `BcUnauthorizedException`, and `GET /gui/api/v1/app/current-user` answers 401. The OpenAPI file and `gui-api.md` say it answers 200 without a body, and the user interface relies on that. The chain of `container` on `main` has the same line, so the cockpit itself may break the contract too.
+The fix: The line is gone from the chain, and a paragraph says why the anonymous login stays on.
+
+## F-17 The simulator of the UI repository has no word about the login and the logout
+
+Where: `references/project.md`, section "The simulator of the UI repository"
+Found while: writing the end-to-end tests of the login, the deep link and the logout (S09, S10)
+The problem: The list of what the simulator answers names the GUI API, the BPMS API, the dev shell paths, the test users and the modules, but not the login path of `Q-LOGIN`, `/logout`, or the redirect of a page without a login. The tests of `AUTH-002`, `AUTH-007`, `AUTH-009` and `AUTH-010` need all of them, so each run invents its own. Node also sends an empty answer without `Content-Length`, unlike the cockpit.
+The fix: The list now has an entry for the login and the logout: a login page with one button per test user, the saved address, `/logout` back to the start page, the redirect of a page without the cookie and 401 for other requests, and `Content-Length: 0` for an answer without a body.
