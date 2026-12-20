@@ -65,3 +65,32 @@ Where: `references/project.md`, section "The simulator of the UI repository", an
 Found while: writing the shared test users of the simulator from the `docker/dev-shell-simulator.yaml` files of the blueprints
 The problem: the text says to take the users "with the ids and groups" of each application. But the three applications all name `jane`, with the groups `LOAN_OFFICERS`, `RISK_ASSESSMENT` and `LOAN_APPROVAL`. One simulator and one realm cannot follow all three files as they are.
 The fix: one sentence in each page: a user id that several applications name gets the groups of all of them, because all blueprints report to the one cockpit.
+
+## F-10 BE-025 names the deprecated OIDC starter
+
+Where: `references/reference-1.0.0.md`, item `BE-025`
+Found while: writing `application/pom.xml` of the backend
+The problem: `BE-025` asked for `spring-boot-starter-oauth2-client`. `backend.md`, section "The application", says that name is deprecated with the Spring Boot 4 of the cockpit and asks for `spring-boot-starter-security-oauth2-client`. The plan copied the old name into its story.
+The fix: `BE-025` now names `spring-boot-starter-security-oauth2-client`.
+
+## F-11 The Verdaccio configuration lets everybody unpublish
+
+Where: `references/backend.md`, section "The local npm registry"
+Found while: writing `verdaccio/config.yaml` of the backend
+The problem: The text said "There is no `unpublish`", and `BE-035` asks that nobody may unpublish. But the configuration it shows has no line `unpublish`, and Verdaccio then takes the rule of `publish`. A test with `npm unpublish --force` removed a published version.
+The fix: The configuration has `unpublish: nobody` for the own scope, and the bullet explains why.
+
+## F-12 Verdaccio 7 refuses the token of the UI repository
+
+Where: `references/backend.md`, section "The local npm registry"
+Found while: pinning the Verdaccio image to the newest release
+The problem: The text says to pin the image and let Renovate keep it current. The newest release, 7.2.0, answers `npm publish` with the token `local-only` of `project.md` with 401. 6.11.5 takes it.
+The fix: The text keeps the image within the major version 6 and says why.
+
+## F-13 The BPMS API chain before the login leaves the GUI API open
+
+Where: `references/backend.md`, section "The BPMS API"
+Found while: writing the security chains of the backend slice
+The problem: The slice `backend` builds the BPMS API chain and the actuator chain (`BE-006`, `BE-037`), and the GUI chain comes only with the slice `login`. With any chain in the context, Spring Boot's default chain backs off, so every path no chain takes, the GUI API included, is open until the login story. The library says so in its start log. `BE-006` also asks for a start log without a missing chain, which cannot hold without a GUI chain. And the application of the backend slice does not start at all without the bean `userDetailsProvider`, a `UserDirectoryService` and the two mappers (`BE-011`), which the plan puts into the login slice.
+The fix: "The BPMS API" says that the story of this chain writes a closed `guiHttpSecurity` with `@Order(99)` that answers 401, that the login replaces it, and that the first story which starts the application writes the user beans of `BE-011` and the configuration of the library's user directory as well.
+
