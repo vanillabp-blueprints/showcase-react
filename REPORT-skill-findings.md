@@ -160,3 +160,11 @@ Found while: writing the integration test of the lists in the backend, which reg
 The problem: the skill says the simulator checks each report against `v1_1.yaml` like the cockpit, and the contract test sends the smallest body the file allows. For `POST /workflow-module/{id}` the file marks only `id` as required, so the simulator took a registration without `uri`. Cockpit 1.0.0 answers it with 400 "'uri' is missing". A setup that passed against the simulator failed against the backend.
 The fix: added to the paragraph that cockpit 1.0.0 also requires `uri` for a module registration, so the simulator requires it as well and the contract test checks it.
 
+
+
+## F-23 The slice `actions` holds ACT-017, which needs the update stream of the slice `live`
+
+Where: `references/working-in-stories.md`, section "The fixed list of slices"
+Found while: generating the fourth story of the slice `actions` (ACT-016, ACT-017) of the React example
+The problem: The fixed list put `ACT-017` (a suspended task gets its actions back when an update shows it was activated, without a reload) into the slice `actions`. That slice comes long before the slice `live`, which builds the update stream. So the story had to build a small update stream of its own (the simulator sends `UserTask` events, the list reads a named row again by `GET /usertask/{id}`), which the slice `live` will replace. `ACT-016` also names the header of the open task, which the slice `task-page` builds later; the text did not say where that part is proved.
+The fix: Moved `ACT-017` to the end of the line `live`. Added a paragraph after the one on the slice `actions`: its stories prove `ACT-016` in the rows, the header part comes with the header in the slice `task-page`, and `ACT-017` is in the slice `live`.
