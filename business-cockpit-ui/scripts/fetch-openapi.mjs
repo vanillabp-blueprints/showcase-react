@@ -2,10 +2,13 @@
 // The files are not written by hand in this repository: the jar of the pinned cockpit version is
 // the source, so the generated client always fits the cockpit it runs against.
 //
+// The simulator of the end-to-end tests also needs the file of the BPMS API. No released jar
+// holds it, so it comes from the source of the cockpit at the tag of the same version.
+//
 // The files land in `openapi/` at the root, which Git ignores. A second run of the same version
 // reads them from there and downloads nothing.
 
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,6 +28,11 @@ const filesToExtract = [
   { artifactId: 'business-cockpit', pathInJar: 'api/gui/v1.yaml', target: 'cockpit-gui-api.yaml' },
 ];
 
+const bpmsApiFile = {
+  url: `https://raw.githubusercontent.com/vanillabp/business-cockpit/${cockpitVersion}/apis/bpms-api/openapi/v1_1.yaml`,
+  target: 'bpms-api.yaml',
+};
+
 const rootFolder = join(dirname(fileURLToPath(import.meta.url)), '..');
 const openApiFolder = join(rootFolder, 'openapi');
 const versionMarker = join(openApiFolder, 'cockpit-version.txt');
@@ -32,16 +40,24 @@ const versionMarker = join(openApiFolder, 'cockpit-version.txt');
 const isSnapshot = cockpitVersion.endsWith('-SNAPSHOT');
 const repository = isSnapshot ? snapshotRepository : releaseRepository;
 
+// The simulator and the dev server may both run this script at the same time. A file is written
+// under another name first and then renamed, so nobody reads half a file.
+async function writeWhole(file, content) {
+  const partFile = `${file}.${process.pid}.part`;
+  await writeFile(partFile, content);
+  await rename(partFile, file);
+}
+
 function requestHeaders() {
   const token = process.env[tokenVariable];
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-async function download(url) {
-  const response = await fetch(url, { headers: requestHeaders() });
+async function download(url, headers = requestHeaders()) {
+  const response = await fetch(url, { headers });
   if (!response.ok) {
     throw new Error(`Cannot load ${url}: HTTP ${response.status}. Is the cockpit version `
-      + `${cockpitVersion} deployed to ${repository}?`);
+      + `${cockpitVersion} there?`);
   }
   return new Uint8Array(await response.arrayBuffer());
 }
@@ -70,8 +86,14 @@ async function extractFromJar({ artifactId, pathInJar, target }) {
   if (!unpacked[pathInJar]) {
     throw new Error(`${jarUrl} has no file ${pathInJar}`);
   }
-  await writeFile(join(openApiFolder, target), unpacked[pathInJar]);
+  await writeWhole(join(openApiFolder, target), unpacked[pathInJar]);
   console.log(`${target} from ${jarUrl}`);
+}
+
+async function loadBpmsApiFile({ url, target }) {
+  // GitHub is no repository of the organisation, so it never gets the token.
+  await writeWhole(join(openApiFolder, target), await download(url, {}));
+  console.log(`${target} from ${url}`);
 }
 
 async function filesAreThereForThisVersion() {
@@ -80,13 +102,13 @@ async function filesAreThereForThisVersion() {
   }
   const versionOfFiles = (await readFile(versionMarker, 'utf8')).trim();
   return versionOfFiles === cockpitVersion
-    && filesToExtract.every(({ target }) => existsSync(join(openApiFolder, target)));
+    && [...filesToExtract, bpmsApiFile].every(({ target }) => existsSync(join(openApiFolder, target)));
 }
 
 if (await filesAreThereForThisVersion()) {
   console.log(`The OpenAPI files of cockpit ${cockpitVersion} are there already.`);
 } else {
   await mkdir(openApiFolder, { recursive: true });
-  await Promise.all(filesToExtract.map(extractFromJar));
-  await writeFile(versionMarker, `${cockpitVersion}\n`);
+  await Promise.all([...filesToExtract.map(extractFromJar), loadBpmsApiFile(bpmsApiFile)]);
+  await writeWhole(versionMarker, `${cockpitVersion}\n`);
 }

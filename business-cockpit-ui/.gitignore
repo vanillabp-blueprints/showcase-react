@@ -14,3 +14,6 @@ jars/target/
 # Results of the end-to-end tests.
 test-results/
 playwright-report/
+
+# The types of the simulator, generated from the OpenAPI files.
+e2e/simulator/generated/

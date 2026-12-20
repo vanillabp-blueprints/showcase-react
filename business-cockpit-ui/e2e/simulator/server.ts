@@ -1,0 +1,106 @@
+// The simulator of the UI repository. It stands in for the cockpit backend in the end-to-end
+// tests, so they need no Java. The browser of a test opens the address of the simulator, as a
+// developer opens the backend: the simulator answers its own paths and passes every other path
+// to the dev server of the user interface. So both share one origin, and the login cookie
+// travels along.
+
+import { createServer, request as forwardRequest, type IncomingMessage, type ServerResponse } from 'node:http';
+import { answerBpmsApiRequest, bpmsApiBasePath } from './bpms-api.ts';
+import { answerGuiApiRequest, guiApiBasePath, officialGuiApiBasePath } from './gui-api.ts';
+import { SimulatorStore } from './store.ts';
+
+export const simulatorPort = Number(process.env.BC_SIMULATOR_PORT ?? 8079);
+const devServer = { host: '127.0.0.1', port: Number(process.env.BC_DEV_SERVER_PORT ?? 5173) };
+
+const store = new SimulatorStore();
+
+async function readJsonBody(request: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of request) {
+    chunks.push(chunk as Buffer);
+  }
+  const text = Buffer.concat(chunks).toString('utf8');
+  if (text === '') {
+    return undefined;
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    return Symbol('a body which is no JSON');
+  }
+}
+
+function answerJson(response: ServerResponse, status: number, json?: unknown) {
+  if (json === undefined) {
+    response.writeHead(status).end();
+    return;
+  }
+  response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(json));
+}
+
+function answerText(response: ServerResponse, status: number, text?: string) {
+  if (text === undefined) {
+    response.writeHead(status).end();
+    return;
+  }
+  response.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8' }).end(text);
+}
+
+function passToDevServer(request: IncomingMessage, response: ServerResponse) {
+  const forwarded = forwardRequest(
+    { ...devServer, path: request.url, method: request.method, headers: request.headers },
+    (answer) => {
+      response.writeHead(answer.statusCode ?? 502, answer.headers);
+      answer.pipe(response);
+    },
+  );
+  forwarded.on('error', (error) => {
+    console.error(`The dev server at ${devServer.host}:${devServer.port} does not answer ${request.url}: ${error.message}`);
+    answerText(response, 502, 'The dev server of the user interface does not answer.');
+  });
+  request.pipe(forwarded);
+}
+
+function pathBelow(basePath: string, path: string) {
+  return path === basePath || path.startsWith(`${basePath}/`) ? path.slice(basePath.length) || '/' : undefined;
+}
+
+async function answer(request: IncomingMessage, response: ServerResponse) {
+  const method = request.method ?? 'GET';
+  const path = new URL(request.url ?? '/', 'http://simulator').pathname;
+
+  const bpmsApiPath = pathBelow(bpmsApiBasePath, path);
+  if (bpmsApiPath !== undefined) {
+    const bpmsAnswer = answerBpmsApiRequest(store, method, bpmsApiPath, await readJsonBody(request));
+    if (bpmsAnswer) {
+      answerText(response, bpmsAnswer.status, bpmsAnswer.body);
+      return;
+    }
+    console.error(`The BPMS API has no ${method} ${path}`);
+    answerText(response, 404);
+    return;
+  }
+
+  const guiApiPath = pathBelow(guiApiBasePath, path) ?? pathBelow(officialGuiApiBasePath, path);
+  if (guiApiPath !== undefined) {
+    const guiAnswer = answerGuiApiRequest(store, method, guiApiPath);
+    if (guiAnswer) {
+      answerJson(response, guiAnswer.status, guiAnswer.json);
+      return;
+    }
+    console.error(`The simulator does not answer ${method} ${path} yet`);
+    answerText(response, 404);
+    return;
+  }
+
+  passToDevServer(request, response);
+}
+
+createServer((request, response) => {
+  answer(request, response).catch((error: unknown) => {
+    console.error(`The simulator failed on ${request.method} ${request.url}`, error);
+    answerText(response, 500, String(error));
+  });
+}).listen(simulatorPort, '127.0.0.1', () => {
+  console.log(`The simulator answers at http://127.0.0.1:${simulatorPort}/`);
+});

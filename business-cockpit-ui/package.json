@@ -3,6 +3,7 @@
   "version": "0.1.0-SNAPSHOT",
   "private": true,
   "description": "The Business Cockpit of ACME: the user interface and the libraries for workflow modules.",
+  "type": "module",
   "engines": {
     "node": ">=24"
   },
@@ -21,10 +22,22 @@
     "build:jars": "node jars/build-jars.mjs",
     "publish:snapshot": "npm run build && node scripts/publish-snapshot.mjs",
     "publish:release": "npm run build && node scripts/publish-release.mjs",
-    "test:scripts": "node --test \"scripts/test/*.test.mjs\""
+    "test:scripts": "node --test \"scripts/test/*.test.mjs\"",
+    "dev": "npm run dev --workspace packages/ui",
+    "simulator": "node scripts/fetch-openapi.mjs && node e2e/simulator/server.ts",
+    "generate:simulator-types": "node scripts/fetch-openapi.mjs && cd e2e/simulator && openapi-ts",
+    "typecheck:e2e": "npm run generate:simulator-types && tsc -p e2e/tsconfig.json",
+    "test:e2e": "npm run typecheck:e2e && playwright test"
   },
   "devDependencies": {
+    "@hey-api/openapi-ts": "0.99.0",
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
     "fflate": "0.8.4",
-    "semver": "7.8.6"
+    "semver": "7.8.6",
+    "typescript": "6.0.3",
+    "yaml": "2.9.1"
   }
 }
