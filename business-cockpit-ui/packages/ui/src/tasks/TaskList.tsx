@@ -1,5 +1,5 @@
-import { Box, Checkbox, Table, TableBody, TableCell, TableHead, TableRow, TableSortLabel } from '@mui/material';
-import { useCallback, useState } from 'react';
+import { Box, Checkbox, TableCell, TableRow, TableSortLabel } from '@mui/material';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import type { UserTask } from '../api/generated/official-gui-api';
 import { textInLanguage, useLanguage, useTexts } from '../i18n/i18n';
 import { filterPathOf, fixedTaskColumns, fixedTaskColumnsShownFor, sortPathOf, type FixedColumn, type FixedTaskColumnName } from '../lists/fixedColumns';
@@ -8,7 +8,9 @@ import { CandidatesCell, CandidatesHeading, widthOfTheCandidatesColumn } from '.
 import { DateCell } from '../lists/cells/DateCell';
 import { NoteCell } from '../lists/cells/NoteCell';
 import { ListError } from '../lists/ListError';
-import { ListGrid, ListRow } from '../lists/ListGrid';
+import { ListRow } from '../lists/ListGrid';
+import { rowAt } from '../lists/window/pageWindow';
+import { PlaceholderRow, VirtualRows } from '../lists/window/VirtualRows';
 import { stateOf } from '../lists/rowLook';
 import { ListSurface } from '../lists/ListSurface';
 import { defaultPrimaryFilter, PrimaryFilter } from '../lists/PrimaryFilter';
@@ -94,6 +96,39 @@ function TaskCell({ column, userTask, selection, actions, claim }: TaskCellProps
   }
 }
 
+interface TaskRowProps {
+  index: number;
+  userTask: UserTask;
+  columns: FixedColumn<FixedTaskColumnName>[];
+  isSelected: boolean;
+  selection: Selection;
+  actions: TaskActions;
+  claim: (userTasks: UserTask[]) => void;
+}
+
+// One row of the task list. A row draws again only when its task, its selection or its columns
+// change, not on every scroll of the list.
+const TaskRow = memo(
+  function TaskRow({ index, userTask, columns, isSelected, selection, actions, claim }: TaskRowProps) {
+    return (
+      <ListRow id={userTask.id} index={index} state={stateOf(userTask)} isUnread={!userTask.read} isSelected={isSelected}>
+        {columns.map(({ name }) => (
+          <TableCell key={name} data-column={name} sx={widthOf(name)}>
+            <TaskCell column={name} userTask={userTask} selection={selection} actions={actions} claim={claim} />
+          </TableCell>
+        ))}
+      </ListRow>
+    );
+  },
+  (before, after) =>
+    before.userTask === after.userTask &&
+    before.index === after.index &&
+    before.isSelected === after.isSelected &&
+    before.columns === after.columns &&
+    before.actions === after.actions &&
+    before.claim === after.claim,
+);
+
 function widthOf(column: FixedTaskColumnName) {
   return column === 'candidateUsers' ? { width: widthOfTheCandidatesColumn, textAlign: 'center' } : undefined;
 }
@@ -177,7 +212,7 @@ function useSuggestionsOfTheList(list: TaskListName, columnSearchQueries: ListSe
 export function TaskList({ list }: { list: TaskListName }) {
   const texts = useTexts();
   const [primaryFilter, choosePrimaryFilter] = useChosenPrimaryFilter(list);
-  const columns = fixedTaskColumnsShownFor(primaryFilter ?? defaultPrimaryFilter);
+  const columns = useMemo(() => fixedTaskColumnsShownFor(primaryFilter ?? defaultPrimaryFilter), [primaryFilter]);
   const search = useListSearch();
   const sorting = useListSorting();
   const orderOfTheRows = useSortOfTheList(sorting);
@@ -196,8 +231,14 @@ export function TaskList({ list }: { list: TaskListName }) {
   useRowsKeptUpToDate(userTasks, rows.changeRows);
   const selection = useSelection();
   const selectedTasks = userTasks.filter(({ id }) => selection.isSelected(id));
-  const actions = useTaskActions(rows, setToast);
-  const { claim, dialog: questionBeforeClaim } = useClaimThatAsksFirst(actions.claim);
+  // The rows draw again only when their own task changes. So the actions and the claim they get stay
+  // the same while pages come and go.
+  const rowsForTheActions = useMemo(() => ({ changeRows: rows.changeRows }), [rows.changeRows]);
+  const actions = useTaskActions(rowsForTheActions, setToast);
+  const { claim: claimThatAsksFirst, dialog: questionBeforeClaim } = useClaimThatAsksFirst(actions.claim);
+  const latestClaim = useRef(claimThatAsksFirst);
+  latestClaim.current = claimThatAsksFirst;
+  const claim = useCallback((userTasks: UserTask[]) => latestClaim.current(userTasks), []);
   const { counts, mouseOverClosed } = usePrimaryFilterCounts(
     list,
     primaryFilter ?? defaultPrimaryFilter,
@@ -218,41 +259,38 @@ export function TaskList({ list }: { list: TaskListName }) {
           </>
         }
       />
-      <ListGrid>
-        <Table
-          size="small"
-          stickyHeader
-          sx={{ '& th, & td': { whiteSpace: 'nowrap' } }}
-          aria-label={texts(list === 'myTasks' ? 'lists.myTasks' : 'lists.allTasks')}
-        >
-          <TableHead>
-            <TableRow>
-              {columns.map((column) => (
-                <TableCell key={column.name} data-column={column.name} sx={widthOf(column.name)} aria-sort={ariaSortOf(column.name, sorting)}>
-                  <ColumnHeading column={column} search={search} sorting={sorting} />
-                </TableCell>
-              ))}
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {userTasks.map((userTask) => (
-              <ListRow
-                key={userTask.id}
-                id={userTask.id}
-                state={stateOf(userTask)}
-                isUnread={!userTask.read}
-                isSelected={selection.isSelected(userTask.id)}
-              >
-                {columns.map(({ name }) => (
-                  <TableCell key={name} data-column={name} sx={widthOf(name)}>
-                    <TaskCell column={name} userTask={userTask} selection={selection} actions={actions} claim={claim} />
-                  </TableCell>
-                ))}
-              </ListRow>
+      <VirtualRows
+        length={rows.length}
+        aria-label={texts(list === 'myTasks' ? 'lists.myTasks' : 'lists.allTasks')}
+        pagesInTheWindow={[...rows.pages.keys()]}
+        drawnRangeChanged={rows.drawnRangeChanged}
+        head={
+          <TableRow>
+            {columns.map((column) => (
+              <TableCell key={column.name} data-column={column.name} sx={widthOf(column.name)} aria-sort={ariaSortOf(column.name, sorting)}>
+                <ColumnHeading column={column} search={search} sorting={sorting} />
+              </TableCell>
             ))}
-          </TableBody>
-        </Table>
-      </ListGrid>
+          </TableRow>
+        }
+        drawRow={(index) => {
+          const userTask = rowAt(rows, index);
+          return userTask ? (
+            <TaskRow
+              key={userTask.id}
+              index={index}
+              userTask={userTask}
+              columns={columns}
+              isSelected={selection.isSelected(userTask.id)}
+              selection={selection}
+              actions={actions}
+              claim={claim}
+            />
+          ) : (
+            <PlaceholderRow key={`placeholder-${index}`} index={index} columns={columns.length} />
+          );
+        }}
+      />
       <StatusLine
         primaryFilter={
           <PrimaryFilter

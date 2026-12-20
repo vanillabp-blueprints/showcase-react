@@ -54,9 +54,14 @@ export class SimulatorStore {
   }
 
   tellAboutUserTaskChange(userTaskId: string, initiator?: string) {
+    this.changesOfTheData += 1;
     const workflowModuleId = this.userTasks.get(userTaskId)?.workflowModuleId;
     this.userTaskChangeListeners.forEach((listener) => listener(userTaskId, workflowModuleId, initiator));
   }
+
+  // Counts every change of the user tasks and cases. A sorted list kept for paging is valid as long
+  // as this number stays the same.
+  changesOfTheData = 0;
 
   readonly workflowModules = new Map<string, RegisteredWorkflowModule>();
   readonly userTasks = new Map<string, StoredUserTask>();
@@ -71,6 +76,7 @@ export class SimulatorStore {
   // A test that counts or pages rows starts without the rows of earlier tests. The modules and the
   // settings stay.
   forgetAllUserTasksAndCases() {
+    this.changesOfTheData += 1;
     this.userTasks.clear();
     this.workflows.clear();
     this.lastReportsOfUserTasks.clear();
@@ -178,12 +184,14 @@ export class SimulatorStore {
       workflow.endReason = end;
     }
     this.workflows.set(report.workflowId, workflow);
+    this.changesOfTheData += 1;
   }
 
   suspendWorkflow(report: WorkflowLifecycleEvent, suspended: boolean) {
     const workflow = this.workflows.get(report.workflowId);
     if (workflow) {
       workflow.suspendedAt = suspended ? report.timestamp : undefined;
+      this.changesOfTheData += 1;
     }
   }
 }

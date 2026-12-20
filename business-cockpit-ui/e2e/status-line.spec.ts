@@ -172,7 +172,10 @@ test('TL-028 the status line is a footer that does not scroll', async ({ page })
   await page.goto('/tasks');
 
   const rows = rowsOf(page, 'All tasks');
-  await expect(rows).toHaveCount(20);
+  // The list scrolls virtually and draws only the rows near the visible area. The table still says
+  // how many rows it has, the header row included.
+  await expect(page.getByRole('table', { name: 'All tasks' })).toHaveAttribute('aria-rowcount', '21');
+  await expect(rows.first()).toBeVisible();
   const footer = page.locator('footer[data-status-line]');
   await expect(footer).toBeInViewport({ ratio: 1 });
   const before = await footer.boundingBox();
@@ -180,6 +183,7 @@ test('TL-028 the status line is a footer that does not scroll', async ({ page })
   // Only the rows scroll, the page does not.
   const grid = page.locator('[data-list-grid]');
   await grid.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  await expect(rows.last()).toContainText('Task 20');
   await expect(rows.last()).toBeInViewport();
   expect(await page.evaluate(() => document.scrollingElement!.scrollTop)).toBe(0);
   await expect(footer).toBeInViewport({ ratio: 1 });

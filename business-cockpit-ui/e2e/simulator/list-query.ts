@@ -98,6 +98,9 @@ function matches(document: unknown, { path, query, caseInsensitive }: SearchQuer
 // Entries with the same path are joined with OR, entries with different paths with AND. Entries
 // without a path count as one more path.
 export function matchesAllSearchQueries(userTask: StoredUserTask, searchQueries: SearchQuery[] = []) {
+  if (searchQueries.length === 0) {
+    return true;
+  }
   const document = storedDocument(userTask);
   const paths = new Set(searchQueries.map(({ path }) => path));
   return [...paths].every((path) => searchQueries
@@ -117,20 +120,26 @@ function firstValueAt(document: unknown, path: string) {
   return value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
 }
 
-export function inTheOrderOfTheCockpit(sort: string | undefined, sortAscending = true) {
+// Sorts the tasks in the order of the cockpit. The values to compare are read once per task and not
+// once per comparison, so a list of 30,000 tasks sorts in a moment.
+export function sortedInTheOrderOfTheCockpit(userTasks: StoredUserTask[], sort: string | undefined, sortAscending = true) {
   const pathsSent = sort ? sort.split(',') : ['dueDate'];
   const addedByTheCockpit = ['dueDate', 'createdAt', 'id'].filter((path) => !pathsSent.includes(path));
-  return (first: StoredUserTask, second: StoredUserTask) => {
-    const firstDocument = storedDocument(first);
-    const secondDocument = storedDocument(second);
-    for (const [index, path] of [...pathsSent, ...addedByTheCockpit].entries()) {
-      const order = String(firstValueAt(firstDocument, path)).localeCompare(String(firstValueAt(secondDocument, path)));
+  const allPaths = [...pathsSent, ...addedByTheCockpit];
+  const withValues = userTasks.map((userTask) => {
+    const document = storedDocument(userTask);
+    return { userTask, values: allPaths.map((path) => String(firstValueAt(document, path))) };
+  });
+  withValues.sort((first, second) => {
+    for (let index = 0; index < allPaths.length; index += 1) {
+      const order = first.values[index].localeCompare(second.values[index]);
       if (order !== 0) {
         return index < pathsSent.length && !sortAscending ? -order : order;
       }
     }
     return 0;
-  };
+  });
+  return withValues.map(({ userTask }) => userTask);
 }
 
 // The suggestions of a search field, keyword in context: the whole words at `path`, or in the full

@@ -1,7 +1,9 @@
 // The paths of the dev shell simulator API that belong to the simulator alone: the choice of a
-// made-up user below `/dev-shell/user`, and what a test reads or resets below `/simulator-api`.
+// made-up user below `/dev-shell/user`, and what a test reads, resets or fills below
+// `/simulator-api`.
 // They follow `dev-shell-simulator-api.yaml` of the Business Cockpit. None needs a login.
 
+import { reportBulkData } from './bulkData.ts';
 import { workflowModuleAsTheCockpitAnswersIt } from './gui-api.ts';
 import type { SimulatorStore } from './store.ts';
 import { testUserById, testUsers, type TestUser } from './users.ts';
@@ -65,6 +67,15 @@ export function answerDevShellRequest(
   }
   if (method === 'DELETE' && path === '/simulator-api/data') {
     store.forgetAllUserTasksAndCases();
+    return { status: 204 };
+  }
+  if (method === 'POST' && path === '/simulator-api/bulk-data') {
+    const openUserTasks = Number(query.get('openUserTasks') ?? 0);
+    const closedUserTasks = Number(query.get('closedUserTasks') ?? 0);
+    if (!Number.isInteger(openUserTasks) || !Number.isInteger(closedUserTasks) || openUserTasks < 0 || closedUserTasks < 0) {
+      return { status: 400, text: "'openUserTasks' and 'closedUserTasks' are numbers of tasks, 0 or more." };
+    }
+    reportBulkData(store, { openUserTasks, closedUserTasks });
     return { status: 204 };
   }
   const reportedUserTaskId = /^\/simulator-api\/usertask\/([^/]+)\/report$/.exec(path)?.[1];

@@ -15,7 +15,7 @@ import type {
   WorkflowModule,
   WorkflowRetrieveMode,
 } from './generated/official-gui-api/types.gen.ts';
-import { inTheOrderOfTheCockpit, matchesAllSearchQueries, suggestedWords, theRuleOfAPath, whyThePathsAreRefused, type PathsOfAQuery } from './list-query.ts';
+import { matchesAllSearchQueries, sortedInTheOrderOfTheCockpit, suggestedWords, theRuleOfAPath, whyThePathsAreRefused, type PathsOfAQuery } from './list-query.ts';
 import type { RegisteredWorkflowModule, SimulatorStore, StoredUserTask, StoredWorkflow } from './store.ts';
 import { testUserById, testUsers, type TestUser } from './users.ts';
 
@@ -215,6 +215,37 @@ function userTaskAsTheCockpitAnswersIt(store: SimulatorStore, userTask: StoredUs
   } as UserTask;
 }
 
+// The sorted rows of the last lists asked for. A list of 30,000 tasks is paged through page by page,
+// and sorting it again for every page would make the simulator slower than the cockpit. A change of
+// the data makes every kept list invalid.
+const keptLists = new Map<string, StoredUserTask[]>();
+const mostListsKept = 8;
+
+function rowsOfTheList(
+  store: SimulatorStore,
+  user: TestUser,
+  list: UserTaskList,
+  mode: UserTaskRetrieveMode,
+  now: string,
+  request: PathsOfAQuery & { sortAscending?: boolean },
+) {
+  const key = JSON.stringify([store.changesOfTheData, user.id, list, mode, now, request.searchQueries, request.sort, request.sortAscending]);
+  const kept = keptLists.get(key);
+  if (kept) {
+    return kept;
+  }
+  const groups = new Set(store.groupsWithHierarchy(user.groups));
+  const filtered = [...store.userTasks.values()]
+    .filter((userTask) => userTaskIsVisible(userTask, user.id, groups, list) && userTaskMatchesMode(userTask, mode, now))
+    .filter((userTask) => matchesAllSearchQueries(userTask, request.searchQueries));
+  const rows = sortedInTheOrderOfTheCockpit(filtered, request.sort, request.sortAscending);
+  if (keptLists.size >= mostListsKept) {
+    keptLists.delete(keptLists.keys().next().value!);
+  }
+  keptLists.set(key, rows);
+  return rows;
+}
+
 // One page of a task list, sorted and filtered like the cockpit does it. Module ids are not
 // simulated yet; a test which needs them adds them here.
 function pageOfUserTasks(store: SimulatorStore, user: TestUser, list: UserTaskList, body: unknown, initialTimestamp: string | null): GuiApiAnswer {
@@ -230,11 +261,7 @@ function pageOfUserTasks(store: SimulatorStore, user: TestUser, list: UserTaskLi
     return { status: 400, text: refusal };
   }
   const now = initialTimestamp ?? new Date().toISOString();
-  const groups = new Set(store.groupsWithHierarchy(user.groups));
-  const rows = [...store.userTasks.values()]
-    .filter((userTask) => userTaskIsVisible(userTask, user.id, groups, list) && userTaskMatchesMode(userTask, mode, now))
-    .filter((userTask) => matchesAllSearchQueries(userTask, request?.searchQueries))
-    .sort(inTheOrderOfTheCockpit(request?.sort, request?.sortAscending));
+  const rows = rowsOfTheList(store, user, list, mode, now, request ?? {});
   const page: UserTasks = {
     serverTimestamp: now,
     page: { number: pageNumber, size: pageSize, totalElements: rows.length, totalPages: Math.ceil(rows.length / pageSize) },

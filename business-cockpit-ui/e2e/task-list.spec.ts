@@ -316,7 +316,10 @@ test('COL-018 room for both scroll bars is reserved', async ({ page, loginAs }) 
   }
   await page.getByRole('button', { name: /^My tasks/ }).click();
   await page.getByRole('button', { name: /^All tasks/ }).click();
-  await expect(rowsOf(page, 'All tasks')).toHaveCount(20);
+  // The list scrolls virtually and draws only the rows near the visible area. The table still says
+  // how many rows it has, the header row included.
+  await expect(page.getByRole('table', { name: 'All tasks' })).toHaveAttribute('aria-rowcount', '21');
+  await expect(rowsOf(page, 'All tasks').first()).toBeVisible();
   const fullSize = await grid.evaluate((element) => ({
     width: element.clientWidth,
     height: element.clientHeight,

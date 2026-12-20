@@ -92,3 +92,12 @@ export async function reportWorkflow(request: APIRequestContext, workflow: Workf
   expect(answer.status(), await answer.text()).toBe(200);
   return workflowId;
 }
+
+// Fills the simulator with a lot of data: open and closed user tasks of four simulated modules,
+// which `jane` sees. The tests of paging, memory and scrolling need it.
+export async function reportBulkData(request: APIRequestContext, openUserTasks: number, closedUserTasks: number) {
+  const answer = await request.post(`/simulator-api/bulk-data?openUserTasks=${openUserTasks}&closedUserTasks=${closedUserTasks}`, {
+    timeout: 120_000,
+  });
+  expect(answer.status(), await answer.text()).toBe(204);
+}
