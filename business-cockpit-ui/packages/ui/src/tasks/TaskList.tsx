@@ -181,14 +181,21 @@ export function TaskList({ list }: { list: TaskListName }) {
   const search = useListSearch();
   const sorting = useListSorting();
   const orderOfTheRows = useSortOfTheList(sorting);
-  const rows = useTaskPage(list, primaryFilter, { searchQueries: search.searchQueries, ...orderOfTheRows });
+  const [toast, setToast] = useState<string>();
+  const closeToast = useCallback(() => setToast(undefined), []);
+  const goBackToTheDefaultOrder = useCallback(
+    (textOfTheServer: string) => {
+      sorting.backToTheDefaultOrder();
+      setToast(textOfTheServer);
+    },
+    [sorting],
+  );
+  const rows = useTaskPage(list, primaryFilter, { searchQueries: search.searchQueries, ...orderOfTheRows }, goBackToTheDefaultOrder);
   const suggest = useSuggestionsOfTheList(list, search.columnSearchQueries, rows.startedAt);
   const { userTasks, totalElements, failedLoads } = rows;
   useRowsKeptUpToDate(userTasks, rows.changeRows);
   const selection = useSelection();
   const selectedTasks = userTasks.filter(({ id }) => selection.isSelected(id));
-  const [toast, setToast] = useState<string>();
-  const closeToast = useCallback(() => setToast(undefined), []);
   const actions = useTaskActions(rows, setToast);
   const { claim, dialog: questionBeforeClaim } = useClaimThatAsksFirst(actions.claim);
   const { counts, mouseOverClosed } = usePrimaryFilterCounts(

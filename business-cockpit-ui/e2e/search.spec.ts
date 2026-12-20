@@ -46,13 +46,17 @@ async function showTasksWithTexts(page: Page, ...texts: string[]) {
 }
 
 let errorsInTheConsole: string[] = [];
+// The statuses a test provokes on purpose. Chromium logs each such answer as an error.
+let refusalsTheTestExpects: number[] = [];
 
 test.beforeEach(async ({ page, loginAs }) => {
   errorsInTheConsole = [];
+  refusalsTheTestExpects = [];
   page.on('console', (message) => {
     // A setting the user never wrote answers 404, the normal answer for a new user.
     const isASettingNobodyWrote = message.location().url.includes('/app/current-user/settings/') && message.text().includes('404');
-    if (message.type() === 'error' && !isASettingNobodyWrote) {
+    const isAnExpectedRefusal = refusalsTheTestExpects.some((status) => message.text().includes(`status of ${status}`));
+    if (message.type() === 'error' && !isASettingNobodyWrote && !isAnExpectedRefusal) {
       errorsInTheConsole.push(message.text());
     }
   });
@@ -360,4 +364,25 @@ test('SRCH-033 the search stands in the toolbar after the tools', async ({ page 
 
   await page.goto('/my-tasks');
   await expect(page.getByRole('toolbar', { name: 'Tools' }).getByRole('combobox', { name: 'Search' })).toBeVisible();
+});
+
+test('SRCH-034 a refused sort shows the text and falls back', async ({ page }) => {
+  const businessIdsOf = await showTasksDueInTheOrder(page, 'b', 'c', 'a');
+  // No column of the cockpit sends a sort the server refuses. So the test answers a sorted page as
+  // the cockpit answers a sort over two fields that each hold a list.
+  const refusal = "The request is not valid: 'sort' may name only one of the fields 'candidateGroups' and 'candidateUsers' at a time, because each of them holds a list.";
+  refusalsTheTestExpects = [400];
+  await page.route('**/gui/api/v1/usertask', (route) => {
+    const isSorted = route.request().method() === 'POST' && (route.request().postDataJSON() as { sort?: string }).sort !== undefined;
+    return isSorted ? route.fulfill({ status: 400, contentType: 'text/plain', body: refusal }) : route.fallback();
+  });
+
+  const pageInTheDefaultOrder = page.waitForRequest((request) => isAPageOfAllTasks(request) && sortOf(request).sort === undefined);
+  await headerOf(page, 'businessId').getByRole('button', { name: 'Business id', exact: true }).click();
+  await pageInTheDefaultOrder;
+
+  await expect(page.locator('[data-action-toast]')).toContainText(refusal);
+  await expect(businessIdsInTheList(page)).toHaveText(businessIdsOf('b', 'c', 'a'));
+  await expect(listOf(page).locator('th[aria-sort]')).toHaveCount(0);
+  await expect(page.getByText('The list could not be loaded.')).toHaveCount(0);
 });

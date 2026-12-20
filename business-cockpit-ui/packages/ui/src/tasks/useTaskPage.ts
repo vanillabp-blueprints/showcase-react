@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { GuiApiError } from '../api/client';
 import { OfficialTasklistApi, usersOwnTasksClient } from '../api/clients';
 import type { SearchQuery, UserTask, UserTaskRetrieveMode, UserTasks, UserTasksRequest } from '../api/generated/official-gui-api';
 
@@ -69,17 +70,30 @@ function requestOf(primaryFilter: UserTaskRetrieveMode, { searchQueries, sort, s
 // such load starts the list again, so it sends no start timestamp and the server takes a new one. A
 // failed load shows no rows. A lost login is no failure: the client loads the page again for the
 // login.
-export function useTaskPage(list: TaskListName, primaryFilter: UserTaskRetrieveMode | undefined, query: TaskListQuery): TaskPage {
+//
+// The server may refuse a sort with 400, for example one which names two fields that each hold a
+// list. That is no failed load: `whenTheSortIsRefused` gets the text of the answer, which the server
+// writes for the user, and the list goes back to its default order.
+export function useTaskPage(
+  list: TaskListName,
+  primaryFilter: UserTaskRetrieveMode | undefined,
+  query: TaskListQuery,
+  whenTheSortIsRefused: (textOfTheServer: string) => void,
+): TaskPage {
   const [page, setPage] = useState<LoadedPage>({ userTasks: [], failedLoads: 0 });
   // A new object with the same searches and sort must not load the list again.
   const queryAsText = JSON.stringify(query);
+  // A new function from the caller must not load the list again either.
+  const tellThatTheSortIsRefused = useRef(whenTheSortIsRefused);
+  tellThatTheSortIsRefused.current = whenTheSortIsRefused;
 
   useEffect(() => {
     if (!primaryFilter) {
       return;
     }
     let isStillWanted = true;
-    askForThePage(list, requestOf(primaryFilter, JSON.parse(queryAsText))).then(
+    const request = requestOf(primaryFilter, JSON.parse(queryAsText));
+    askForThePage(list, request).then(
       (answer) => {
         if (isStillWanted) {
           setPage((earlier) => ({
@@ -91,10 +105,16 @@ export function useTaskPage(list: TaskListName, primaryFilter: UserTaskRetrieveM
         }
       },
       (error: unknown) => {
-        console.warn('A page of the task list could not be loaded.', error);
-        if (isStillWanted) {
-          setPage((earlier) => ({ userTasks: [], failedLoads: earlier.failedLoads + 1 }));
+        if (!isStillWanted) {
+          return;
         }
+        const isARefusedSort = request.sort !== undefined && error instanceof GuiApiError && error.status === 400;
+        if (isARefusedSort && typeof error.body === 'string') {
+          tellThatTheSortIsRefused.current(error.body);
+          return;
+        }
+        console.warn('A page of the task list could not be loaded.', error);
+        setPage((earlier) => ({ userTasks: [], failedLoads: earlier.failedLoads + 1 }));
       },
     );
     return () => {

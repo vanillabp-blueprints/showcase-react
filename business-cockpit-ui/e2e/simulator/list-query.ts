@@ -30,6 +30,10 @@ function isAPathOfTheList(path: string) {
 
 export type PathsOfAQuery = { sort?: string; searchQueries?: SearchQuery[] };
 
+// The cockpit answers a refused path with 400 and a plain text body in these words.
+export const theRuleOfAPath =
+  "may only name fields of the list or keys below 'details.'. A part of a path holds letters, digits and '_', and below 'details.' also '-'.";
+
 // The message of the cockpit for a sort or a filter it refuses, or undefined when all paths hold.
 export function whyThePathsAreRefused({ sort, searchQueries = [] }: PathsOfAQuery) {
   if (sort !== undefined) {
@@ -38,15 +42,15 @@ export function whyThePathsAreRefused({ sort, searchQueries = [] }: PathsOfAQuer
       return "The request is not valid: 'sort' names at most five paths in at most 500 characters.";
     }
     if (!paths.every(isAPathOfTheList)) {
-      return "The request is not valid: 'sort' may only name fields of the list or keys below 'details.'.";
+      return `The request is not valid: 'sort' ${theRuleOfAPath}`;
     }
     const listFields = new Set(paths.map((path) => path.split('.')[0]).filter((field) => fieldsHoldingAList.includes(field)));
     if (listFields.size > 1) {
-      return "The request is not valid: 'sort' may name only one of the fields 'candidateGroups' and 'candidateUsers' at a time.";
+      return "The request is not valid: 'sort' may name only one of the fields 'candidateGroups' and 'candidateUsers' at a time, because each of them holds a list.";
     }
   }
   if (searchQueries.some(({ path }) => path !== undefined && !isAPathOfTheList(path))) {
-    return "The request is not valid: 'searchQueries.path' may only name fields of the list or keys below 'details.'.";
+    return `The request is not valid: 'searchQueries.path' ${theRuleOfAPath}`;
   }
   return undefined;
 }

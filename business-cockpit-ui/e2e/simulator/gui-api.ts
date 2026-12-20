@@ -15,7 +15,7 @@ import type {
   WorkflowModule,
   WorkflowRetrieveMode,
 } from './generated/official-gui-api/types.gen.ts';
-import { inTheOrderOfTheCockpit, matchesAllSearchQueries, suggestedWords, whyThePathsAreRefused, type PathsOfAQuery } from './list-query.ts';
+import { inTheOrderOfTheCockpit, matchesAllSearchQueries, suggestedWords, theRuleOfAPath, whyThePathsAreRefused, type PathsOfAQuery } from './list-query.ts';
 import type { RegisteredWorkflowModule, SimulatorStore, StoredUserTask, StoredWorkflow } from './store.ts';
 import { testUserById, testUsers, type TestUser } from './users.ts';
 
@@ -151,7 +151,7 @@ function countUserTasks(store: SimulatorStore, user: TestUser, list: UserTaskLis
   const filters = (body as UserTaskCountsRequest).filters;
   const refusal = filters.map(whyThePathsAreRefused).find((reason) => reason !== undefined);
   if (refusal) {
-    return { status: 400, json: { message: refusal } };
+    return { status: 400, text: refusal };
   }
   const now = new Date().toISOString();
   const groups = new Set(store.groupsWithHierarchy(user.groups));
@@ -227,7 +227,7 @@ function pageOfUserTasks(store: SimulatorStore, user: TestUser, list: UserTaskLi
   }
   const refusal = whyThePathsAreRefused(request ?? {});
   if (refusal) {
-    return { status: 400, json: { message: refusal } };
+    return { status: 400, text: refusal };
   }
   const now = initialTimestamp ?? new Date().toISOString();
   const groups = new Set(store.groupsWithHierarchy(user.groups));
@@ -251,10 +251,10 @@ function suggestionsForUserTasks(store: SimulatorStore, user: TestUser, list: Us
   const path = query.get('path') ?? undefined;
   const refusal = whyThePathsAreRefused({ searchQueries });
   if (refusal) {
-    return { status: 400, json: { message: refusal } };
+    return { status: 400, text: refusal };
   }
   if (path !== undefined && whyThePathsAreRefused({ searchQueries: [{ path, query: '' }] })) {
-    return { status: 400, json: { message: "The request is not valid: 'path' may only name fields of the list or keys below 'details.'." } };
+    return { status: 400, text: `The request is not valid: 'path' ${theRuleOfAPath}` };
   }
   const groups = new Set(store.groupsWithHierarchy(user.groups));
   const now = new Date().toISOString();
