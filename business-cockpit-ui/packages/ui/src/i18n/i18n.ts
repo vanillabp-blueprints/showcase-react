@@ -8,7 +8,7 @@ import es from './es.json';
 import fr from './fr.json';
 import { languageSetting } from '../settings/settingKeys';
 import { settings } from '../settings/settingsService';
-import { formatDate, formatDateTime, formatNumber } from './format';
+import { formatDate, formatDateTime, formatNumber, formatTime } from './format';
 
 export type TextKey = keyof typeof en;
 type Texts = Partial<Record<TextKey, string>>;
@@ -94,6 +94,7 @@ export function useFormats() {
     number: (value: number) => formatNumber(language, value),
     date: (value: Date | string) => formatDate(language, value),
     dateTime: (value: Date | string) => formatDateTime(language, value),
+    time: (value: Date | string) => formatTime(language, value),
   }), [language]);
 }
 

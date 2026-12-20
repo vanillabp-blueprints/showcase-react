@@ -13,6 +13,7 @@ export interface UserTaskReport {
   candidateGroups?: string[];
   excludedCandidateUsers?: string[];
   admittedUsers?: string[];
+  workflowModuleId?: string;
   businessId?: string;
   title?: Record<string, string>;
   workflowTitle?: Record<string, string>;

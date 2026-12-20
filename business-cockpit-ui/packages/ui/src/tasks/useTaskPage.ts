@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { OfficialTasklistApi, usersOwnTasksClient } from '../api/clients';
-import type { UserTask, UserTaskRetrieveMode } from '../api/generated/official-gui-api';
+import type { UserTask, UserTaskRetrieveMode, UserTasks, UserTasksRequest } from '../api/generated/official-gui-api';
 
 export type TaskListName = 'allTasks' | 'myTasks';
 
@@ -14,6 +14,22 @@ const tasklistOf: Record<TaskListName, OfficialTasklistApi> = {
 // The number of rows of one page (`Q-PAGE-SIZE`).
 export const pageSize = 20;
 
+// A request that is on its way, by list and query. A second ask for the same page while the first
+// one runs gets the same answer, so React's strict mode, which runs every effect twice, still sends
+// one request.
+const pagesOnTheirWay = new Map<string, Promise<UserTasks>>();
+
+function askForThePage(list: TaskListName, userTasksRequest: UserTasksRequest) {
+  const key = JSON.stringify([list, userTasksRequest]);
+  let page = pagesOnTheirWay.get(key);
+  if (!page) {
+    page = tasklistOf[list].getUserTasks({ userTasksRequest });
+    pagesOnTheirWay.set(key, page);
+    page.finally(() => pagesOnTheirWay.delete(key)).catch(() => {});
+  }
+  return page;
+}
+
 export interface TaskPage {
   userTasks: UserTask[];
   totalElements?: number;
@@ -26,9 +42,7 @@ export function useTaskPage(list: TaskListName, primaryFilter: UserTaskRetrieveM
 
   useEffect(() => {
     let isStillWanted = true;
-    tasklistOf[list]
-      .getUserTasks({ userTasksRequest: { pageNumber: 0, pageSize, mode: primaryFilter } })
-      .then((answer) => {
+    askForThePage(list, { pageNumber: 0, pageSize, mode: primaryFilter }).then((answer) => {
         if (isStillWanted) {
           setPage({ userTasks: answer.userTasks, totalElements: answer.page.totalElements });
         }

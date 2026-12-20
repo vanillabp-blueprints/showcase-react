@@ -1,0 +1,48 @@
+import { Box, Tooltip } from '@mui/material';
+import GroupIcon from '@mui/icons-material/Group';
+import PersonIcon from '@mui/icons-material/Person';
+import type { Person } from '../../api/generated/official-gui-api';
+import { useTexts } from '../../i18n/i18n';
+import { PersonName } from '../PersonName';
+import { visuallyHidden } from '../visuallyHidden';
+
+// The column of the candidate users is as wide as an icon.
+export const widthOfTheCandidatesColumn = 48;
+
+// The heading is an icon of several people. Its text stays for screen readers only.
+export function CandidatesHeading() {
+  const texts = useTexts();
+  return (
+    <>
+      <GroupIcon fontSize="small" aria-hidden sx={{ verticalAlign: 'middle' }} />
+      <Box component="span" sx={visuallyHidden}>
+        {texts('columns.candidateUsers')}
+      </Box>
+    </>
+  );
+}
+
+// One person shows the icon of one person, several the icon of several people. On mouse-over the
+// list of all persons appears.
+export function CandidatesCell({ candidates }: { candidates: Person[] }) {
+  const texts = useTexts();
+  if (candidates.length === 0) {
+    return null;
+  }
+  const Icon = candidates.length === 1 ? PersonIcon : GroupIcon;
+  const label = texts(candidates.length === 1 ? 'columns.oneCandidate' : 'columns.severalCandidates', { count: candidates.length });
+  const allPersons = (
+    <Box component="ul" sx={{ margin: 0, paddingLeft: 2 }}>
+      {candidates.map((person) => (
+        <li key={person.id}>
+          <PersonName person={person} />
+        </li>
+      ))}
+    </Box>
+  );
+  return (
+    <Tooltip title={allPersons}>
+      <Icon fontSize="small" titleAccess={label} />
+    </Tooltip>
+  );
+}

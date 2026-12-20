@@ -1,8 +1,11 @@
 import { Checkbox, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from '@mui/material';
 import type { UserTask, UserTaskRetrieveMode } from '../api/generated/official-gui-api';
-import { textInLanguage, useFormats, useLanguage, useTexts } from '../i18n/i18n';
+import { textInLanguage, useLanguage, useTexts } from '../i18n/i18n';
 import { fixedTaskColumnsShownFor, type FixedTaskColumnName } from '../lists/fixedColumns';
-import { PersonName } from '../lists/PersonName';
+import { AssigneeCell } from '../lists/cells/AssigneeCell';
+import { CandidatesCell, CandidatesHeading, widthOfTheCandidatesColumn } from '../lists/cells/CandidatesCell';
+import { DateCell } from '../lists/cells/DateCell';
+import { ListSurface } from '../lists/ListSurface';
 import { TaskTitleLink } from './TaskTitleLink';
 import { useTaskPage, type TaskListName } from './useTaskPage';
 
@@ -11,10 +14,8 @@ const defaultPrimaryFilter: UserTaskRetrieveMode = 'OpenTasksWithoutFollowUp';
 
 function TaskCell({ column, userTask }: { column: FixedTaskColumnName; userTask: UserTask }) {
   const texts = useTexts();
-  const formats = useFormats();
   const { language } = useLanguage();
   const title = textInLanguage(userTask.title, language) ?? userTask.id;
-  const dateTime = (value?: string) => (value ? formats.dateTime(value) : '');
   switch (column) {
     case 'id':
       return <Checkbox size="small" slotProps={{ input: { 'aria-label': texts('columns.selectTask', { title }) } }} />;
@@ -25,18 +26,22 @@ function TaskCell({ column, userTask }: { column: FixedTaskColumnName; userTask:
     case 'title':
       return <TaskTitleLink userTaskId={userTask.id} title={title} />;
     case 'due':
-      return dateTime(userTask.dueDate);
+      return <DateCell value={userTask.dueDate} />;
     case 'assignee':
-      return userTask.assignee ? <PersonName person={userTask.assignee} /> : '';
+      return <AssigneeCell assignee={userTask.assignee} />;
     case 'candidateUsers':
-      return (userTask.candidateUsers ?? []).map((person) => person.displayShort || person.id).join(', ');
+      return <CandidatesCell candidates={userTask.candidateUsers ?? []} />;
     case 'notes':
       return userTask.note ?? '';
     case 'followUp':
-      return dateTime(userTask.followUpDate);
+      return <DateCell value={userTask.followUpDate} />;
     case 'ended':
-      return dateTime(userTask.endedAt);
+      return <DateCell value={userTask.endedAt} />;
   }
+}
+
+function widthOf(column: FixedTaskColumnName) {
+  return column === 'candidateUsers' ? { width: widthOfTheCandidatesColumn, textAlign: 'center' } : undefined;
 }
 
 // A task list: one row per user task the backend gives this list, with the fixed columns of the
@@ -48,29 +53,31 @@ export function TaskList({ list }: { list: TaskListName }) {
   const { userTasks } = useTaskPage(list, primaryFilter);
 
   return (
-    <TableContainer>
-      <Table size="small" stickyHeader aria-label={texts(list === 'myTasks' ? 'lists.myTasks' : 'lists.allTasks')}>
-        <TableHead>
-          <TableRow>
-            {columns.map(({ name, heading }) => (
-              <TableCell key={name} data-column={name}>
-                {texts(heading)}
-              </TableCell>
-            ))}
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {userTasks.map((userTask) => (
-            <TableRow key={userTask.id} data-row-id={userTask.id}>
-              {columns.map(({ name }) => (
-                <TableCell key={name} data-column={name}>
-                  <TaskCell column={name} userTask={userTask} />
+    <ListSurface>
+      <TableContainer>
+        <Table size="small" stickyHeader aria-label={texts(list === 'myTasks' ? 'lists.myTasks' : 'lists.allTasks')}>
+          <TableHead>
+            <TableRow>
+              {columns.map(({ name, heading }) => (
+                <TableCell key={name} data-column={name} sx={widthOf(name)}>
+                  {name === 'candidateUsers' ? <CandidatesHeading /> : texts(heading)}
                 </TableCell>
               ))}
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
+          </TableHead>
+          <TableBody>
+            {userTasks.map((userTask) => (
+              <TableRow key={userTask.id} data-row-id={userTask.id}>
+                {columns.map(({ name }) => (
+                  <TableCell key={name} data-column={name} sx={widthOf(name)}>
+                    <TaskCell column={name} userTask={userTask} />
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
+    </ListSurface>
   );
 }

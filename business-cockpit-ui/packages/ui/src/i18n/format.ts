@@ -5,6 +5,7 @@
 const numberFormats = new Map<string, Intl.NumberFormat>();
 const dateFormats = new Map<string, Intl.DateTimeFormat>();
 const dateTimeFormats = new Map<string, Intl.DateTimeFormat>();
+const timeFormats = new Map<string, Intl.DateTimeFormat>();
 
 function formatOf<T>(formats: Map<string, T>, language: string, create: () => T) {
   let format = formats.get(language);
@@ -28,5 +29,11 @@ export function formatDate(language: string, value: Date | string) {
 // A point in time, for example when a case was created.
 export function formatDateTime(language: string, value: Date | string) {
   return formatOf(dateTimeFormats, language, () => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }))
+    .format(new Date(value));
+}
+
+// The hour and the minute of a point in time, for example a due date of today.
+export function formatTime(language: string, value: Date | string) {
+  return formatOf(timeFormats, language, () => new Intl.DateTimeFormat(language, { timeStyle: 'short' }))
     .format(new Date(value));
 }

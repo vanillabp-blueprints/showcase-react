@@ -8,6 +8,7 @@ import { AppHeader } from '../header/AppHeader';
 import { languagesOffered, useLanguage, useTexts } from '../i18n/i18n';
 import { ScreenRoutes } from '../routes';
 import { AppInformationContext } from './appInformation';
+import { CurrentUserContext } from './currentUser';
 
 const loginApi = new LoginApi();
 
@@ -44,8 +45,10 @@ export function App() {
   }
   return (
     <AppInformationContext.Provider value={appInformation}>
-      <AppHeader appInformation={appInformation} user={user} />
-      <ScreenRoutes />
+      <CurrentUserContext.Provider value={user}>
+        <AppHeader appInformation={appInformation} user={user} />
+        <ScreenRoutes />
+      </CurrentUserContext.Provider>
     </AppInformationContext.Provider>
   );
 }
