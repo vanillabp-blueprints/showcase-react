@@ -1,0 +1,7 @@
+# For a developer of the user interface: the backend passes every path it does not answer itself
+# to the dev server of the UI repository ("npm run dev"). Start it with the profiles local and
+# ui-dev-server, and open http://localhost:8080.
+#
+# 127.0.0.1 and not localhost: Node.js may resolve localhost to the IPv6 address ::1 only, while
+# Java tries 127.0.0.1 first. The dev server listens on 127.0.0.1 for the same reason.
+user-interface.uri: http://127.0.0.1:5173

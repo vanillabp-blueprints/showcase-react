@@ -10,6 +10,11 @@ spring:
     host: localhost
     port: 1025
 
+user-interface:
+  # the nginx image of the UI repository, started on a developer's machine with
+  # "docker run -p 8090:80 <image>". The profile ui-dev-server takes the dev server instead.
+  uri: http://127.0.0.1:8090
+
 bpms-api:
   username: local
   password: "{noop}local"

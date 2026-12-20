@@ -28,6 +28,11 @@ spring:
   # below /wm/<id>/ gets no X-Forwarded-* header. A deployment that needs them sets it to the
   # addresses of its ingress only, never to ".*".
 
+user-interface:
+  # The nginx image of the user interface. The backend passes every path it does not answer itself
+  # to it, see UserInterfaceRouteConfiguration.
+  uri: ${USER_INTERFACE_URI}
+
 bpms-api:
   realm-name: BPMS-API
   username: ${BPMS_API_USERNAME}

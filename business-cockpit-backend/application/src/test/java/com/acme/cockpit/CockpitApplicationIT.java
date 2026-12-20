@@ -80,6 +80,7 @@ class CockpitApplicationIT {
                         "--business-cockpit.notification.smtp.from=cockpit@localhost",
                         "--business-cockpit.user-directory.keycloak.server-url=http://localhost:1",
                         "--business-cockpit.user-directory.keycloak.client-secret=unused",
+                        "--user-interface.uri=http://127.0.0.1:1",
                         "--bpms-api.username=" + BPMS_API_USER,
                         "--bpms-api.password={noop}" + BPMS_API_PASSWORD,
                         "--actuator.username=" + OPERATIONS_USER,
