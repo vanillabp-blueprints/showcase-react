@@ -183,7 +183,8 @@ function personAsTheCockpitAnswersIt(userId: string): Person {
     : { id: userId };
 }
 
-function userTaskAsTheCockpitAnswersIt(store: SimulatorStore, userTask: StoredUserTask): UserTask {
+// The cockpit answers `read` for the user who asks: when that user read the task, or nothing.
+function userTaskAsTheCockpitAnswersIt(store: SimulatorStore, userTask: StoredUserTask, userId: string): UserTask {
   const { assignee, candidateUsers, candidateGroups, userTaskId, timestamp: updatedAt, ...fields } = userTask;
   const module = store.workflowModules.get(userTask.workflowModuleId ?? '');
   return {
@@ -201,6 +202,7 @@ function userTaskAsTheCockpitAnswersIt(store: SimulatorStore, userTask: StoredUs
     assignee: assignee ? personAsTheCockpitAnswersIt(assignee) : undefined,
     candidateUsers: (candidateUsers ?? []).map(personAsTheCockpitAnswersIt),
     candidateGroups: (candidateGroups ?? []).map((group) => ({ id: group })),
+    read: store.whenUserReadTask(userTaskId, userId),
   } as UserTask;
 }
 
@@ -228,7 +230,7 @@ function pageOfUserTasks(store: SimulatorStore, user: TestUser, list: UserTaskLi
     serverTimestamp: now,
     page: { number: pageNumber, size: pageSize, totalElements: rows.length, totalPages: Math.ceil(rows.length / pageSize) },
     userTasks: rows.slice(pageNumber * pageSize, (pageNumber + 1) * pageSize)
-      .map((userTask) => userTaskAsTheCockpitAnswersIt(store, userTask)),
+      .map((userTask) => userTaskAsTheCockpitAnswersIt(store, userTask, user.id)),
   };
   return { status: 200, json: page };
 }
@@ -241,6 +243,22 @@ export function userAsTheCockpitAnswersIt(store: SimulatorStore, user: TestUser)
     email: user.email,
     groups: store.groupsWithHierarchy(user.groups).map((group) => ({ id: group })),
   };
+}
+
+// Marks user tasks as read, or with `unread` as unread again, for the current user. A task the
+// user may not see is not found. The list form names the tasks in `userTaskIds`.
+function markUserTasksAsRead(store: SimulatorStore, user: TestUser, tasksOrBody: unknown, unread: boolean): GuiApiAnswer {
+  const userTaskIds = Array.isArray(tasksOrBody) ? tasksOrBody as string[] : (tasksOrBody as { userTaskIds?: string[] } | undefined)?.userTaskIds;
+  if (!userTaskIds || userTaskIds.length > 1000) {
+    return badRequest;
+  }
+  const groups = new Set(store.groupsWithHierarchy(user.groups));
+  const visible = userTaskIds.map((id) => store.userTasks.get(id)).filter((userTask) => userTask && userTaskIsVisible(userTask, user.id, groups, 'everything'));
+  if (visible.length < userTaskIds.length) {
+    return { status: 404 };
+  }
+  userTaskIds.forEach((id) => store.markUserTaskAsRead(id, user.id, !unread));
+  return { status: 200 };
 }
 
 // The path below which a user interface reaches the module, as in the cockpit.
@@ -290,6 +308,10 @@ export function answerGuiApiRequest(
   }
   if (method === 'POST' && path === '/current-user/usertask') {
     return pageOfUserTasks(store, currentUser, 'own', body, query.get('initialTimestamp'));
+  }
+  const userTaskToMark = /^\/usertask\/([^/]+)\/mark-as-read$/.exec(path)?.[1];
+  if (method === 'PATCH' && (userTaskToMark || path === '/usertask/mark-as-read')) {
+    return markUserTasksAsRead(store, currentUser, userTaskToMark ? [decodeURIComponent(userTaskToMark)] : body, query.get('unread') === 'true');
   }
   if (method === 'POST' && path === '/usertask/count') {
     return countUserTasks(store, currentUser, 'everything', body);

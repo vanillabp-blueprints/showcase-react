@@ -1,7 +1,7 @@
-import { Box, Stack, Typography, useTheme } from '@mui/material';
+import { Box, Stack, Typography } from '@mui/material';
 import type { ReactNode } from 'react';
 import { useTexts, type TextKey } from '../i18n/i18n';
-import { rowColoursOf } from './rowColours';
+import { rowColours } from './rowColours';
 
 function Entry({ textKey, sample }: { textKey: TextKey; sample: ReactNode }) {
   const texts = useTexts();
@@ -42,7 +42,7 @@ function TextSample({ background, colour, struckThrough }: { background?: string
 // removed row, and the looks of a completed, a cancelled and a suspended row.
 export function Legend() {
   const texts = useTexts();
-  const colours = rowColoursOf(useTheme());
+  const colours = rowColours;
   return (
     <Stack
       direction="row"

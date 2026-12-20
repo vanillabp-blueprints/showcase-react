@@ -6,7 +6,8 @@ import { AssigneeCell } from '../lists/cells/AssigneeCell';
 import { CandidatesCell, CandidatesHeading, widthOfTheCandidatesColumn } from '../lists/cells/CandidatesCell';
 import { DateCell } from '../lists/cells/DateCell';
 import { ListError } from '../lists/ListError';
-import { ListGrid } from '../lists/ListGrid';
+import { ListGrid, ListRow } from '../lists/ListGrid';
+import { stateOf } from '../lists/rowLook';
 import { ListSurface } from '../lists/ListSurface';
 import { defaultPrimaryFilter, PrimaryFilter } from '../lists/PrimaryFilter';
 import { StatusLine } from '../lists/StatusLine';
@@ -27,7 +28,7 @@ function TaskCell({ column, userTask }: { column: FixedTaskColumnName; userTask:
     case 'caseKind':
       return textInLanguage(userTask.workflowTitle ?? {}, language) ?? '';
     case 'title':
-      return <TaskTitleLink userTaskId={userTask.id} title={title} />;
+      return <TaskTitleLink userTaskId={userTask.id} title={title} state={stateOf(userTask)} />;
     case 'due':
       return <DateCell value={userTask.dueDate} />;
     case 'assignee':
@@ -76,13 +77,13 @@ export function TaskList({ list }: { list: TaskListName }) {
           </TableHead>
           <TableBody>
             {userTasks.map((userTask) => (
-              <TableRow key={userTask.id} data-row-id={userTask.id}>
+              <ListRow key={userTask.id} id={userTask.id} state={stateOf(userTask)} isUnread={!userTask.read}>
                 {columns.map(({ name }) => (
                   <TableCell key={name} data-column={name} sx={widthOf(name)}>
                     <TaskCell column={name} userTask={userTask} />
                   </TableCell>
                 ))}
-              </TableRow>
+              </ListRow>
             ))}
           </TableBody>
         </Table>

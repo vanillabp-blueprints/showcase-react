@@ -46,6 +46,8 @@ export class SimulatorStore {
   readonly workflows = new Map<string, StoredWorkflow>();
   // The settings of each user, by user id and key, as `customSettings` of the cockpit.
   readonly settingsOfUsers = new Map<string, Map<string, unknown>>();
+  // When each user read a user task, by task and user id. The cockpit answers `read` per user.
+  private readonly readsOfUserTasks = new Map<string, Map<string, string>>();
   // The last report which created, updated or ended a user task, exactly as it came in.
   private readonly lastReportsOfUserTasks = new Map<string, object>();
 
@@ -55,6 +57,24 @@ export class SimulatorStore {
     this.userTasks.clear();
     this.workflows.clear();
     this.lastReportsOfUserTasks.clear();
+    this.readsOfUserTasks.clear();
+  }
+
+  whenUserReadTask(userTaskId: string, userId: string) {
+    return this.readsOfUserTasks.get(userTaskId)?.get(userId);
+  }
+
+  markUserTaskAsRead(userTaskId: string, userId: string, read: boolean) {
+    let reads = this.readsOfUserTasks.get(userTaskId);
+    if (!reads) {
+      reads = new Map();
+      this.readsOfUserTasks.set(userTaskId, reads);
+    }
+    if (read) {
+      reads.set(userId, new Date().toISOString());
+    } else {
+      reads.delete(userId);
+    }
   }
 
   settingsOf(userId: string) {

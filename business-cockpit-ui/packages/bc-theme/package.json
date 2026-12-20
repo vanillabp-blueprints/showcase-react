@@ -4,12 +4,16 @@
   "description": "The colours, fonts and logo of the ACME Business Cockpit.",
   "type": "module",
   "files": [
-    "dist"
+    "dist",
+    "src"
   ],
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "build": "node -e \"console.log('The theme has no code yet.')\""
+    "build": "node -e \"console.log('The theme ships its CSS files from src and needs no build.')\""
+  },
+  "exports": {
+    "./rows.css": "./src/rows.css"
   }
 }

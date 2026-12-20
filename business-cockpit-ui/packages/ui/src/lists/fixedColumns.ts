@@ -2,16 +2,7 @@ import type { UserTaskRetrieveMode } from '../api/generated/official-gui-api';
 import type { TextKey } from '../i18n/i18n';
 
 export type FixedTaskColumnName =
-  | 'id'
-  | 'businessId'
-  | 'caseKind'
-  | 'title'
-  | 'due'
-  | 'assignee'
-  | 'candidateUsers'
-  | 'notes'
-  | 'followUp'
-  | 'ended';
+  'id' | 'businessId' | 'caseKind' | 'title' | 'due' | 'assignee' | 'candidateUsers' | 'notes' | 'followUp' | 'ended';
 
 // How the value at the path of a column is stored, as the column types of the module kit name it.
 // `person` holds for a list of persons as well.

@@ -1,5 +1,6 @@
-import { Box } from '@mui/material';
+import { Box, TableRow } from '@mui/material';
 import type { ReactNode } from 'react';
+import { lookOfTheRow, type RowState } from './rowLook';
 
 // The scroll area of a list. It takes the height left on the screen and scrolls the rows in both
 // directions. The header of the table sticks to its top, so it scrolls sideways with the rows.
@@ -21,5 +22,15 @@ export function ListGrid({ children }: { children: ReactNode }) {
     >
       {children}
     </Box>
+  );
+}
+
+// One row of a list, in the look of its state. The state is also an attribute, so a test and the
+// styles of a module can tell the rows apart.
+export function ListRow({ id, state, isUnread, children }: { id: string; state: RowState; isUnread: boolean; children: ReactNode }) {
+  return (
+    <TableRow data-row-id={id} data-row-state={state} data-unread={isUnread} sx={lookOfTheRow(state, isUnread)}>
+      {children}
+    </TableRow>
   );
 }

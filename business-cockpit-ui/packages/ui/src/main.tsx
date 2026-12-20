@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CssBaseline } from '@mui/material';
+import '@acme/bc-theme/rows.css';
 import { BrowserRouter } from 'react-router';
 // Sets the base path on the clients of the GUI API before anything else talks to the server.
 import './api/clients';

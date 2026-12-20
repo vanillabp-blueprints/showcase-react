@@ -26,7 +26,7 @@ Started: 2026-12-20
 | S18 | A clerk sees the tasks waiting for them (3 of 3)                            | done   | COL-017, COL-018, COL-019, COL-021, BE-020, TL-033         | `sh plan/checks/S18.sh` |
 | S19 | A clerk switches between open and closed tasks and sees the counts (1 of 2) | done   | TL-001, TL-002, TL-003, TL-005, TL-006, TL-009             | `sh plan/checks/S19.sh` |
 | S20 | A clerk switches between open and closed tasks and sees the counts (2 of 2) | done   | TL-010, TL-021, TL-028                                     | `sh plan/checks/S20.sh` |
-| S21 | A clerk sees which tasks are unread, ended or suspended                     | open   | TL-007, TL-023                                             | `sh plan/checks/S21.sh` |
+| S21 | A clerk sees which tasks are unread, ended or suspended                     | done   | TL-007, TL-023                                             | `sh plan/checks/S21.sh` |
 | S22 | A clerk claims, proposes, marks and puts aside a task in the list (1 of 4)  | open   | TL-029, TL-011, TL-030, TL-014, TL-017, TL-025             | `sh plan/checks/S22.sh` |
 | S23 | A clerk claims, proposes, marks and puts aside a task in the list (2 of 4)  | open   | ACT-001, ACT-003, ACT-004, ACT-005, ACT-006, ACT-007       | `sh plan/checks/S23.sh` |
 | S24 | A clerk claims, proposes, marks and puts aside a task in the list (3 of 4)  | open   | ACT-008, ACT-009, ACT-010, ACT-012, ACT-013, ACT-015       | `sh plan/checks/S24.sh` |
