@@ -1,0 +1,23 @@
+{
+  "app.loading": "Cargando",
+  "header.listWithCount": "{list} ({count})",
+  "header.lists": "Listas",
+  "header.openMenu": "Abrir el menú",
+  "header.userLoggedIn": "Usuario conectado",
+  "language.name": "Español",
+  "lists.allTasks": "Todas las tareas",
+  "lists.cases": "Casos",
+  "lists.myTasks": "Mis tareas",
+  "menu.email": "Correo: {email}",
+  "menu.groups": "Grupos: {groups}",
+  "menu.languages": "Idioma",
+  "menu.logout": "Cerrar sesión",
+  "menu.noEmail": "sin dirección de correo",
+  "menu.noGroups": "ninguno",
+  "menu.notifications": "Notificaciones",
+  "menu.title": "Menú",
+  "menu.userId": "Id de usuario: {id}",
+  "screens.notFound": "Página no encontrada",
+  "screens.notFoundHint": "Esta dirección no muestra ninguna vista del cockpit.",
+  "screens.notifications": "Notificaciones"
+}

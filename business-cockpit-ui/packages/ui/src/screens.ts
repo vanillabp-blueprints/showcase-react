@@ -3,6 +3,7 @@ export const pathOf = {
   myTasks: '/my-tasks',
   allTasks: '/tasks',
   cases: '/workflows',
+  notifications: '/notifications',
 } as const;
 
 // Without a dashboard the start page is the list of the user's own tasks.

@@ -4,15 +4,20 @@
   "header.lists": "Lists",
   "header.openMenu": "Open the menu",
   "header.userLoggedIn": "User logged in",
+  "language.name": "English",
   "lists.allTasks": "All tasks",
   "lists.cases": "Cases",
   "lists.myTasks": "My tasks",
-  "menu.closeMenu": "Close the menu",
   "menu.email": "Email: {email}",
   "menu.groups": "Groups: {groups}",
+  "menu.languages": "Language",
   "menu.logout": "Log out",
   "menu.noEmail": "no email address",
   "menu.noGroups": "none",
+  "menu.notifications": "Notifications",
   "menu.title": "Menu",
-  "menu.userId": "User id: {id}"
+  "menu.userId": "User id: {id}",
+  "screens.notFound": "Page not found",
+  "screens.notFoundHint": "This address shows no screen of the cockpit.",
+  "screens.notifications": "Notifications"
 }

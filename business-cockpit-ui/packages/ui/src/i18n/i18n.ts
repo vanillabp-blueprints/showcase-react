@@ -1,7 +1,11 @@
 // The texts of the user interface. Every text a user reads comes from a language file, one file per
 // language, and never from the code. A component asks for a text by its key with `useTexts`.
-import { createContext, createElement, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, createElement, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import type { AppInformation } from '../api/generated/cockpit-gui-api';
+import de from './de.json';
 import en from './en.json';
+import es from './es.json';
+import fr from './fr.json';
 
 export type TextKey = keyof typeof en;
 type Texts = Partial<Record<TextKey, string>>;
@@ -9,7 +13,15 @@ type Texts = Partial<Record<TextKey, string>>;
 // The default language of the interview (`Q-LANGUAGE-DEFAULT`).
 export const defaultLanguage = 'en';
 
-const textsOfEachLanguage: Record<string, Texts> = { en };
+const textsOfEachLanguage: Record<string, Texts> = { en, de, fr, es };
+
+// The languages on offer come from the backend, as one string in `additionalProperties` of
+// `GET /app/info`, for example `en,de`. Without it only the default language is offered.
+export function languagesOffered(appInformation: AppInformation): string[] {
+  const languages = appInformation.additionalProperties?.languages;
+  const offered = typeof languages === 'string' ? languages.split(',').map((language) => language.trim()).filter(Boolean) : [];
+  return offered.length > 0 ? offered : [defaultLanguage];
+}
 
 // Puts the values into the placeholders of a text, for example `{count}`.
 function fillIn(text: string, values: Record<string, string | number>) {
@@ -30,6 +42,10 @@ const LanguageContext = createContext<ChosenLanguage>({ language: defaultLanguag
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, chooseLanguage] = useState(defaultLanguage);
+  // Screen readers and the spelling of the browser follow the language of the page.
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
   const chosenLanguage = useMemo(() => ({ language, chooseLanguage }), [language]);
   return createElement(LanguageContext.Provider, { value: chosenLanguage }, children);
 }

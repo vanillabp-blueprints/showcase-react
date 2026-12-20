@@ -1,0 +1,23 @@
+{
+  "app.loading": "Chargement",
+  "header.listWithCount": "{list} ({count})",
+  "header.lists": "Listes",
+  "header.openMenu": "Ouvrir le menu",
+  "header.userLoggedIn": "Utilisateur connecté",
+  "language.name": "Français",
+  "lists.allTasks": "Toutes les tâches",
+  "lists.cases": "Dossiers",
+  "lists.myTasks": "Mes tâches",
+  "menu.email": "E-mail : {email}",
+  "menu.groups": "Groupes : {groups}",
+  "menu.languages": "Langue",
+  "menu.logout": "Se déconnecter",
+  "menu.noEmail": "pas d'adresse e-mail",
+  "menu.noGroups": "aucun",
+  "menu.notifications": "Notifications",
+  "menu.title": "Menu",
+  "menu.userId": "Identifiant : {id}",
+  "screens.notFound": "Page introuvable",
+  "screens.notFoundHint": "Cette adresse ne mène à aucune vue du cockpit.",
+  "screens.notifications": "Notifications"
+}

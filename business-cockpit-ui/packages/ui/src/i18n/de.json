@@ -1,0 +1,23 @@
+{
+  "app.loading": "Wird geladen",
+  "header.listWithCount": "{list} ({count})",
+  "header.lists": "Listen",
+  "header.openMenu": "Menü öffnen",
+  "header.userLoggedIn": "Angemeldet als",
+  "language.name": "Deutsch",
+  "lists.allTasks": "Alle Aufgaben",
+  "lists.cases": "Vorgänge",
+  "lists.myTasks": "Meine Aufgaben",
+  "menu.email": "E-Mail: {email}",
+  "menu.groups": "Gruppen: {groups}",
+  "menu.languages": "Sprache",
+  "menu.logout": "Abmelden",
+  "menu.noEmail": "keine E-Mail-Adresse",
+  "menu.noGroups": "keine",
+  "menu.notifications": "Benachrichtigungen",
+  "menu.title": "Menü",
+  "menu.userId": "Benutzer-Id: {id}",
+  "screens.notFound": "Seite nicht gefunden",
+  "screens.notFoundHint": "Diese Adresse zeigt keine Ansicht des Cockpits.",
+  "screens.notifications": "Benachrichtigungen"
+}

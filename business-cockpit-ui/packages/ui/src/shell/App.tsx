@@ -7,21 +7,19 @@ import { loadTheUserOrGoToTheLogin } from '../auth/currentUser';
 import { AppHeader } from '../header/AppHeader';
 import { useTexts } from '../i18n/i18n';
 import { ScreenRoutes } from '../routes';
+import { AppInformationContext } from './appInformation';
 
 const loginApi = new LoginApi();
 
 // The frame of the cockpit. It waits for the information about the application and for the user
-// who is logged in before it shows anything else.
+// who is logged in before it shows anything else. Each screen sets the title of the browser tab.
 export function App() {
   const texts = useTexts();
   const [appInformation, setAppInformation] = useState<AppInformation>();
   const [user, setUser] = useState<User>();
 
   useEffect(() => {
-    loginApi.appInformation().then((information) => {
-      setAppInformation(information);
-      document.title = information.titleShort;
-    });
+    loginApi.appInformation().then(setAppInformation);
     loadTheUserOrGoToTheLogin().then(setUser);
   }, []);
 
@@ -33,9 +31,9 @@ export function App() {
     );
   }
   return (
-    <>
+    <AppInformationContext.Provider value={appInformation}>
       <AppHeader appInformation={appInformation} user={user} />
       <ScreenRoutes />
-    </>
+    </AppInformationContext.Provider>
   );
 }

@@ -1,25 +1,54 @@
 import { useState } from 'react';
-import { Box, Divider, Drawer, IconButton, List, ListItemButton, ListItemText, Tooltip, Typography } from '@mui/material';
+import {
+  Box,
+  Divider,
+  Drawer,
+  IconButton,
+  List,
+  ListItemButton,
+  ListItemText,
+  ListSubheader,
+  ToggleButton,
+  ToggleButtonGroup,
+  Tooltip,
+  Typography,
+} from '@mui/material';
 import MenuIcon from '@mui/icons-material/Menu';
+import { Link as RouterLink, useLocation } from 'react-router';
 import type { User } from '../api/generated/official-gui-api';
 import { groupIdsOf } from '../auth/currentUser';
 import { logOut } from '../auth/logout';
-import { useTexts } from '../i18n/i18n';
+import { languagesOffered, translate, useLanguage, useTexts, type TextKey } from '../i18n/i18n';
+import { pathOf } from '../screens';
+import { useAppInformation } from '../shell/appInformation';
 import { UserBadge } from './UserBadge';
 
-// The menu behind the burger icon. At its top it shows the user, below come the entries, and the
-// logout comes at the end.
+// The screens of the interview (`Q-SCREENS`), then the notification settings. Workflow modules add
+// no entries, because the interview chose no pages of modules.
+const entries: Array<{ label: TextKey; path: string }> = [
+  { label: 'lists.myTasks', path: pathOf.myTasks },
+  { label: 'lists.allTasks', path: pathOf.allTasks },
+  { label: 'lists.cases', path: pathOf.cases },
+  { label: 'menu.notifications', path: pathOf.notifications },
+];
+
+// The menu behind the burger icon. At its top it shows the user, below come the entries, then the
+// language switch, and the logout comes at the end.
 export function AppMenu({ user }: { user: User }) {
   const texts = useTexts();
+  const { language, chooseLanguage } = useLanguage();
+  const languages = languagesOffered(useAppInformation());
+  const { pathname } = useLocation();
   const [isOpen, setOpen] = useState(false);
   const groups = groupIdsOf(user).join(', ') || texts('menu.noGroups');
+  const closeTheMenu = () => setOpen(false);
 
   return (
     <>
       <IconButton color="inherit" edge="end" aria-label={texts('header.openMenu')} onClick={() => setOpen(true)}>
         <MenuIcon />
       </IconButton>
-      <Drawer anchor="right" open={isOpen} onClose={() => setOpen(false)}>
+      <Drawer anchor="right" open={isOpen} onClose={closeTheMenu}>
         <Box component="nav" aria-label={texts('menu.title')} sx={{ width: 280 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, padding: 2 }}>
             <UserBadge user={user} />
@@ -27,6 +56,32 @@ export function AppMenu({ user }: { user: User }) {
               <Typography>{user.displayShort ?? user.id}</Typography>
             </Tooltip>
           </Box>
+          <Divider />
+          <List>
+            {entries.map(({ label, path }) => (
+              <ListItemButton key={path} component={RouterLink} to={path} selected={pathname === path} onClick={closeTheMenu}>
+                <ListItemText primary={texts(label)} />
+              </ListItemButton>
+            ))}
+          </List>
+          <Divider />
+          <List subheader={<ListSubheader id="menu-languages">{texts('menu.languages')}</ListSubheader>}>
+            <Box sx={{ paddingX: 2, paddingBottom: 1 }}>
+              <ToggleButtonGroup
+                exclusive
+                size="small"
+                value={language}
+                aria-labelledby="menu-languages"
+                onChange={(_event, chosen: string | null) => chosen && chooseLanguage(chosen)}
+              >
+                {languages.map((offered) => (
+                  <ToggleButton key={offered} value={offered} lang={offered} sx={{ textTransform: 'none' }}>
+                    {translate(offered, 'language.name')}
+                  </ToggleButton>
+                ))}
+              </ToggleButtonGroup>
+            </Box>
+          </List>
           <Divider />
           <List>
             <ListItemButton onClick={logOut}>

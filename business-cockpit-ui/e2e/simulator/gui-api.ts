@@ -26,6 +26,8 @@ const appInformation: AppInformation = {
   titleShort: 'Cockpit',
   titleLong: 'ACME Business Cockpit',
   version: 'simulator',
+  // The languages of the interview, as the backend names them in one string.
+  additionalProperties: { languages: 'en,de,fr,es' },
 };
 
 const unauthorized: GuiApiAnswer = { status: 401 };

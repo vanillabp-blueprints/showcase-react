@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures/login.ts';
 import { reportUserTask, reportWorkflow } from './fixtures/reports.ts';
@@ -16,7 +17,7 @@ test('PKG-054 the end-to-end tests run against the one TypeScript simulator', as
 
   expect((await appInformation).status()).toBe(200);
   await expect(page.getByRole('banner')).toContainText('ACME Business Cockpit');
-  await expect(page).toHaveTitle('Cockpit');
+  await expect(page).toHaveTitle('My tasks - Cockpit');
   expect(consoleErrors).toEqual([]);
 });
 
@@ -250,4 +251,169 @@ test('NAV-013 the header shows title, toggle, user and menu', async ({ page, log
   // Nothing else in the header: no second bar and no other button.
   await expect(page.getByRole('banner')).toHaveCount(1);
   await expect(header.getByRole('button')).toHaveCount(4);
+});
+
+async function openTheMenu(page: Page) {
+  await page.getByRole('button', { name: 'Open the menu' }).click();
+  const menu = page.getByRole('navigation', { name: 'Menu' });
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+test('NAV-029 the menu lists screens, notifications, languages and logout', async ({ page, loginAs }) => {
+  await loginAs('jane');
+  await page.goto('/');
+
+  const menu = await openTheMenu(page);
+  await expect(menu.getByRole('link')).toHaveText(['My tasks', 'All tasks', 'Cases', 'Notifications']);
+  const languageSwitch = menu.getByRole('group', { name: 'Language' });
+  await expect(languageSwitch.getByRole('button')).toHaveText(['English', 'Deutsch', 'Français', 'Español']);
+  await expect(menu.getByRole('button', { name: 'Log out' })).toBeVisible();
+
+  // From top to bottom: the user, the entries, the language switch, the logout at the end.
+  const topOf = async (locator: Locator) => (await locator.boundingBox())!.y;
+  expect(await topOf(menu.getByLabel('JD'))).toBeLessThan(await topOf(menu.getByRole('link').first()));
+  expect(await topOf(menu.getByRole('link').last())).toBeLessThan(await topOf(languageSwitch));
+  expect(await topOf(languageSwitch)).toBeLessThan(await topOf(menu.getByRole('button', { name: 'Log out' })));
+
+  // An entry opens its screen and closes the menu.
+  await menu.getByRole('link', { name: 'Notifications' }).click();
+  await expect(page).toHaveURL('/notifications');
+  await expect(menu).toBeHidden();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Notifications');
+
+  // The language switch changes every text at once.
+  await (await openTheMenu(page)).getByRole('button', { name: 'Deutsch' }).click();
+  const germanMenu = page.getByRole('navigation', { name: 'Menü' });
+  await expect(germanMenu.getByRole('link')).toHaveText(['Meine Aufgaben', 'Alle Aufgaben', 'Vorgänge', 'Benachrichtigungen']);
+  await expect(germanMenu.getByRole('group', { name: 'Sprache' })).toBeVisible();
+  await expect(germanMenu.getByRole('button', { name: 'Abmelden' })).toBeVisible();
+});
+
+test('NAV-031 the title links to the start page in every view', async ({ page, loginAs }) => {
+  await loginAs('jane');
+  for (const screen of ['/tasks', '/workflows', '/notifications', '/my-tasks']) {
+    await page.goto(screen);
+    const title = page.getByRole('banner').getByRole('link', { name: 'ACME Business Cockpit' });
+    await expect(title).toHaveAttribute('href', '/my-tasks');
+    await title.click();
+    await expect(page).toHaveURL('/my-tasks');
+  }
+  // The title is the text of GET /app/info and sits at the very left.
+  const info = await (await page.request.get('/gui/api/v1/app/info')).json();
+  await expect(page.getByRole('banner').getByRole('link').first()).toHaveText(info.titleLong);
+});
+
+test('NAV-038 every screen sets the title of the browser tab', async ({ page, loginAs }) => {
+  await loginAs('jane');
+  const expectedTitles: Array<[string, string]> = [
+    ['/my-tasks', 'My tasks - Cockpit'],
+    ['/tasks', 'All tasks - Cockpit'],
+    ['/workflows', 'Cases - Cockpit'],
+    ['/notifications', 'Notifications - Cockpit'],
+  ];
+  for (const [screen, title] of expectedTitles) {
+    await page.goto(screen);
+    await expect(page).toHaveTitle(title);
+  }
+
+  // Moving inside the application sets the title as well, and it has no count.
+  await page.getByRole('button', { name: /^All tasks/ }).click();
+  await expect(page).toHaveTitle('All tasks - Cockpit');
+  await expect(page.getByRole('button', { name: /^All tasks \(\d+\)$/ })).toBeVisible();
+  expect(await page.title()).not.toMatch(/\d/);
+
+  // The title follows a switch of the language.
+  await (await openTheMenu(page)).getByRole('button', { name: 'Deutsch' }).click();
+  await expect(page).toHaveTitle('Alle Aufgaben - Cockpit');
+
+  // A part of a module that sets its own title is overruled at the next change of the screen.
+  await page.evaluate(() => { document.title = 'set by a module'; });
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /^Vorgänge/ }).click();
+  await expect(page).toHaveTitle('Vorgänge - Cockpit');
+});
+
+test('NAV-032 every control is a component of MUI', async ({ page, loginAs }) => {
+  await loginAs('jane');
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: /^Cases \(\d+\)$/ })).toBeVisible();
+
+  const plainControls = () => page.evaluate(() => [...document.querySelectorAll(
+    'button, a, input, select, textarea, [role=button], [role=link], [role=menuitem], [role=checkbox]')]
+    .filter((control) => ![...control.classList].some((name) => name.startsWith('Mui')))
+    .map((control) => control.outerHTML.slice(0, 120)));
+
+  expect(await plainControls()).toEqual([]);
+  await openTheMenu(page);
+  expect(await plainControls()).toEqual([]);
+  // No native select: a choice is a component of MUI as well.
+  await expect(page.locator('select')).toHaveCount(0);
+});
+
+test('NAV-034 moving between screens loads no page', async ({ page, loginAs }) => {
+  await loginAs('jane');
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: /^Cases/ })).toBeVisible();
+  const pageLoads: string[] = [];
+  page.on('request', (request) => request.resourceType() === 'document' && pageLoads.push(request.url()));
+  // A mark on the window object is gone as soon as the browser loads a page.
+  await page.evaluate(() => { (window as unknown as { stillTheSamePage: boolean }).stillTheSamePage = true; });
+
+  await page.getByRole('button', { name: /^All tasks/ }).click();
+  await expect(page).toHaveURL('/tasks');
+  await page.getByRole('button', { name: /^Cases/ }).click();
+  await expect(page).toHaveURL('/workflows');
+  await (await openTheMenu(page)).getByRole('link', { name: 'Notifications' }).click();
+  await expect(page).toHaveURL('/notifications');
+  await page.getByRole('banner').getByRole('link', { name: 'ACME Business Cockpit' }).click();
+  await expect(page).toHaveURL('/my-tasks');
+  await page.goBack();
+  await expect(page).toHaveURL('/notifications');
+  await page.goBack();
+  await expect(page).toHaveURL('/workflows');
+  await page.goForward();
+  await expect(page).toHaveURL('/notifications');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Notifications');
+
+  expect(pageLoads).toEqual([]);
+  expect(await page.evaluate(() => (window as unknown as { stillTheSamePage?: boolean }).stillTheSamePage)).toBe(true);
+});
+
+const languageFiles = ['en', 'de', 'fr', 'es'].map((language) => `packages/ui/src/i18n/${language}.json`);
+
+function sourcesOf(folder: string): string[] {
+  return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(folder, entry.name);
+    if (entry.isDirectory()) {
+      return entry.name === 'generated' ? [] : sourcesOf(path);
+    }
+    return /\.tsx?$/.test(entry.name) ? [path] : [];
+  });
+}
+
+test('I18N-001 all texts are in one file per language', async ({ page, loginAs }) => {
+  // One file per language of the interview, each with the same keys.
+  const keysOf = (file: string) => Object.keys(JSON.parse(readFileSync(file, 'utf8'))).sort();
+  for (const file of languageFiles) {
+    expect(keysOf(file), file).toEqual(keysOf(languageFiles[0]));
+  }
+
+  // No text written into the code: no words between the tags of JSX, and no words in a label.
+  for (const source of sourcesOf('packages/ui/src').filter((path) => path.endsWith('.tsx'))) {
+    const code = readFileSync(source, 'utf8');
+    expect(code, source).not.toMatch(/>\s*[A-Za-zÄÖÜäöü][^<>{}=;()]*<\//);
+    expect(code, source).not.toMatch(/(aria-label|title|label|placeholder)="[A-Za-z][^"]*"/);
+  }
+
+  // Each language shows its own texts.
+  await loginAs('jane');
+  await page.goto('/workflows');
+  for (const [language, heading] of [['Français', 'Dossiers'], ['Español', 'Casos'], ['Deutsch', 'Vorgänge'], ['English', 'Cases']]) {
+    // The burger icon is the last button of the header, whatever its label in the language.
+    await page.getByRole('banner').getByRole('button').last().click();
+    await page.getByRole('navigation').getByRole('button', { name: language }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading);
+  }
 });
