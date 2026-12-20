@@ -1,0 +1,32 @@
+// Numbers and dates in the form of the chosen language: `1,000,000` in English and `1.000.000` in
+// German. The formatters of `Intl` know every language without data registered at the start, and
+// one formatter is kept per language, so a switch of the language needs no reload.
+
+const numberFormats = new Map<string, Intl.NumberFormat>();
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+const dateTimeFormats = new Map<string, Intl.DateTimeFormat>();
+
+function formatOf<T>(formats: Map<string, T>, language: string, create: () => T) {
+  let format = formats.get(language);
+  if (!format) {
+    format = create();
+    formats.set(language, format);
+  }
+  return format;
+}
+
+export function formatNumber(language: string, value: number) {
+  return formatOf(numberFormats, language, () => new Intl.NumberFormat(language)).format(value);
+}
+
+// A date without the time, for example a due date.
+export function formatDate(language: string, value: Date | string) {
+  return formatOf(dateFormats, language, () => new Intl.DateTimeFormat(language, { dateStyle: 'medium' }))
+    .format(new Date(value));
+}
+
+// A point in time, for example when a case was created.
+export function formatDateTime(language: string, value: Date | string) {
+  return formatOf(dateTimeFormats, language, () => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }))
+    .format(new Date(value));
+}

@@ -10,7 +10,8 @@
   "scripts": {
     "generate-client": "node ../../scripts/fetch-openapi.mjs && openapi-ts",
     "dev": "npm run generate-client && vite",
-    "prebuild": "npm run generate-client",
+    "check:texts": "node scripts/check-texts.mjs",
+    "prebuild": "npm run check:texts && npm run generate-client",
     "build": "tsc --noEmit -p tsconfig.json && vite build"
   },
   "dependencies": {

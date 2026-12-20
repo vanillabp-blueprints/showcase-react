@@ -1,5 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { formatDate, formatDateTime, formatNumber } from '../packages/ui/src/i18n/format.ts';
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures/login.ts';
 import { reportUserTask, reportWorkflow } from './fixtures/reports.ts';
@@ -416,4 +419,112 @@ test('I18N-001 all texts are in one file per language', async ({ page, loginAs }
     await page.keyboard.press('Escape');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading);
   }
+});
+
+test.describe('in a browser set to German', () => {
+  test.use({ locale: 'de-DE' });
+
+  test('I18N-002 the user interface starts in English', async ({ page, loginAs }) => {
+    await loginAs('jane');
+    await page.goto('/workflows');
+
+    // The default language of the interview, not the language of the browser.
+    expect(await page.evaluate(() => navigator.language)).toBe('de-DE');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cases');
+    await expect(page.getByRole('button', { name: /^My tasks/ })).toBeVisible();
+    await expect(page).toHaveTitle('Cases - Cockpit');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  });
+});
+
+// Chooses a language in the menu and closes the menu again.
+async function chooseLanguage(page: Page, nameOfTheLanguage: string) {
+  // The burger icon is the last button of the header, whatever its label in the language.
+  await page.getByRole('banner').getByRole('button').last().click();
+  await page.getByRole('navigation').getByRole('button', { name: nameOfTheLanguage }).click();
+  await page.keyboard.press('Escape');
+}
+
+// Serves a language file of the dev server without the given key, as if a translation was missing.
+async function leaveOutText(page: Page, language: string, key: string) {
+  await page.route(`**/src/i18n/${language}.json?import*`, async (route) => {
+    const answer = await route.fetch();
+    const module = await answer.text();
+    const withoutTheKey = module.split('\n').filter((line) => !line.trim().startsWith(`"${key}":`)).join('\n');
+    expect(withoutTheKey).not.toBe(module);
+    await route.fulfill({ response: answer, body: withoutTheKey });
+  });
+}
+
+test('I18N-004 a missing translation falls back to the default language', async ({ page, loginAs }) => {
+  await loginAs('jane');
+  await leaveOutText(page, 'de', 'lists.cases');
+  await page.goto('/workflows');
+
+  await chooseLanguage(page, 'Deutsch');
+
+  // German where there is a text, English where the German one is missing.
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cases');
+  await expect(page.getByRole('button', { name: /^Meine Aufgaben/ })).toBeVisible();
+});
+
+test('I18N-004 without the default language it falls back to the first language there is', async ({ page, loginAs }) => {
+  await loginAs('jane');
+  await leaveOutText(page, 'es', 'lists.cases');
+  await leaveOutText(page, 'en', 'lists.cases');
+  await page.goto('/workflows');
+
+  await chooseLanguage(page, 'Español');
+
+  // English is missing as well, so the first file that has the text, German, gives it.
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Vorgänge');
+  await expect(page.getByRole('button', { name: /^Mis tareas/ })).toBeVisible();
+});
+
+test('I18N-005 numbers and dates follow the chosen language', async ({ page, loginAs }) => {
+  await loginAs('jane');
+  await page.route('**/gui/api/v1/current-user/usertask/count', async (route) => {
+    await route.fulfill({ json: { serverTimestamp: new Date().toISOString(), counts: [{ key: 'toggle', count: 1234567 }] } });
+  });
+  await page.goto('/');
+
+  await expect(page.getByRole('button', { name: /^My tasks/ })).toHaveText('My tasks (1,234,567)');
+  await chooseLanguage(page, 'Deutsch');
+  await expect(page.getByRole('button', { name: /^Meine Aufgaben/ })).toHaveText('Meine Aufgaben (1.234.567)');
+  await chooseLanguage(page, 'Français');
+  // French groups the digits with a narrow no-break space.
+  await expect(page.getByRole('button', { name: /^Mes tâches/ })).toHaveText('Mes tâches (1\u202f234\u202f567)');
+
+  // The dates the lists show come from the same formatters of the user interface.
+  const christmasEve = '2026-12-24T18:30:00';
+  expect(formatDate('en', christmasEve)).toBe('Dec 24, 2026');
+  expect(formatDate('de', christmasEve)).toBe('24.12.2026');
+  expect(formatDate('fr', christmasEve)).toBe('24 déc. 2026');
+  expect(formatDate('es', christmasEve)).toBe('24 dic 2026');
+  expect(formatDateTime('en', christmasEve)).toMatch(/^Dec 24, 2026, 6:30\sPM$/);
+  expect(formatDateTime('de', christmasEve)).toBe('24.12.2026, 18:30');
+  expect(formatNumber('es', 1234567)).toBe('1.234.567');
+});
+
+test('I18N-006 the build fails for a missing key and names file and key', () => {
+  const copyOfTheTexts = mkdtempSync(join(tmpdir(), 'texts-'));
+  for (const file of languageFiles) {
+    copyFileSync(file, join(copyOfTheTexts, file.split('/').at(-1)!));
+  }
+  const frenchFile = join(copyOfTheTexts, 'fr.json');
+  const { 'menu.logout': _left, ...frenchWithoutLogout } = JSON.parse(readFileSync(frenchFile, 'utf8'));
+  writeFileSync(frenchFile, JSON.stringify(frenchWithoutLogout, null, 2));
+
+  // The check is part of the build: `npm run build` runs it in `prebuild`, before anything else.
+  const build = spawnSync('npm', ['run', 'build', '--workspace', 'packages/ui'], {
+    encoding: 'utf8',
+    env: { ...process.env, BC_TEXTS_FOLDER: copyOfTheTexts },
+  });
+  expect(build.status).not.toBe(0);
+  expect(build.stderr).toContain('fr.json misses the key "menu.logout"');
+  expect(build.stdout).not.toContain('vite build');
+
+  // The files of the repository are complete.
+  const check = spawnSync('npm', ['run', 'check:texts', '--workspace', 'packages/ui'], { encoding: 'utf8' });
+  expect(check.status, check.stderr).toBe(0);
 });

@@ -1,6 +1,6 @@
 import { ToggleButton, ToggleButtonGroup } from '@mui/material';
 import { useLocation, useNavigate } from 'react-router';
-import { useTexts, type TextKey } from '../i18n/i18n';
+import { useFormats, useTexts, type TextKey } from '../i18n/i18n';
 import { pathOf } from '../screens';
 import { useCounts, type ListCounts } from './useCounts';
 
@@ -14,6 +14,7 @@ const lists: Array<{ count: keyof ListCounts; label: TextKey; path: string }> = 
 // without any narrowing.
 export function ListToggle() {
   const texts = useTexts();
+  const formats = useFormats();
   const counts = useCounts();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -33,7 +34,7 @@ export function ListToggle() {
         <ToggleButton key={path} value={path} sx={{ textTransform: 'none' }}>
           {counts[count] === undefined
             ? texts(label)
-            : texts('header.listWithCount', { list: texts(label), count: counts[count] })}
+            : texts('header.listWithCount', { list: texts(label), count: formats.number(counts[count]) })}
         </ToggleButton>
       ))}
     </ToggleButtonGroup>

@@ -6,6 +6,7 @@ import de from './de.json';
 import en from './en.json';
 import es from './es.json';
 import fr from './fr.json';
+import { formatDate, formatDateTime, formatNumber } from './format';
 
 export type TextKey = keyof typeof en;
 type Texts = Partial<Record<TextKey, string>>;
@@ -28,9 +29,19 @@ function fillIn(text: string, values: Record<string, string | number>) {
   return text.replace(/\{(\w+)\}/g, (placeholder, name: string) => (name in values ? String(values[name]) : placeholder));
 }
 
+// The one rule for a text that misses in the chosen language: take the default language, and if
+// that is missing too, the first language there is. A header, a cell and the title of a row take
+// their text from a map of languages with this function as well, so all of them behave the same.
+export function textInLanguage(translations: Record<string, string | undefined>, language: string): string | undefined {
+  return translations[language]
+    ?? translations[defaultLanguage]
+    ?? Object.values(translations).find((text) => text !== undefined);
+}
+
 export function translate(language: string, key: TextKey, values: Record<string, string | number> = {}) {
-  const text = textsOfEachLanguage[language]?.[key] ?? textsOfEachLanguage[defaultLanguage]?.[key] ?? key;
-  return fillIn(text, values);
+  const translations = Object.fromEntries(
+    Object.entries(textsOfEachLanguage).map(([someLanguage, texts]) => [someLanguage, texts[key]]));
+  return fillIn(textInLanguage(translations, language) ?? key, values);
 }
 
 interface ChosenLanguage {
@@ -52,6 +63,16 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
 export function useLanguage() {
   return useContext(LanguageContext);
+}
+
+// Numbers and dates in the form of the language the user works in.
+export function useFormats() {
+  const { language } = useLanguage();
+  return useMemo(() => ({
+    number: (value: number) => formatNumber(language, value),
+    date: (value: Date | string) => formatDate(language, value),
+    dateTime: (value: Date | string) => formatDateTime(language, value),
+  }), [language]);
 }
 
 // Returns a function that gives the text of a key in the language the user works in.
