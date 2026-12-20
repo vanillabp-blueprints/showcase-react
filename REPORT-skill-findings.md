@@ -123,3 +123,25 @@ Where: `references/project.md`, section "The simulator of the UI repository"
 Found while: writing the end-to-end tests of the login, the deep link and the logout (S09, S10)
 The problem: The list of what the simulator answers names the GUI API, the BPMS API, the dev shell paths, the test users and the modules, but not the login path of `Q-LOGIN`, `/logout`, or the redirect of a page without a login. The tests of `AUTH-002`, `AUTH-007`, `AUTH-009` and `AUTH-010` need all of them, so each run invents its own. Node also sends an empty answer without `Content-Length`, unlike the cockpit.
 The fix: The list now has an entry for the login and the logout: a login page with one button per test user, the saved address, `/logout` back to the start page, the redirect of a page without the cookie and 401 for other requests, and `Content-Length: 0` for an answer without a body.
+
+
+## F-18 The skill does not say how the generated client reaches the base path `current-user`
+
+Where: `references/gui-api.md`, section "The endpoints"
+Found while: generating the count of `My tasks` in the header toggle
+The problem: the text says that `My tasks` and its count use `/gui/api/v1/current-user`, and that the base path is set once with `setConfig({ baseUrl })`. But the generated client has one base URL, the first server of the file. The text did not say how the same API class reaches a second base path, so a generator could fall back to a hand-written `fetch` or to a filter on the assignee.
+The fix: one paragraph: create a second client with `createClient(createConfig({ baseUrl }))`, with the configured base path plus `/current-user` and the same interceptors, and pass it to the API class.
+
+## F-19 A setting nobody wrote answers 404, and Chromium logs it as a console error
+
+Where: `references/rough-edges.md` (new section "A setting nobody wrote shows as a console error"); related: `references/gui-api.md`, section "User settings"
+Found while: wiring the language of the menu to the settings service
+The problem: the skill says the service reads a setting the first time it is asked, and the tests expect no console errors (`PKG-054`). It did not say that the first read of a new user answers 404, and that Chromium logs every 4xx answer of a `fetch` as `Failed to load resource`. So the first setting the frame reads makes the console test fail, and the user interface cannot prevent it.
+The fix: a new rough edge: the 404 is the normal answer, and a test that forbids console errors leaves out exactly that message (by its `location().url` and the 404), nothing else.
+
+## F-20 The end-to-end tests share one simulator, but Playwright runs them in parallel
+
+Where: `references/rough-edges.md` (new section "Tests in parallel share the one simulator")
+Found while: running the whole suite after the settings service
+The problem: project.md describes one simulator with data in memory and shared test users. Playwright runs test files in several workers by default. A test that changes a setting of a user, or reports a task and compares a count, then breaks another test of the same user now and then. The skill did not say to run the tests one after the other.
+The fix: a new rough edge: `workers: 1` in `playwright.config.ts`, and each test starts from a known state.
