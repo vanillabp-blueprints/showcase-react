@@ -144,8 +144,8 @@ test('TL-015 a task claimed by the user shows a bar and names stay aligned', asy
   await page.goto('/tasks');
 
   const rows = rowsOf(page, 'All tasks');
-  const herCell = rows.filter({ hasText: claimedByHer }).locator('td[data-column="assignee"] > div');
-  const maryCell = rows.filter({ hasText: claimedByMary }).locator('td[data-column="assignee"] > div');
+  const herCell = rows.filter({ hasText: claimedByHer }).locator('td[data-column="assignee"] [data-claimed-by-me]');
+  const maryCell = rows.filter({ hasText: claimedByMary }).locator('td[data-column="assignee"] [data-claimed-by-me]');
   const colourOfTheBar = (cell: typeof herCell) => cell.evaluate((element) => getComputedStyle(element).borderLeftColor);
   const transparent = 'rgba(0, 0, 0, 0)';
   expect(await colourOfTheBar(herCell)).not.toBe(transparent);

@@ -18,6 +18,8 @@ export interface StoredUserTask extends Partial<UserTaskUpdatedEvent> {
   endedAt?: string;
   endReason?: EndReason;
   suspendedAt?: string;
+  // Written in the cockpit only, never by a report of a module.
+  note?: string;
 }
 
 export interface StoredWorkflow extends Partial<WorkflowUpdatedEvent> {

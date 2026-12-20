@@ -1,4 +1,7 @@
 {
+  "actions.claimTask": "Prendre en charge {title}",
+  "actions.failed": "L'action n'a pas pu être effectuée. Veuillez réessayer.",
+  "actions.removeCandidate": "Retirer {name}",
   "app.loading": "Chargement",
   "columns.assignee": "Responsable",
   "columns.businessId": "Identifiant métier",
@@ -39,6 +42,9 @@
   "menu.notifications": "Notifications",
   "menu.title": "Menu",
   "menu.userId": "Identifiant : {id}",
+  "notes.label": "Note",
+  "notes.save": "Enregistrer la note",
+  "notes.writeFor": "Écrire une note pour {title}",
   "primaryFilters.allOpen": "Toutes ouvertes",
   "primaryFilters.closed": "Terminées",
   "primaryFilters.followUp": "Relance",
@@ -48,5 +54,8 @@
   "screens.notFound": "Page introuvable",
   "screens.notFoundHint": "Cette adresse ne mène à aucune vue du cockpit.",
   "screens.notifications": "Notifications",
-  "screens.task": "Tâche"
+  "screens.task": "Tâche",
+  "tools.claim": "Prendre en charge",
+  "tools.note": "Note",
+  "tools.title": "Outils"
 }

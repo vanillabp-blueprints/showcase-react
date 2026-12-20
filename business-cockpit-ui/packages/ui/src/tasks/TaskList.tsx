@@ -1,28 +1,48 @@
 import { Checkbox, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material';
+import { useCallback, useState } from 'react';
 import type { UserTask } from '../api/generated/official-gui-api';
 import { textInLanguage, useLanguage, useTexts } from '../i18n/i18n';
 import { fixedTaskColumnsShownFor, type FixedTaskColumnName } from '../lists/fixedColumns';
 import { AssigneeCell } from '../lists/cells/AssigneeCell';
 import { CandidatesCell, CandidatesHeading, widthOfTheCandidatesColumn } from '../lists/cells/CandidatesCell';
 import { DateCell } from '../lists/cells/DateCell';
+import { NoteCell } from '../lists/cells/NoteCell';
 import { ListError } from '../lists/ListError';
 import { ListGrid, ListRow } from '../lists/ListGrid';
 import { stateOf } from '../lists/rowLook';
 import { ListSurface } from '../lists/ListSurface';
 import { defaultPrimaryFilter, PrimaryFilter } from '../lists/PrimaryFilter';
+import { useSelection, type Selection } from '../lists/selection';
 import { StatusLine } from '../lists/StatusLine';
+import { ActionToast } from './ActionToast';
+import { useTaskActions, type TaskActions } from './taskActions';
+import { TaskTools } from './TaskTools';
 import { useChosenPrimaryFilter } from './useChosenPrimaryFilter';
 import { usePrimaryFilterCounts } from './usePrimaryFilterCounts';
 import { TaskTitleLink } from './TaskTitleLink';
 import { useTaskPage, type TaskListName } from './useTaskPage';
 
-function TaskCell({ column, userTask }: { column: FixedTaskColumnName; userTask: UserTask }) {
+interface TaskCellProps {
+  column: FixedTaskColumnName;
+  userTask: UserTask;
+  selection: Selection;
+  actions: TaskActions;
+}
+
+function TaskCell({ column, userTask, selection, actions }: TaskCellProps) {
   const texts = useTexts();
   const { language } = useLanguage();
   const title = textInLanguage(userTask.title, language) ?? userTask.id;
   switch (column) {
     case 'id':
-      return <Checkbox size="small" slotProps={{ input: { 'aria-label': texts('columns.selectTask', { title }) } }} />;
+      return (
+        <Checkbox
+          size="small"
+          checked={selection.isSelected(userTask.id)}
+          onChange={() => selection.toggle(userTask.id)}
+          slotProps={{ input: { 'aria-label': texts('columns.selectTask', { title }) } }}
+        />
+      );
     case 'businessId':
       return userTask.businessId ?? '';
     case 'caseKind':
@@ -32,11 +52,20 @@ function TaskCell({ column, userTask }: { column: FixedTaskColumnName; userTask:
     case 'due':
       return <DateCell value={userTask.dueDate} />;
     case 'assignee':
-      return <AssigneeCell assignee={userTask.assignee} />;
+      return (
+        <AssigneeCell
+          assignee={userTask.assignee}
+          taskTitle={title}
+          claim={() => actions.claim([userTask])}
+          giveBack={() => actions.giveBack(userTask)}
+        />
+      );
     case 'candidateUsers':
-      return <CandidatesCell candidates={userTask.candidateUsers ?? []} />;
+      return (
+        <CandidatesCell candidates={userTask.candidateUsers ?? []} removeCandidate={(candidate) => actions.removeCandidate(userTask, candidate)} />
+      );
     case 'notes':
-      return userTask.note ?? '';
+      return <NoteCell note={userTask.note} taskTitle={title} writeNote={(text) => actions.writeNote([userTask], text)} />;
     case 'followUp':
       return <DateCell value={userTask.followUpDate} />;
     case 'ended':
@@ -54,11 +83,18 @@ export function TaskList({ list }: { list: TaskListName }) {
   const texts = useTexts();
   const [primaryFilter, choosePrimaryFilter] = useChosenPrimaryFilter(list);
   const columns = fixedTaskColumnsShownFor(primaryFilter ?? defaultPrimaryFilter);
-  const { userTasks, totalElements, failedLoads } = useTaskPage(list, primaryFilter);
+  const rows = useTaskPage(list, primaryFilter);
+  const { userTasks, totalElements, failedLoads } = rows;
+  const selection = useSelection();
+  const selectedTasks = userTasks.filter(({ id }) => selection.isSelected(id));
+  const [toast, setToast] = useState<string>();
+  const closeToast = useCallback(() => setToast(undefined), []);
+  const actions = useTaskActions(rows, setToast);
   const { counts, mouseOverClosed } = usePrimaryFilterCounts(list, primaryFilter ?? defaultPrimaryFilter, totalElements);
 
   return (
     <ListSurface>
+      <TaskTools selectedTasks={selectedTasks} actions={actions} />
       <ListGrid>
         <Table
           size="small"
@@ -77,10 +113,16 @@ export function TaskList({ list }: { list: TaskListName }) {
           </TableHead>
           <TableBody>
             {userTasks.map((userTask) => (
-              <ListRow key={userTask.id} id={userTask.id} state={stateOf(userTask)} isUnread={!userTask.read}>
+              <ListRow
+                key={userTask.id}
+                id={userTask.id}
+                state={stateOf(userTask)}
+                isUnread={!userTask.read}
+                isSelected={selection.isSelected(userTask.id)}
+              >
                 {columns.map(({ name }) => (
                   <TableCell key={name} data-column={name} sx={widthOf(name)}>
-                    <TaskCell column={name} userTask={userTask} />
+                    <TaskCell column={name} userTask={userTask} selection={selection} actions={actions} />
                   </TableCell>
                 ))}
               </ListRow>
@@ -99,6 +141,7 @@ export function TaskList({ list }: { list: TaskListName }) {
         }
       />
       <ListError attempt={failedLoads} />
+      <ActionToast message={toast} close={closeToast} />
     </ListSurface>
   );
 }

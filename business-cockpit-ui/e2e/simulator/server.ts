@@ -193,6 +193,10 @@ async function answer(request: IncomingMessage, response: ServerResponse) {
   const guiApiPath = pathBelow(guiApiBasePath, path) ?? pathBelow(officialGuiApiBasePath, path);
   if (guiApiPath !== undefined) {
     const guiAnswer = answerGuiApiRequest(store, currentUser, method, guiApiPath, await readJsonBody(request), url.searchParams);
+    if (guiAnswer?.text !== undefined) {
+      answerText(response, guiAnswer.status, guiAnswer.text);
+      return;
+    }
     if (guiAnswer) {
       answerJson(response, guiAnswer.status, guiAnswer.json);
       return;

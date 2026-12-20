@@ -16,7 +16,7 @@ import type {
 } from './generated/official-gui-api/types.gen.ts';
 import { inTheOrderOfTheCockpit, matchesAllSearchQueries, whyThePathsAreRefused, type PathsOfAQuery } from './list-query.ts';
 import type { RegisteredWorkflowModule, SimulatorStore, StoredUserTask, StoredWorkflow } from './store.ts';
-import { testUserById, type TestUser } from './users.ts';
+import { testUserById, testUsers, type TestUser } from './users.ts';
 
 export const guiApiBasePath = '/gui/api/v1';
 export const officialGuiApiBasePath = '/official-api/gui/api/v1';
@@ -24,6 +24,8 @@ export const officialGuiApiBasePath = '/official-api/gui/api/v1';
 export interface GuiApiAnswer {
   status: number;
   json?: unknown;
+  // A plain text body, as the cockpit sends it with a refused action.
+  text?: string;
 }
 
 const appInformation: AppInformation = {
@@ -261,6 +263,119 @@ function markUserTasksAsRead(store: SimulatorStore, user: TestUser, tasksOrBody:
   return { status: 200 };
 }
 
+// What the cockpit writes into the body when it refuses a change of a user task.
+const refusalOfAnEndedTask = 'The user task has ended and cannot be changed.';
+const refusalOfASuspendedTask = 'The user task is suspended and cannot be worked on.';
+const refusalOfAGiveBack = 'Another user claimed the user task. Only the assignee can give it back.';
+
+// Who may change what, in the order of the cockpit: a task the user may not see is not found, an
+// ended task answers 409, and only then come the rules of the action itself.
+type UserTaskChange = 'claim' | 'unclaim' | 'assign' | 'unassign' | 'follow-up' | 'note';
+
+const changesRefusedWhileSuspended: UserTaskChange[] = ['claim', 'unclaim', 'assign', 'unassign'];
+
+function whyTheChangeIsRefused(userTask: StoredUserTask, user: TestUser, change: UserTaskChange): GuiApiAnswer | undefined {
+  if (userTask.endedAt) {
+    return { status: 409, text: refusalOfAnEndedTask };
+  }
+  if (userTask.suspendedAt && changesRefusedWhileSuspended.includes(change)) {
+    return { status: 409, text: refusalOfASuspendedTask };
+  }
+  if (change === 'unclaim' && userTask.assignee && userTask.assignee !== user.id) {
+    return { status: 400, text: refusalOfAGiveBack };
+  }
+  return undefined;
+}
+
+function applyTheChange(userTask: StoredUserTask, user: TestUser, change: UserTaskChange, value: string | undefined) {
+  switch (change) {
+    case 'claim':
+      userTask.assignee = user.id;
+      break;
+    case 'unclaim':
+      userTask.assignee = undefined;
+      break;
+    case 'assign':
+      userTask.candidateUsers = [...new Set([...(userTask.candidateUsers ?? []), value!])];
+      break;
+    case 'unassign':
+      userTask.candidateUsers = (userTask.candidateUsers ?? []).filter((candidate) => candidate !== value);
+      break;
+    case 'follow-up':
+      userTask.followUpDate = value || undefined;
+      break;
+    case 'note':
+      userTask.note = value || undefined;
+      break;
+  }
+}
+
+// Changes one user task, or all tasks of a list form. The single form answers 404 for a task the
+// user may not see. The list form leaves such ids out without a word, and it is all or nothing:
+// one refused task, and none is changed. A given-back task is answered, so the user interface can
+// redraw its row even when the task left the list.
+function changeUserTasks(
+  store: SimulatorStore,
+  user: TestUser,
+  userTaskIds: string[] | undefined,
+  isSingle: boolean,
+  change: UserTaskChange,
+  value?: string,
+): GuiApiAnswer {
+  if (!userTaskIds || userTaskIds.length === 0 || userTaskIds.length > 1000) {
+    return badRequest;
+  }
+  if ((change === 'assign' || change === 'unassign') && !testUserById(value)) {
+    return badRequest;
+  }
+  if (change === 'note' && (value?.length ?? 0) > 10000) {
+    return badRequest;
+  }
+  const groups = new Set(store.groupsWithHierarchy(user.groups));
+  const visible = userTaskIds
+    .map((id) => store.userTasks.get(id))
+    .filter((userTask): userTask is StoredUserTask => !!userTask && userTaskIsVisible(userTask, user.id, groups, 'everything'));
+  if (isSingle && visible.length === 0) {
+    return { status: 404 };
+  }
+  for (const userTask of visible) {
+    const refusal = whyTheChangeIsRefused(userTask, user, change);
+    if (refusal) {
+      return refusal;
+    }
+  }
+  for (const userTask of visible) {
+    applyTheChange(userTask, user, change, value);
+    userTask.timestamp = new Date().toISOString();
+  }
+  return isSingle ? { status: 200, json: userTaskAsTheCockpitAnswersIt(store, visible[0], user.id) } : { status: 200 };
+}
+
+function userTaskIdsOf(body: unknown) {
+  const userTaskIds = (body as { userTaskIds?: unknown } | undefined)?.userTaskIds;
+  return Array.isArray(userTaskIds) && userTaskIds.every((id) => typeof id === 'string') ? userTaskIds as string[] : undefined;
+}
+
+// The search for persons to propose a task to. It looks into the id, the names and the email.
+function findUsers(query: URLSearchParams): GuiApiAnswer {
+  const words = (query.get('query') ?? '').toLowerCase();
+  const limit = Number(query.get('limit') ?? 10);
+  const users = testUsers
+    .filter((user) => [user.id, user.firstName, user.lastName, user.email].some((field) => field.toLowerCase().includes(words)))
+    .slice(0, limit)
+    .map((user) => personAsTheCockpitAnswersIt(user.id));
+  return { status: 200, json: { users } };
+}
+
+function oneUserTask(store: SimulatorStore, user: TestUser, userTaskId: string): GuiApiAnswer {
+  const userTask = store.userTasks.get(userTaskId);
+  const groups = new Set(store.groupsWithHierarchy(user.groups));
+  if (!userTask || !userTaskIsVisible(userTask, user.id, groups, 'everything')) {
+    return { status: 404 };
+  }
+  return { status: 200, json: userTaskAsTheCockpitAnswersIt(store, userTask, user.id) };
+}
+
 // The path below which a user interface reaches the module, as in the cockpit.
 export function workflowModuleAsTheCockpitAnswersIt(module: RegisteredWorkflowModule): WorkflowModule {
   return {
@@ -312,6 +427,31 @@ export function answerGuiApiRequest(
   const userTaskToMark = /^\/usertask\/([^/]+)\/mark-as-read$/.exec(path)?.[1];
   if (method === 'PATCH' && (userTaskToMark || path === '/usertask/mark-as-read')) {
     return markUserTasksAsRead(store, currentUser, userTaskToMark ? [decodeURIComponent(userTaskToMark)] : body, query.get('unread') === 'true');
+  }
+  if (method === 'POST' && path === '/user') {
+    return findUsers(query);
+  }
+  const userTaskToRead = /^\/usertask\/([^/]+)$/.exec(path)?.[1];
+  if (method === 'GET' && userTaskToRead) {
+    return oneUserTask(store, currentUser, decodeURIComponent(userTaskToRead));
+  }
+  const userTaskAction = /^\/usertask\/(?:([^/]+)\/)?(claim|assign|note|follow-up-date)$/.exec(path);
+  if (method === 'PATCH' && userTaskAction) {
+    const [, singleId, action] = userTaskAction;
+    const userTaskIds = singleId ? [decodeURIComponent(singleId)] : userTaskIdsOf(body);
+    const text = (body as { text?: string } | undefined)?.text;
+    switch (action) {
+      case 'claim':
+        return changeUserTasks(store, currentUser, userTaskIds, !!singleId, query.get('unclaim') === 'true' ? 'unclaim' : 'claim');
+      case 'assign':
+        return changeUserTasks(store, currentUser, userTaskIds, !!singleId, query.get('unassign') === 'true' ? 'unassign' : 'assign', query.get('userId') ?? undefined);
+      case 'note':
+        return changeUserTasks(store, currentUser, userTaskIds, !!singleId, 'note', text);
+      case 'follow-up-date':
+        return singleId
+          ? changeUserTasks(store, currentUser, userTaskIds, true, 'follow-up', (body as { timestamp?: string } | undefined)?.timestamp)
+          : undefined;
+    }
   }
   if (method === 'POST' && path === '/usertask/count') {
     return countUserTasks(store, currentUser, 'everything', body);

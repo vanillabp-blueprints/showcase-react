@@ -1,4 +1,5 @@
-import { Box, Tooltip } from '@mui/material';
+import { Box, IconButton, Tooltip } from '@mui/material';
+import DeleteIcon from '@mui/icons-material/Delete';
 import GroupIcon from '@mui/icons-material/Group';
 import PersonIcon from '@mui/icons-material/Person';
 import type { Person } from '../../api/generated/official-gui-api';
@@ -22,9 +23,14 @@ export function CandidatesHeading() {
   );
 }
 
+interface CandidatesCellProps {
+  candidates: Person[];
+  removeCandidate: (candidate: Person) => void;
+}
+
 // One person shows the icon of one person, several the icon of several people. On mouse-over the
-// list of all persons appears.
-export function CandidatesCell({ candidates }: { candidates: Person[] }) {
+// list of all persons appears, each with a bin icon that removes the person from the task.
+export function CandidatesCell({ candidates, removeCandidate }: CandidatesCellProps) {
   const texts = useTexts();
   if (candidates.length === 0) {
     return null;
@@ -32,11 +38,19 @@ export function CandidatesCell({ candidates }: { candidates: Person[] }) {
   const Icon = candidates.length === 1 ? PersonIcon : GroupIcon;
   const label = texts(candidates.length === 1 ? 'columns.oneCandidate' : 'columns.severalCandidates', { count: candidates.length });
   const allPersons = (
-    <Box component="ul" sx={{ margin: 0, paddingLeft: 2 }}>
+    <Box component="ul" aria-label={texts('columns.candidateUsers')} sx={{ margin: 0, padding: 0, listStyle: 'none' }}>
       {candidates.map((person) => (
-        <li key={person.id}>
+        <Box component="li" key={person.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, justifyContent: 'space-between' }}>
           <PersonName person={person} />
-        </li>
+          <IconButton
+            size="small"
+            color="inherit"
+            aria-label={texts('actions.removeCandidate', { name: person.displayShort || person.display || person.id })}
+            onClick={() => removeCandidate(person)}
+          >
+            <DeleteIcon fontSize="small" />
+          </IconButton>
+        </Box>
       ))}
     </Box>
   );

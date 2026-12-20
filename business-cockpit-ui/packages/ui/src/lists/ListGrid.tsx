@@ -27,9 +27,24 @@ export function ListGrid({ children }: { children: ReactNode }) {
 
 // One row of a list, in the look of its state. The state is also an attribute, so a test and the
 // styles of a module can tell the rows apart.
-export function ListRow({ id, state, isUnread, children }: { id: string; state: RowState; isUnread: boolean; children: ReactNode }) {
+interface ListRowProps {
+  id: string;
+  state: RowState;
+  isUnread: boolean;
+  isSelected: boolean;
+  children: ReactNode;
+}
+
+export function ListRow({ id, state, isUnread, isSelected, children }: ListRowProps) {
   return (
-    <TableRow data-row-id={id} data-row-state={state} data-unread={isUnread} sx={lookOfTheRow(state, isUnread)}>
+    <TableRow
+      data-row-id={id}
+      data-row-state={state}
+      data-unread={isUnread}
+      selected={isSelected}
+      aria-selected={isSelected}
+      sx={lookOfTheRow(state, isUnread)}
+    >
       {children}
     </TableRow>
   );

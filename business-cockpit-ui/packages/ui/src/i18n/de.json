@@ -1,4 +1,7 @@
 {
+  "actions.claimTask": "{title} übernehmen",
+  "actions.failed": "Die Aktion konnte nicht ausgeführt werden. Bitte versuchen Sie es noch einmal.",
+  "actions.removeCandidate": "{name} entfernen",
   "app.loading": "Wird geladen",
   "columns.assignee": "Bearbeiter",
   "columns.businessId": "Geschäfts-Id",
@@ -39,6 +42,9 @@
   "menu.notifications": "Benachrichtigungen",
   "menu.title": "Menü",
   "menu.userId": "Benutzer-Id: {id}",
+  "notes.label": "Notiz",
+  "notes.save": "Notiz speichern",
+  "notes.writeFor": "Notiz zu {title} schreiben",
   "primaryFilters.allOpen": "Alle offenen",
   "primaryFilters.closed": "Erledigt",
   "primaryFilters.followUp": "Wiedervorlage",
@@ -48,5 +54,8 @@
   "screens.notFound": "Seite nicht gefunden",
   "screens.notFoundHint": "Diese Adresse zeigt keine Ansicht des Cockpits.",
   "screens.notifications": "Benachrichtigungen",
-  "screens.task": "Aufgabe"
+  "screens.task": "Aufgabe",
+  "tools.claim": "Übernehmen",
+  "tools.note": "Notiz",
+  "tools.title": "Werkzeuge"
 }

@@ -1,4 +1,7 @@
 {
+  "actions.claimTask": "Claim {title}",
+  "actions.failed": "The action could not be done. Please try again.",
+  "actions.removeCandidate": "Remove {name}",
   "app.loading": "Loading",
   "columns.assignee": "Assignee",
   "columns.businessId": "Business id",
@@ -39,6 +42,9 @@
   "menu.notifications": "Notifications",
   "menu.title": "Menu",
   "menu.userId": "User id: {id}",
+  "notes.label": "Note",
+  "notes.save": "Save note",
+  "notes.writeFor": "Write a note for {title}",
   "primaryFilters.allOpen": "All open",
   "primaryFilters.closed": "Closed",
   "primaryFilters.followUp": "Follow-up",
@@ -48,5 +54,8 @@
   "screens.notFound": "Page not found",
   "screens.notFoundHint": "This address shows no screen of the cockpit.",
   "screens.notifications": "Notifications",
-  "screens.task": "Task"
+  "screens.task": "Task",
+  "tools.claim": "Claim",
+  "tools.note": "Note",
+  "tools.title": "Tools"
 }

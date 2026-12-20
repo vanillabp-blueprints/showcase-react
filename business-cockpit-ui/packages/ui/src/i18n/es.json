@@ -1,4 +1,7 @@
 {
+  "actions.claimTask": "Asumir {title}",
+  "actions.failed": "No se pudo realizar la acción. Inténtelo de nuevo.",
+  "actions.removeCandidate": "Quitar a {name}",
   "app.loading": "Cargando",
   "columns.assignee": "Asignado a",
   "columns.businessId": "Id. de negocio",
@@ -39,6 +42,9 @@
   "menu.notifications": "Notificaciones",
   "menu.title": "Menú",
   "menu.userId": "Id de usuario: {id}",
+  "notes.label": "Nota",
+  "notes.save": "Guardar nota",
+  "notes.writeFor": "Escribir una nota para {title}",
   "primaryFilters.allOpen": "Todas abiertas",
   "primaryFilters.closed": "Cerradas",
   "primaryFilters.followUp": "Seguimiento",
@@ -48,5 +54,8 @@
   "screens.notFound": "Página no encontrada",
   "screens.notFoundHint": "Esta dirección no muestra ninguna vista del cockpit.",
   "screens.notifications": "Notificaciones",
-  "screens.task": "Tarea"
+  "screens.task": "Tarea",
+  "tools.claim": "Asumir",
+  "tools.note": "Nota",
+  "tools.title": "Herramientas"
 }

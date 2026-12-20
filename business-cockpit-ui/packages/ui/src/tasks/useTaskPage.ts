@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { OfficialTasklistApi, usersOwnTasksClient } from '../api/clients';
 import type { UserTask, UserTaskRetrieveMode, UserTasks, UserTasksRequest } from '../api/generated/official-gui-api';
 
@@ -30,18 +30,23 @@ function askForThePage(list: TaskListName, userTasksRequest: UserTasksRequest) {
   return page;
 }
 
-export interface TaskPage {
+interface LoadedPage {
   userTasks: UserTask[];
   totalElements?: number;
   // Counts the loads that failed, so the list shows each failure.
   failedLoads: number;
 }
 
+export interface TaskPage extends LoadedPage {
+  // Draws a change into the loaded rows, for example the effect of the user's own action.
+  changeRows: (userTaskIds: string[], change: (userTask: UserTask) => UserTask) => void;
+}
+
 // The first page of a task list for the primary filter the user chose, once that is known. It loads again when the user
 // opens another list or chooses another primary filter, also after a load failed. A failed load
 // shows no rows. A lost login is no failure: the client loads the page again for the login.
 export function useTaskPage(list: TaskListName, primaryFilter: UserTaskRetrieveMode | undefined): TaskPage {
-  const [page, setPage] = useState<TaskPage>({ userTasks: [], failedLoads: 0 });
+  const [page, setPage] = useState<LoadedPage>({ userTasks: [], failedLoads: 0 });
 
   useEffect(() => {
     if (!primaryFilter) {
@@ -66,5 +71,12 @@ export function useTaskPage(list: TaskListName, primaryFilter: UserTaskRetrieveM
     };
   }, [list, primaryFilter]);
 
-  return page;
+  const changeRows = useCallback((userTaskIds: string[], change: (userTask: UserTask) => UserTask) => {
+    setPage((earlier) => ({
+      ...earlier,
+      userTasks: earlier.userTasks.map((userTask) => (userTaskIds.includes(userTask.id) ? change(userTask) : userTask)),
+    }));
+  }, []);
+
+  return useMemo(() => ({ ...page, changeRows }), [page, changeRows]);
 }
