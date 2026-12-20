@@ -101,7 +101,41 @@ ${buttons}
 `);
 }
 
-async function logInAndGoToTheStartPage(request: IncomingMessage, response: ServerResponse) {
+// The address a browser asked for before the login, kept like the backend keeps it in its session,
+// so the login ends on the same page.
+const savedAddressCookieName = 'bc-simulator-saved-address';
+
+function savedAddress(request: IncomingMessage) {
+  const cookies = (request.headers.cookie ?? '').split(';').map((cookie) => cookie.trim().split('='));
+  const address = cookies.find(([name]) => name === savedAddressCookieName)?.[1];
+  // Only an address of this origin, so the login never sends the browser elsewhere.
+  const decoded = address === undefined ? '/' : decodeURIComponent(address);
+  return decoded.startsWith('/') && !decoded.startsWith('//') ? decoded : '/';
+}
+
+// Like the backend: a page without a login goes to the login before any file of the user
+// interface, and the address is kept for after the login. A program gets 401 instead, because a
+// fetch cannot follow a redirect to the login.
+function askForTheLogin(request: IncomingMessage, response: ServerResponse) {
+  if (!(request.headers.accept ?? '').includes('text/html')) {
+    answerText(response, 401);
+    return;
+  }
+  response
+    .writeHead(302, {
+      'Set-Cookie': `${savedAddressCookieName}=${encodeURIComponent(request.url ?? '/')}; Path=/; HttpOnly; SameSite=Lax`,
+      Location: loginPath,
+    })
+    .end();
+}
+
+// The logout of the backend deletes the login cookie and ends the session at Keycloak, which then
+// sends the browser back to the start page. The simulator plays both in one step.
+function logOutAndGoToTheStartPage(response: ServerResponse) {
+  response.writeHead(302, { 'Set-Cookie': loginCookieHeader(null), Location: '/' }).end();
+}
+
+async function logInAndGoToTheSavedAddress(request: IncomingMessage, response: ServerResponse) {
   const chunks: Buffer[] = [];
   for await (const chunk of request) {
     chunks.push(chunk as Buffer);
@@ -111,7 +145,12 @@ async function logInAndGoToTheStartPage(request: IncomingMessage, response: Serv
     answerText(response, 400, `There is no test user ${userId}.`);
     return;
   }
-  response.writeHead(302, { 'Set-Cookie': loginCookieHeader(userId), Location: '/' }).end();
+  response
+    .writeHead(302, {
+      'Set-Cookie': [loginCookieHeader(userId), `${savedAddressCookieName}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`],
+      Location: savedAddress(request),
+    })
+    .end();
 }
 
 function passToDevServer(request: IncomingMessage, response: ServerResponse) {
@@ -176,10 +215,21 @@ async function answer(request: IncomingMessage, response: ServerResponse) {
 
   if (path === loginPath) {
     if (method === 'POST') {
-      await logInAndGoToTheStartPage(request, response);
+      await logInAndGoToTheSavedAddress(request, response);
       return;
     }
     answerLoginPage(response);
+    return;
+  }
+
+  if (path === '/logout') {
+    logOutAndGoToTheStartPage(response);
+    return;
+  }
+
+  // The files of the user interface below /assets/ are open, as in the backend.
+  if (!currentUser && !path.startsWith('/assets/')) {
+    askForTheLogin(request, response);
     return;
   }
 

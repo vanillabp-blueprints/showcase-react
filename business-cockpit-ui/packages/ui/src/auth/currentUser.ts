@@ -15,3 +15,9 @@ export async function loadTheUserOrGoToTheLogin(): Promise<User> {
   }
   return user;
 }
+
+// The groups that shape the screens. They come from the answer of the backend, which asks the user
+// directory, and never from the login token: the token carries no groups.
+export function groupIdsOf(user: User): string[] {
+  return (user.groups ?? []).map((group) => group.id);
+}

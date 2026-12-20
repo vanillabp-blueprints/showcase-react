@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { AppBar, Box, CircularProgress, Toolbar, Typography } from '@mui/material';
+import { AppBar, Box, Button, CircularProgress, Toolbar, Typography } from '@mui/material';
 import { LoginApi } from '../api/clients';
 import type { AppInformation } from '../api/generated/cockpit-gui-api';
 import type { User } from '../api/generated/official-gui-api';
-import { loadTheUserOrGoToTheLogin } from '../auth/currentUser';
+import { groupIdsOf, loadTheUserOrGoToTheLogin } from '../auth/currentUser';
+import { logOut } from '../auth/logout';
 
 const loginApi = new LoginApi();
 
@@ -34,9 +35,16 @@ export function App() {
         <Typography variant="h6" component="span" sx={{ flexGrow: 1 }}>
           {appInformation.titleLong}
         </Typography>
-        <Typography component="span" aria-label="User logged in" title={user.display ?? user.id}>
+        <Typography
+          component="span"
+          aria-label="User logged in"
+          title={`${user.display ?? user.id}\nGroups: ${groupIdsOf(user).join(', ') || 'none'}`}
+        >
           {user.displayShort ?? user.id}
         </Typography>
+        <Button color="inherit" onClick={logOut} sx={{ marginLeft: 2 }}>
+          Log out
+        </Button>
       </Toolbar>
     </AppBar>
   );

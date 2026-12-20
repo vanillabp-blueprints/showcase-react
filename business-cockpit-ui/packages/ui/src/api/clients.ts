@@ -3,12 +3,12 @@
 import { client as officialGuiApiClient } from './generated/official-gui-api';
 import { client as cockpitGuiApiClient } from './generated/cockpit-gui-api';
 import { guiApiBasePath } from './basePath';
-import { goToTheLoginOnEvery401 } from './client';
+import { loadThePageAgainOnEvery401 } from './client';
 
 officialGuiApiClient.setConfig({ baseUrl: guiApiBasePath });
 cockpitGuiApiClient.setConfig({ baseUrl: guiApiBasePath });
-goToTheLoginOnEvery401(officialGuiApiClient);
-goToTheLoginOnEvery401(cockpitGuiApiClient);
+loadThePageAgainOnEvery401(officialGuiApiClient);
+loadThePageAgainOnEvery401(cockpitGuiApiClient);
 
 export { officialGuiApiClient, cockpitGuiApiClient };
 export {
