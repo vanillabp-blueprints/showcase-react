@@ -393,8 +393,11 @@ test('ACT-010 a failed action does not reveal whether the task exists', async ({
 
   await page.goto('/tasks');
   await expect(rowOf(page, businessId)).toBeVisible();
-  // The task is gone before the user acts.
-  await forgetAllUserTasksAndCases(page.request);
+  // The task is gone while the claim is on its way.
+  await page.route('**/usertask/*/claim', async (route) => {
+    await forgetAllUserTasksAndCases(page.request);
+    await route.continue();
+  });
   await cellOf(page, businessId, 'assignee').hover();
   await cellOf(page, businessId, 'assignee').getByRole('checkbox').click();
 
@@ -454,22 +457,28 @@ test('ACT-013 a 409 reads the task again and says why', async ({ page }) => {
   await page.goto('/tasks');
   await expect(rowOf(page, suspended)).toHaveAttribute('data-row-state', 'active');
 
-  // Suspended behind the back of the list.
-  await suspendUserTask(page.request, suspendedId);
+  // The task is suspended while the claim is on its way, so the list could not know it yet.
+  await page.route(`**/usertask/${suspendedId}/claim`, async (route) => {
+    await suspendUserTask(page.request, suspendedId);
+    await route.continue();
+  });
   await cellOf(page, suspended, 'assignee').hover();
   await cellOf(page, suspended, 'assignee').getByRole('checkbox').click();
   await expect(toastOf(page)).toHaveText('The task was suspended in the meantime. Its row shows it now.');
   await expect(rowOf(page, suspended)).toHaveAttribute('data-row-state', 'suspended');
   await toastOf(page).getByRole('button', { name: 'Close' }).click();
 
-  // Ended behind the back of the list.
-  const endReport = await page.request.post(`/bpms/api/v1_1/usertask/${endedId}/completed`, {
-    data: {
-      id: `event-${randomUUID()}`, userTaskId: endedId, timestamp: new Date().toISOString(), businessId: ended, candidateGroups: ['LOAN_OFFICERS'],
-      workflowModuleId: 'test-module', bpmnProcessId: 'test-process', taskDefinition: 'check', title: { en: 'Check the order' }, uiUriPath: '/', uiUriType: 'ES_MODULES',
-    },
+  // The task ends while the note is on its way.
+  await page.route(`**/usertask/${endedId}/note`, async (route) => {
+    const endReport = await page.request.post(`/bpms/api/v1_1/usertask/${endedId}/completed`, {
+      data: {
+        id: `event-${randomUUID()}`, userTaskId: endedId, timestamp: new Date().toISOString(), businessId: ended, candidateGroups: ['LOAN_OFFICERS'],
+        workflowModuleId: 'test-module', bpmnProcessId: 'test-process', taskDefinition: 'check', title: { en: 'Check the order' }, uiUriPath: '/', uiUriType: 'ES_MODULES',
+      },
+    });
+    expect(endReport.status()).toBe(200);
+    await route.continue();
   });
-  expect(endReport.status()).toBe(200);
   await selectRow(page, ended);
   await toolbarOf(page).getByRole('button', { name: 'Note' }).click();
   await page.getByRole('dialog', { name: 'Note' }).getByLabel('Note').fill('Too late');
@@ -486,9 +495,12 @@ test('ACT-015 a 400 of give back says another user holds the task', async ({ pag
 
   await page.goto('/tasks');
   await expect(cellOf(page, businessId, 'assignee')).toContainText('Jane');
-  // Mary claims the task in the meantime.
-  await actAs('mary', async (request) => {
-    expect((await request.patch(`/gui/api/v1/usertask/${userTaskId}/claim`)).status()).toBe(200);
+  // Mary claims the task while the give back is on its way.
+  await page.route(`**/usertask/${userTaskId}/claim?unclaim=true`, async (route) => {
+    await actAs('mary', async (request) => {
+      expect((await request.patch(`/gui/api/v1/usertask/${userTaskId}/claim`)).status()).toBe(200);
+    });
+    await route.continue();
   });
 
   await cellOf(page, businessId, 'assignee').hover();
@@ -496,4 +508,59 @@ test('ACT-015 a 400 of give back says another user holds the task', async ({ pag
   await expect(toastOf(page)).toHaveText('Another user holds the task now, so you cannot give it back.');
   await expect(cellOf(page, businessId, 'assignee')).toContainText('Mary');
   expect((await taskOnTheServer(page, userTaskId)).assignee?.id).toBe('mary');
+});
+
+test('ACT-016 a suspended task disables claim, give back, propose and remove candidate', async ({ page }) => {
+  const businessId = newBusinessId();
+  const userTaskId = await reportUserTask(page.request, { businessId, assignee: 'jane', candidateUsers: ['mary'], candidateGroups: ['LOAN_OFFICERS'] });
+  await suspendUserTask(page.request, userTaskId);
+
+  await page.goto('/tasks');
+  await expect(rowOf(page, businessId)).toHaveAttribute('data-row-state', 'suspended');
+  await selectRow(page, businessId);
+
+  const toolbar = toolbarOf(page);
+  for (const tool of ['Claim', 'Propose to']) {
+    await expect(toolbar.getByRole('button', { name: tool })).toBeDisabled();
+  }
+  // Follow-up, note and the read marker organise the user's own work and stay.
+  for (const tool of ['Follow-up', 'Note', 'Mark as read', 'Mark as unread']) {
+    await expect(toolbar.getByRole('button', { name: tool })).toBeEnabled();
+  }
+  await expect(cellOf(page, businessId, 'notes').getByRole('button')).toBeEnabled();
+  // In the row: the claimed task cannot be given back, and the candidate cannot be removed.
+  await cellOf(page, businessId, 'assignee').hover();
+  await expect(cellOf(page, businessId, 'assignee').getByRole('checkbox')).toBeDisabled();
+  await cellOf(page, businessId, 'candidateUsers').getByRole('img', { name: 'One candidate' }).hover();
+  await expect(page.getByRole('tooltip').getByRole('button', { name: 'Remove Mary' })).toBeDisabled();
+
+  await toolbar.getByRole('button', { name: 'Note' }).click();
+  await page.getByRole('dialog', { name: 'Note' }).getByLabel('Note').fill('Wait for the BPMS');
+  await page.getByRole('dialog', { name: 'Note' }).getByRole('button', { name: 'Save note' }).click();
+  await expect(cellOf(page, businessId, 'notes')).toContainText('Wait for the BPMS');
+});
+
+test('ACT-017 an activated task gets its actions back without a reload', async ({ page }) => {
+  const businessId = newBusinessId();
+  const userTaskId = await reportUserTask(page.request, { businessId, candidateUsers: ['mary'], candidateGroups: ['LOAN_OFFICERS'] });
+  await suspendUserTask(page.request, userTaskId);
+
+  await page.goto('/tasks');
+  await selectRow(page, businessId);
+  await expect(toolbarOf(page).getByRole('button', { name: 'Claim' })).toBeDisabled();
+  let reloads = 0;
+  page.on('framenavigated', () => reloads++);
+
+  // The BPMS activates the task. The update stream names it, and the list reads the row again.
+  await suspendUserTask(page.request, userTaskId, false);
+  await expect(rowOf(page, businessId)).toHaveAttribute('data-row-state', 'active');
+  await expect(toolbarOf(page).getByRole('button', { name: 'Claim' })).toBeEnabled();
+  await expect(toolbarOf(page).getByRole('button', { name: 'Propose to' })).toBeEnabled();
+  await cellOf(page, businessId, 'assignee').hover();
+  await expect(cellOf(page, businessId, 'assignee').getByRole('checkbox')).toBeEnabled();
+  await cellOf(page, businessId, 'candidateUsers').getByRole('img', { name: 'One candidate' }).hover();
+  await expect(page.getByRole('tooltip').getByRole('button', { name: 'Remove Mary' })).toBeEnabled();
+  expect(reloads).toBe(0);
+  // The selection stays while the row is drawn again.
+  await expect(rowOf(page, businessId)).toHaveAttribute('aria-selected', 'true');
 });

@@ -19,6 +19,7 @@ import { mayActOn } from './actionAvailability';
 import { useClaimThatAsksFirst } from './ConfirmClaimDialog';
 import { useTaskActions, type TaskActions } from './taskActions';
 import { TaskTools } from './TaskTools';
+import { useRowsKeptUpToDate } from './useRowsKeptUpToDate';
 import { useChosenPrimaryFilter } from './useChosenPrimaryFilter';
 import { usePrimaryFilterCounts } from './usePrimaryFilterCounts';
 import { TaskTitleLink } from './TaskTitleLink';
@@ -100,6 +101,7 @@ export function TaskList({ list }: { list: TaskListName }) {
   const columns = fixedTaskColumnsShownFor(primaryFilter ?? defaultPrimaryFilter);
   const rows = useTaskPage(list, primaryFilter);
   const { userTasks, totalElements, failedLoads } = rows;
+  useRowsKeptUpToDate(userTasks, rows.changeRows);
   const selection = useSelection();
   const selectedTasks = userTasks.filter(({ id }) => selection.isSelected(id));
   const [toast, setToast] = useState<string>();

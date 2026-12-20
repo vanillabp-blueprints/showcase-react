@@ -42,7 +42,22 @@ function withoutEventFields<T extends { id?: string; createdAt?: string }>(repor
   return record;
 }
 
+// Hears of every change of a user task: its id, its workflow module and the user who made it. A
+// change reported by a workflow module names no user.
+export type UserTaskChangeListener = (userTaskId: string, workflowModuleId: string | undefined, initiator?: string) => void;
+
 export class SimulatorStore {
+  private readonly userTaskChangeListeners: UserTaskChangeListener[] = [];
+
+  listenToUserTaskChanges(listener: UserTaskChangeListener) {
+    this.userTaskChangeListeners.push(listener);
+  }
+
+  tellAboutUserTaskChange(userTaskId: string, initiator?: string) {
+    const workflowModuleId = this.userTasks.get(userTaskId)?.workflowModuleId;
+    this.userTaskChangeListeners.forEach((listener) => listener(userTaskId, workflowModuleId, initiator));
+  }
+
   readonly workflowModules = new Map<string, RegisteredWorkflowModule>();
   readonly userTasks = new Map<string, StoredUserTask>();
   readonly workflows = new Map<string, StoredWorkflow>();
@@ -140,12 +155,14 @@ export class SimulatorStore {
       userTask.endReason = end;
     }
     this.userTasks.set(report.userTaskId, userTask);
+    this.tellAboutUserTaskChange(report.userTaskId);
   }
 
   suspendUserTask(report: UserTaskLifecycleEvent, suspended: boolean) {
     const userTask = this.userTasks.get(report.userTaskId);
     if (userTask) {
       userTask.suspendedAt = suspended ? report.timestamp : undefined;
+      this.tellAboutUserTaskChange(report.userTaskId);
     }
   }
 

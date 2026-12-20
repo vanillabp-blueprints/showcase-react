@@ -221,7 +221,9 @@ test('NAV-011 the menu shows the user badge with initials and details on mouse-o
   await expect(menu).toContainText('Mary');
 
   await badge.hover();
-  const details = page.getByRole('tooltip');
+  // The mouse may cross another entry of the menu on its way, and that tooltip may still be
+  // fading out. So the test picks the tooltip of the badge.
+  const details = page.getByRole('tooltip').filter({ hasText: 'User id: mary' });
   await expect(details).toContainText('Mary Doe');
   await expect(details).toContainText('User id: mary');
   await expect(details).toContainText('Email: mary@doe.com');

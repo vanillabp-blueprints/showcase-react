@@ -347,6 +347,7 @@ function changeUserTasks(
   for (const userTask of visible) {
     applyTheChange(userTask, user, change, value);
     userTask.timestamp = new Date().toISOString();
+    store.tellAboutUserTaskChange(userTask.userTaskId, user.id);
   }
   return isSingle ? { status: 200, json: userTaskAsTheCockpitAnswersIt(store, visible[0], user.id) } : { status: 200 };
 }

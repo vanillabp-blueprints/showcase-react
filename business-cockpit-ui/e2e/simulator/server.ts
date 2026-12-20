@@ -9,12 +9,14 @@ import { answerBpmsApiRequest, bpmsApiBasePath } from './bpms-api.ts';
 import { answerDevShellRequest, type DevShellAnswer } from './dev-shell-api.ts';
 import { answerGuiApiRequest, guiApiBasePath, officialGuiApiBasePath } from './gui-api.ts';
 import { SimulatorStore } from './store.ts';
+import { openUpdateStream, sendUserTaskChange } from './update-stream.ts';
 import { testUserById, testUsers } from './users.ts';
 
 export const simulatorPort = Number(process.env.BC_SIMULATOR_PORT ?? 8079);
 const devServer = { host: '127.0.0.1', port: Number(process.env.BC_DEV_SERVER_PORT ?? 5173) };
 
 const store = new SimulatorStore();
+store.listenToUserTaskChanges(sendUserTaskChange);
 
 // The login cookie names the user signed in. The tests and the dev shells set it with
 // `POST /dev-shell/user/{userId}`.
@@ -191,6 +193,14 @@ async function answer(request: IncomingMessage, response: ServerResponse) {
   }
 
   const guiApiPath = pathBelow(guiApiBasePath, path) ?? pathBelow(officialGuiApiBasePath, path);
+  if (guiApiPath === '/updates' && method === 'GET') {
+    if (!currentUser) {
+      answerText(response, 401);
+      return;
+    }
+    openUpdateStream(response);
+    return;
+  }
   if (guiApiPath !== undefined) {
     const guiAnswer = answerGuiApiRequest(store, currentUser, method, guiApiPath, await readJsonBody(request), url.searchParams);
     if (guiAnswer?.text !== undefined) {
