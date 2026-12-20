@@ -10,7 +10,6 @@ import static org.springframework.security.web.servlet.util.matcher.PathPatternR
 
 import io.vanillabp.cockpit.config.properties.ApplicationProperties;
 import io.vanillabp.cockpit.support.security.jwt.JwtAuthenticationToken;
-import io.vanillabp.cockpit.support.security.jwt.JwtLogoutSuccessHandler;
 import io.vanillabp.cockpit.support.security.jwt.JwtMapper;
 import io.vanillabp.cockpit.support.security.jwt.JwtRenewalFilter;
 import io.vanillabp.cockpit.support.security.jwt.JwtSecurityContextRepository;
@@ -102,10 +101,12 @@ public class GuiSecurityConfiguration {
                 .oauth2Login(login -> login
                         .authorizationEndpoint(endpoint -> endpoint
                                 .authorizationRequestResolver(authorizationRequests))
+                        // keeps the ID token for the logout at Keycloak
+                        .successHandler(new ProviderLogoutHandler.KeepTheIdToken())
                         .withObjectPostProcessor(writeTheLoginInto(theCookieOfTheLogin)))
                 .logout(logout -> logout
-                        .logoutUrl("/logout")
-                        .logoutSuccessHandler(deleteTheCookieAndGoToTheStartPage(properties)))
+                        .logoutUrl(ProviderLogoutHandler.LOGOUT_PATH)
+                        .logoutSuccessHandler(new ProviderLogoutHandler(properties.getJwt(), clientRegistrations)))
                 // Behind the filters which log in: the request which ends the login has no cookie
                 // yet, and every later request has nothing but the cookie.
                 .addFilterAfter(new PassiveJwtSecurityFilter(properties.getJwt(), jwtMapper),
@@ -134,12 +135,6 @@ public class GuiSecurityConfiguration {
                 return filter;
             }
         };
-    }
-
-    private static JwtLogoutSuccessHandler deleteTheCookieAndGoToTheStartPage(final ApplicationProperties properties) {
-        final var handler = new JwtLogoutSuccessHandler(properties.getJwt());
-        handler.setDefaultTargetUrl("/");
-        return handler;
     }
 
 }
