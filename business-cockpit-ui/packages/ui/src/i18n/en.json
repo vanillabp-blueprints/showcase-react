@@ -56,6 +56,15 @@
   "screens.notifications": "Notifications",
   "screens.task": "Task",
   "tools.claim": "Claim",
+  "tools.deleteFollowUp": "Delete follow-up",
+  "tools.followUp": "Follow-up",
+  "tools.followUpDay": "Follow-up on",
+  "tools.markAsRead": "Mark as read",
+  "tools.markAsUnread": "Mark as unread",
+  "tools.noPersonFound": "No person found",
   "tools.note": "Note",
+  "tools.person": "Person",
+  "tools.proposeTo": "Propose to",
+  "tools.setFollowUp": "Set follow-up",
   "tools.title": "Tools"
 }

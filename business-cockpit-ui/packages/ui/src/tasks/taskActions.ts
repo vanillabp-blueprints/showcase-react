@@ -63,6 +63,36 @@ export function useTaskActions(rows: RowsOfTheList, tellTheUser: (text: string) 
           ([userTaskId]) => tasklist.assignTask({ userTaskId, userId: candidate.id, unassign: true }),
           (changed) => ({ ...changed, candidateUsers: (changed.candidateUsers ?? []).filter(({ id }) => id !== candidate.id) }),
         ),
+      // The person becomes a candidate user. The assignee stays as it is.
+      propose: (userTasks: UserTask[], person: Person) =>
+        act(
+          userTasks,
+          (ids) =>
+            ids.length === 1
+              ? tasklist.assignTask({ userTaskId: ids[0], userId: person.id })
+              : tasklist.assignTasks({ userId: person.id, userTaskIds: { userTaskIds: ids } }),
+          (changed) => ({
+            ...changed,
+            candidateUsers: [...(changed.candidateUsers ?? []).filter(({ id }) => id !== person.id), person],
+          }),
+        ),
+      markAsRead: (userTasks: UserTask[], isRead: boolean) =>
+        act(
+          userTasks,
+          (ids) =>
+            ids.length === 1
+              ? tasklist.markTaskAsRead({ userTaskId: ids[0], unread: !isRead })
+              : tasklist.markTasksAsRead({ unread: !isRead, userTaskIds: { userTaskIds: ids } }),
+          (changed) => ({ ...changed, read: isRead ? new Date().toISOString() : undefined }),
+        ),
+      // The follow-up date has no list form, so each task gets a request of its own. Without a
+      // timestamp the date is deleted.
+      setFollowUp: (userTasks: UserTask[], timestamp: string | undefined) =>
+        act(
+          userTasks,
+          (ids) => Promise.all(ids.map((userTaskId) => tasklist.setFollowUpDate({ userTaskId, followUpDateRequest: { timestamp } }))),
+          (changed) => ({ ...changed, followUpDate: timestamp }),
+        ),
       // An empty text clears the note.
       writeNote: (userTasks: UserTask[], text: string) =>
         act(

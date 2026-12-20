@@ -54,8 +54,10 @@ export function CandidatesCell({ candidates, removeCandidate }: CandidatesCellPr
       ))}
     </Box>
   );
+  // The list describes the icon and does not rename it, so the icon keeps its name while the list
+  // is open.
   return (
-    <Tooltip title={allPersons}>
+    <Tooltip title={allPersons} describeChild>
       <Icon fontSize="small" titleAccess={label} />
     </Tooltip>
   );

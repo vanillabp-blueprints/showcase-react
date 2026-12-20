@@ -56,6 +56,15 @@
   "screens.notifications": "Benachrichtigungen",
   "screens.task": "Aufgabe",
   "tools.claim": "Übernehmen",
+  "tools.deleteFollowUp": "Wiedervorlage löschen",
+  "tools.followUp": "Wiedervorlage",
+  "tools.followUpDay": "Wiedervorlage am",
+  "tools.markAsRead": "Als gelesen markieren",
+  "tools.markAsUnread": "Als ungelesen markieren",
+  "tools.noPersonFound": "Keine Person gefunden",
   "tools.note": "Notiz",
+  "tools.person": "Person",
+  "tools.proposeTo": "Vorschlagen an",
+  "tools.setFollowUp": "Wiedervorlage setzen",
   "tools.title": "Werkzeuge"
 }

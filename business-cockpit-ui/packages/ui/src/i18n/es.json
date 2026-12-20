@@ -56,6 +56,15 @@
   "screens.notifications": "Notificaciones",
   "screens.task": "Tarea",
   "tools.claim": "Asumir",
+  "tools.deleteFollowUp": "Borrar seguimiento",
+  "tools.followUp": "Seguimiento",
+  "tools.followUpDay": "Seguimiento el",
+  "tools.markAsRead": "Marcar como leída",
+  "tools.markAsUnread": "Marcar como no leída",
+  "tools.noPersonFound": "No se encontró ninguna persona",
   "tools.note": "Nota",
+  "tools.person": "Persona",
+  "tools.proposeTo": "Proponer a",
+  "tools.setFollowUp": "Fijar seguimiento",
   "tools.title": "Herramientas"
 }

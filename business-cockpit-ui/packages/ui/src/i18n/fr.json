@@ -56,6 +56,15 @@
   "screens.notifications": "Notifications",
   "screens.task": "Tâche",
   "tools.claim": "Prendre en charge",
+  "tools.deleteFollowUp": "Supprimer la relance",
+  "tools.followUp": "Relance",
+  "tools.followUpDay": "Relance le",
+  "tools.markAsRead": "Marquer comme lu",
+  "tools.markAsUnread": "Marquer comme non lu",
+  "tools.noPersonFound": "Aucune personne trouvée",
   "tools.note": "Note",
+  "tools.person": "Personne",
+  "tools.proposeTo": "Proposer à",
+  "tools.setFollowUp": "Fixer la relance",
   "tools.title": "Outils"
 }

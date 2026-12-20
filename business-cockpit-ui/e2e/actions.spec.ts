@@ -70,11 +70,12 @@ test('TL-029 the toolbar shows the tools above the rows', async ({ page }) => {
   const listBox = (await listOf(page).boundingBox())!;
   expect(toolbarBox.y + toolbarBox.height).toBeLessThanOrEqual(listBox.y + 1);
   // Always shown, and disabled while no row is selected.
-  for (const tool of ['Claim', 'Note']) {
+  const tools = ['Claim', 'Propose to', 'Mark as read', 'Mark as unread', 'Follow-up', 'Note'];
+  for (const tool of tools) {
     await expect(toolbar.getByRole('button', { name: tool })).toBeDisabled();
   }
   await selectRow(page, businessId);
-  for (const tool of ['Claim', 'Note']) {
+  for (const tool of tools) {
     await expect(toolbar.getByRole('button', { name: tool })).toBeEnabled();
   }
   // A row has no tools of its own: it offers no button to claim or to mark it.
@@ -188,4 +189,129 @@ test('TL-025 a note per row and for the selection', async ({ page }) => {
   await expect(cellOf(page, first, 'notes')).toContainText('Wait for the papers');
   await expect(cellOf(page, second, 'notes')).toContainText('Wait for the papers');
   expect((await taskOnTheServer(page, secondId)).note).toBe('Wait for the papers');
+});
+
+test('ACT-001 claim makes the user the assignee', async ({ page }) => {
+  const businessId = newBusinessId();
+  const userTaskId = await reportUserTask(page.request, { businessId, candidateGroups: ['LOAN_OFFICERS'] });
+
+  await page.goto('/tasks');
+  await selectRow(page, businessId);
+  await toolbarOf(page).getByRole('button', { name: 'Claim' }).click();
+
+  await expect(cellOf(page, businessId, 'assignee')).toContainText('Jane');
+  await expect(cellOf(page, businessId, 'assignee').locator('[data-claimed-by-me="true"]')).toBeVisible();
+  expect((await taskOnTheServer(page, userTaskId)).assignee?.id).toBe('jane');
+});
+
+test('ACT-003 give back removes the user as assignee', async ({ page }) => {
+  const businessId = newBusinessId();
+  // The group keeps the task in sight of the user after she gave it back.
+  const userTaskId = await reportUserTask(page.request, { businessId, assignee: 'jane', candidateGroups: ['LOAN_OFFICERS'] });
+
+  await page.goto('/tasks');
+  const assigneeCell = cellOf(page, businessId, 'assignee');
+  await expect(assigneeCell).toContainText('Jane');
+  await assigneeCell.hover();
+  await assigneeCell.getByRole('checkbox', { name: 'Claim Check the order' }).click();
+
+  await expect(assigneeCell).not.toContainText('Jane');
+  await expect(assigneeCell.locator('[data-claimed-by-me="false"]')).toBeVisible();
+  expect((await taskOnTheServer(page, userTaskId)).assignee).toBeUndefined();
+});
+
+test('ACT-004 propose to makes the person a candidate', async ({ page }) => {
+  const businessId = newBusinessId();
+  const userTaskId = await reportUserTask(page.request, { businessId, candidateGroups: ['LOAN_OFFICERS'] });
+
+  await page.goto('/tasks');
+  await selectRow(page, businessId);
+  await toolbarOf(page).getByRole('button', { name: 'Propose to' }).click();
+  const details = page.getByRole('dialog', { name: 'Propose to' });
+  await details.getByLabel('Person').fill('mary');
+  await page.getByRole('option', { name: 'Mary Doe' }).click();
+  await details.getByRole('button', { name: 'Propose to' }).click();
+
+  await expect(cellOf(page, businessId, 'candidateUsers').getByRole('img', { name: 'One candidate' })).toBeVisible();
+  const onTheServer = await taskOnTheServer(page, userTaskId);
+  expect(onTheServer.candidateUsers?.map(({ id }) => id)).toEqual(['mary']);
+  // Proposing does not make the person the assignee.
+  expect(onTheServer.assignee).toBeUndefined();
+});
+
+test('ACT-005 removing a candidate takes the person off', async ({ page }) => {
+  const businessId = newBusinessId();
+  const userTaskId = await reportUserTask(page.request, { businessId, candidateUsers: ['mary', 'john'], candidateGroups: ['LOAN_OFFICERS'] });
+
+  await page.goto('/tasks');
+  await cellOf(page, businessId, 'candidateUsers').getByRole('img', { name: '2 candidates' }).hover();
+  await page.getByRole('tooltip').getByRole('button', { name: 'Remove Mary' }).click();
+
+  await expect(cellOf(page, businessId, 'candidateUsers').getByRole('img', { name: 'One candidate' })).toBeVisible();
+  expect((await taskOnTheServer(page, userTaskId)).candidateUsers?.map(({ id }) => id)).toEqual(['john']);
+});
+
+test('ACT-006 read and unread change the bold state', async ({ page }) => {
+  const businessId = newBusinessId();
+  const userTaskId = await reportUserTask(page.request, { businessId, assignee: 'jane' });
+
+  await page.goto('/tasks');
+  const row = rowOf(page, businessId);
+  await expect(row).toHaveAttribute('data-unread', 'true');
+  await expect(cellOf(page, businessId, 'businessId')).toHaveCSS('font-weight', '700');
+  await selectRow(page, businessId);
+
+  await toolbarOf(page).getByRole('button', { name: 'Mark as read' }).click();
+  await expect(row).toHaveAttribute('data-unread', 'false');
+  await expect(cellOf(page, businessId, 'businessId')).toHaveCSS('font-weight', '400');
+  expect((await taskOnTheServer(page, userTaskId)).read).toBeDefined();
+
+  await toolbarOf(page).getByRole('button', { name: 'Mark as unread' }).click();
+  await expect(row).toHaveAttribute('data-unread', 'true');
+  await expect(cellOf(page, businessId, 'businessId')).toHaveCSS('font-weight', '700');
+  expect((await taskOnTheServer(page, userTaskId)).read).toBeUndefined();
+});
+
+test.describe('in the time zone of Vienna', () => {
+  test.use({ timezoneId: 'Europe/Vienna', locale: 'en-US' });
+
+  test('ACT-007 set and delete a follow-up date', async ({ page }) => {
+    const first = newBusinessId();
+    const second = newBusinessId();
+    const firstId = await reportUserTask(page.request, { businessId: first, assignee: 'jane' });
+    const secondId = await reportUserTask(page.request, { businessId: second, assignee: 'jane' });
+
+    // The follow-up column shows in the list of all open tasks.
+    await page.goto('/tasks');
+    await page.getByRole('group', { name: 'Show tasks' }).getByRole('button', { name: /^All open/ }).click();
+    await expect(cellOf(page, first, 'followUp')).toBeEmpty();
+
+    // One task: the day starts at 00:00 in the time zone of the browser.
+    await selectRow(page, first);
+    await toolbarOf(page).getByRole('button', { name: 'Follow-up' }).click();
+    const details = page.getByRole('dialog', { name: 'Follow-up' });
+    await details.getByLabel('Follow-up on').fill('2027-01-15');
+    const sent = page.waitForRequest((request) => request.url().endsWith(`/usertask/${firstId}/follow-up-date`));
+    await details.getByRole('button', { name: 'Set follow-up' }).click();
+    expect((await sent).postDataJSON()).toEqual({ timestamp: '2027-01-15T00:00:00+01:00' });
+    await expect(cellOf(page, first, 'followUp')).toHaveText('Jan 15, 2027');
+    await expect(cellOf(page, second, 'followUp')).toBeEmpty();
+    expect(new Date((await taskOnTheServer(page, firstId)).followUpDate!).toISOString()).toBe('2027-01-14T23:00:00.000Z');
+
+    // The selected tasks: both get the date, and both lose it again.
+    await selectRow(page, second);
+    await toolbarOf(page).getByRole('button', { name: 'Follow-up' }).click();
+    await details.getByLabel('Follow-up on').fill('2027-07-01');
+    await details.getByRole('button', { name: 'Set follow-up' }).click();
+    await expect(cellOf(page, first, 'followUp')).toHaveText('Jul 1, 2027');
+    await expect(cellOf(page, second, 'followUp')).toHaveText('Jul 1, 2027');
+    expect((await taskOnTheServer(page, secondId)).followUpDate).toBeDefined();
+
+    await toolbarOf(page).getByRole('button', { name: 'Follow-up' }).click();
+    await details.getByRole('button', { name: 'Delete follow-up' }).click();
+    await expect(cellOf(page, first, 'followUp')).toBeEmpty();
+    await expect(cellOf(page, second, 'followUp')).toBeEmpty();
+    expect((await taskOnTheServer(page, firstId)).followUpDate).toBeUndefined();
+    expect((await taskOnTheServer(page, secondId)).followUpDate).toBeUndefined();
+  });
 });
