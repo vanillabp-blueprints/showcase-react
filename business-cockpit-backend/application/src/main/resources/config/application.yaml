@@ -1,0 +1,92 @@
+# What every environment of the ACME Business Cockpit shares. The values of a developer's machine
+# are in application-local.yaml. Every secret and every address of a real deployment comes from an
+# environment variable, never from this repository.
+
+mongodb:
+  # A user task the cockpit has confirmed to a workflow module has to stay confirmed. These two
+  # values make that true, see the wiki page "Running the Business Cockpit".
+  write-concern: majority
+  write-concern-journal: true
+
+spring:
+  mongodb:
+    # Spring Boot 4 reads spring.mongodb, no longer spring.data.mongodb.
+    uri: ${MONGODB_URI}
+  threads:
+    virtual:
+      # The library blocks from end to end. A virtual thread per request keeps that cheap, also
+      # while a request waits for MongoDB, for a workflow module or for a live update.
+      enabled: true
+  mail:
+    host: ${MAIL_HOST}
+    port: ${MAIL_PORT:25}
+  web:
+    error:
+      whitelabel:
+        enabled: false
+  # spring.cloud.gateway.server.webmvc.trusted-proxies is not set on purpose. So a workflow module
+  # below /wm/<id>/ gets no X-Forwarded-* header. A deployment that needs them sets it to the
+  # addresses of its ingress only, never to ".*".
+
+bpms-api:
+  realm-name: BPMS-API
+  username: ${BPMS_API_USERNAME}
+  # The password carries the id of its encoder, for example "{bcrypt}$2a$10$...".
+  password: ${BPMS_API_PASSWORD}
+
+actuator:
+  realm-name: Actuator
+  username: ${ACTUATOR_USERNAME}
+  password: ${ACTUATOR_PASSWORD}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # The user directory of the cockpit is Keycloak, so operations may empty its cache.
+        include: health,userdirectorycache
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          # Without MongoDB the cockpit can answer no list. Liveness never asks MongoDB, because a
+          # restart does not bring the database back.
+          include: readinessState,mongo
+  health:
+    mail:
+      # A mail server that is away only delays the notifications. The cockpit stays healthy.
+      enabled: false
+
+business-cockpit:
+  title-short: ACME Cockpit
+  title-long: ACME Business Cockpit
+  application-version: "@project.version@"
+  application-uri: ${COCKPIT_URI}
+  # The language of a notification e-mail for a user who has none of their own.
+  default-locale: en
+  additional-properties:
+    # One string and not a YAML list: the library binds this into a map, and a list would reach
+    # the user interface as an object with the keys "0", "1" and so on.
+    languages: en,de,fr,es
+  user-directory:
+    # The users and their groups come from the realm of Keycloak, where the users log in. The
+    # library brings this directory. The token of a login carries no groups, so the cockpit asks
+    # the directory on every request and keeps each answer for some hours.
+    type: keycloak
+    keycloak:
+      server-url: ${KEYCLOAK_URL}
+      realm: business-cockpit
+      client-id: business-cockpit-directory
+      client-secret: ${KEYCLOAK_DIRECTORY_SECRET}
+      # The login names the user by preferred_username, the user name in Keycloak.
+      user-id: username
+  jwt:
+    # The key the token in the cookie is signed with: 32 bytes in base64, "openssl rand -base64 32".
+    hmacSHA256-base64: ${COCKPIT_JWT_KEY}
+  notification:
+    interval: PT1M
+    smtp:
+      enabled: true
+      from: ${MAIL_FROM}

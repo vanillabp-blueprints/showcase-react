@@ -2,6 +2,46 @@
 # Every image is pinned to a version. Renovate raises the versions.
 services:
 
+  # The storage of the cockpit. It runs as a single-node replica set, because the change streams
+  # and the changesets of the cockpit need one. The template of the cockpit takes mongo:9.0.
+  # mongo:8.0 does not start in this development container (Linux kernel 6.19 and later), so the
+  # image is 8.2.
+  mongo:
+    image: mongo:8.2.12
+    command: [ "--replSet", "rs-business-cockpit", "--bind_ip_all" ]
+    ports:
+      - "7017:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: [ "CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok" ]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # Initiates the replica set and creates the database user once, so nobody has to type
+  # rs.initiate() by hand. It ends after its work, and it does nothing the second time.
+  mongo-setup:
+    image: mongo:8.2.12
+    depends_on:
+      mongo:
+        condition: service_healthy
+    volumes:
+      - ./mongo/setup.js:/setup.js:ro
+    entrypoint: [ "mongosh", "--quiet", "mongodb://mongo:27017/admin", "/setup.js" ]
+    restart: "no"
+
+  # Catches the notification e-mails: SMTP on port 1025, the web interface on http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    environment:
+      # accept any sender and any recipient, without a login and without TLS
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+
   # The local npm registry for the packages of the UI repository. The organisation has no npm
   # registry of its own, so the types build of this repository reads @acme/bc-types from here.
   # It runs on a developer's machine only: anybody may publish the scope @acme without a login.
@@ -16,5 +56,7 @@ services:
       - verdaccio-storage:/verdaccio/storage
 
 volumes:
+  # Keeps the data of the cockpit when the container starts again.
+  mongo-data:
   # Keeps the published packages when the container starts again. `docker compose down -v` empties it.
   verdaccio-storage:
