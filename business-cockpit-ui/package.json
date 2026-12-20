@@ -1,0 +1,26 @@
+{
+  "name": "business-cockpit-ui-root",
+  "version": "0.1.0-SNAPSHOT",
+  "private": true,
+  "description": "The Business Cockpit of ACME: the user interface and the libraries for workflow modules.",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "packages/bc-types",
+    "packages/bc-module-kit",
+    "packages/bc-module-host",
+    "packages/bc-theme",
+    "packages/ui",
+    "packages/bc-dev-shell-*",
+    "e2e/compare"
+  ],
+  "scripts": {
+    "fetch-openapi": "node scripts/fetch-openapi.mjs",
+    "build": "npm run build --workspaces --if-present && npm run build:jars",
+    "build:jars": "node jars/build-jars.mjs"
+  },
+  "devDependencies": {
+    "fflate": "0.8.4"
+  }
+}

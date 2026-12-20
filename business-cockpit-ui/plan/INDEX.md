@@ -6,7 +6,7 @@ Started: 2026-12-20
 
 | Id  | Title                                                                       | Status | Checklist ids                                              | Check command           |
 |-----|-----------------------------------------------------------------------------|--------|------------------------------------------------------------|-------------------------|
-| S01 | The UI repository builds and tests itself (1 of 4)                          | open   | PKG-044, PKG-035, PKG-045, PKG-019, PKG-002, PKG-062       | `sh plan/checks/S01.sh` |
+| S01 | The UI repository builds and tests itself (1 of 4)                          | done   | PKG-044, PKG-035, PKG-045, PKG-019, PKG-002, PKG-062       | `sh plan/checks/S01.sh` |
 | S02 | The UI repository builds and tests itself (2 of 4)                          | open   | PKG-055, PKG-047, PKG-046, PKG-066, PKG-067, PKG-014       | `sh plan/checks/S02.sh` |
 | S03 | The UI repository builds and tests itself (3 of 4)                          | open   | PKG-008, PKG-052, PKG-063, PKG-064, PKG-054, PKG-070       | `sh plan/checks/S03.sh` |
 | S04 | The UI repository builds and tests itself (4 of 4)                          | open   | PKG-071                                                    | `sh plan/checks/S04.sh` |

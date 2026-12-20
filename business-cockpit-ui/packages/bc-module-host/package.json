@@ -1,0 +1,15 @@
+{
+  "name": "@acme/bc-module-host",
+  "version": "0.1.0-SNAPSHOT",
+  "description": "The registry and the loader of workflow module parts in the ACME Business Cockpit.",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node -e \"console.log('The module host has no code yet.')\""
+  }
+}

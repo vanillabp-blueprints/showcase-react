@@ -1,0 +1,16 @@
+node_modules/
+dist/
+
+# The OpenAPI files come out of the cockpit jars at every build.
+openapi/
+
+# Generated at every build from the OpenAPI files, never committed.
+packages/*/src/generated/
+packages/*/src/api/generated/
+
+# The UI jar and its pom.
+jars/target/
+
+# Results of the end-to-end tests.
+test-results/
+playwright-report/

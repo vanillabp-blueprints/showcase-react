@@ -1,0 +1,28 @@
+{
+  "name": "@acme/bc-types",
+  "version": "0.1.0-SNAPSHOT",
+  "description": "The data of the GUI API, the interfaces and the constants of the ACME Business Cockpit.",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "prebuild": "node ../../scripts/fetch-openapi.mjs && openapi-ts",
+    "build": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@hey-api/openapi-ts": "0.99.0",
+    "typescript": "6.0.3"
+  }
+}
