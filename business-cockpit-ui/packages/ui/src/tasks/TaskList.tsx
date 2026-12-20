@@ -1,0 +1,76 @@
+import { Checkbox, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from '@mui/material';
+import type { UserTask, UserTaskRetrieveMode } from '../api/generated/official-gui-api';
+import { textInLanguage, useFormats, useLanguage, useTexts } from '../i18n/i18n';
+import { fixedTaskColumnsShownFor, type FixedTaskColumnName } from '../lists/fixedColumns';
+import { PersonName } from '../lists/PersonName';
+import { TaskTitleLink } from './TaskTitleLink';
+import { useTaskPage, type TaskListName } from './useTaskPage';
+
+// The default primary filter of the interview (`Q-PRIMARY-FILTERS`).
+const defaultPrimaryFilter: UserTaskRetrieveMode = 'OpenTasksWithoutFollowUp';
+
+function TaskCell({ column, userTask }: { column: FixedTaskColumnName; userTask: UserTask }) {
+  const texts = useTexts();
+  const formats = useFormats();
+  const { language } = useLanguage();
+  const title = textInLanguage(userTask.title, language) ?? userTask.id;
+  const dateTime = (value?: string) => (value ? formats.dateTime(value) : '');
+  switch (column) {
+    case 'id':
+      return <Checkbox size="small" slotProps={{ input: { 'aria-label': texts('columns.selectTask', { title }) } }} />;
+    case 'businessId':
+      return userTask.businessId ?? '';
+    case 'caseKind':
+      return textInLanguage(userTask.workflowTitle ?? {}, language) ?? '';
+    case 'title':
+      return <TaskTitleLink userTaskId={userTask.id} title={title} />;
+    case 'due':
+      return dateTime(userTask.dueDate);
+    case 'assignee':
+      return userTask.assignee ? <PersonName person={userTask.assignee} /> : '';
+    case 'candidateUsers':
+      return (userTask.candidateUsers ?? []).map((person) => person.displayShort || person.id).join(', ');
+    case 'notes':
+      return userTask.note ?? '';
+    case 'followUp':
+      return dateTime(userTask.followUpDate);
+    case 'ended':
+      return dateTime(userTask.endedAt);
+  }
+}
+
+// A task list: one row per user task the backend gives this list, with the fixed columns of the
+// interview.
+export function TaskList({ list }: { list: TaskListName }) {
+  const texts = useTexts();
+  const primaryFilter = defaultPrimaryFilter;
+  const columns = fixedTaskColumnsShownFor(primaryFilter);
+  const { userTasks } = useTaskPage(list, primaryFilter);
+
+  return (
+    <TableContainer>
+      <Table size="small" stickyHeader aria-label={texts(list === 'myTasks' ? 'lists.myTasks' : 'lists.allTasks')}>
+        <TableHead>
+          <TableRow>
+            {columns.map(({ name, heading }) => (
+              <TableCell key={name} data-column={name}>
+                {texts(heading)}
+              </TableCell>
+            ))}
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {userTasks.map((userTask) => (
+            <TableRow key={userTask.id} data-row-id={userTask.id}>
+              {columns.map(({ name }) => (
+                <TableCell key={name} data-column={name}>
+                  <TaskCell column={name} userTask={userTask} />
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </TableContainer>
+  );
+}

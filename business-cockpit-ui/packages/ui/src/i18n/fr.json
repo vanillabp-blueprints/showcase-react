@@ -1,5 +1,16 @@
 {
   "app.loading": "Chargement",
+  "columns.assignee": "Responsable",
+  "columns.businessId": "Identifiant métier",
+  "columns.candidateUsers": "Candidats",
+  "columns.caseKind": "Type de dossier",
+  "columns.due": "Échéance",
+  "columns.ended": "Terminée",
+  "columns.followUp": "Relance",
+  "columns.notes": "Notes",
+  "columns.select": "Sélection",
+  "columns.selectTask": "Sélectionner {title}",
+  "columns.title": "Titre",
   "header.listWithCount": "{list} ({count})",
   "header.lists": "Listes",
   "header.openMenu": "Ouvrir le menu",
@@ -19,5 +30,6 @@
   "menu.userId": "Identifiant : {id}",
   "screens.notFound": "Page introuvable",
   "screens.notFoundHint": "Cette adresse ne mène à aucune vue du cockpit.",
-  "screens.notifications": "Notifications"
+  "screens.notifications": "Notifications",
+  "screens.task": "Tâche"
 }

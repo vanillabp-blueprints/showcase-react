@@ -49,6 +49,14 @@ export class SimulatorStore {
   // The last report which created, updated or ended a user task, exactly as it came in.
   private readonly lastReportsOfUserTasks = new Map<string, object>();
 
+  // A test that counts or pages rows starts without the rows of earlier tests. The modules and the
+  // settings stay.
+  forgetAllUserTasksAndCases() {
+    this.userTasks.clear();
+    this.workflows.clear();
+    this.lastReportsOfUserTasks.clear();
+  }
+
   settingsOf(userId: string) {
     let settings = this.settingsOfUsers.get(userId);
     if (!settings) {

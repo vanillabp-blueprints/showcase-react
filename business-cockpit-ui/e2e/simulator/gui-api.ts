@@ -4,7 +4,10 @@
 import type { AppInformation } from './generated/cockpit-gui-api/types.gen.ts';
 import type {
   Counts,
+  Person,
   User,
+  UserTask,
+  UserTasks,
   UserTaskCountsRequest,
   UserTaskRetrieveMode,
   WorkflowCountsRequest,
@@ -12,7 +15,7 @@ import type {
   WorkflowRetrieveMode,
 } from './generated/official-gui-api/types.gen.ts';
 import type { RegisteredWorkflowModule, SimulatorStore, StoredUserTask, StoredWorkflow } from './store.ts';
-import type { TestUser } from './users.ts';
+import { testUserById, type TestUser } from './users.ts';
 
 export const guiApiBasePath = '/gui/api/v1';
 export const officialGuiApiBasePath = '/official-api/gui/api/v1';
@@ -170,6 +173,70 @@ function countWorkflows(store: SimulatorStore, user: TestUser, body: unknown): G
   return { status: 200, json: counts };
 }
 
+// A person as the cockpit answers it from its user directory. A user id the directory does not
+// know keeps only its id.
+function personAsTheCockpitAnswersIt(userId: string): Person {
+  const user = testUserById(userId);
+  return user
+    ? { id: user.id, display: `${user.firstName} ${user.lastName}`, displayShort: user.firstName, email: user.email }
+    : { id: userId };
+}
+
+function userTaskAsTheCockpitAnswersIt(store: SimulatorStore, userTask: StoredUserTask): UserTask {
+  const { assignee, candidateUsers, candidateGroups, userTaskId, timestamp: updatedAt, ...fields } = userTask;
+  const module = store.workflowModules.get(userTask.workflowModuleId ?? '');
+  return {
+    ...fields,
+    id: userTaskId,
+    createdAt: userTask.createdAt,
+    updatedAt: updatedAt ?? userTask.createdAt,
+    workflowModuleId: userTask.workflowModuleId ?? '',
+    bpmnProcessId: userTask.bpmnProcessId ?? '',
+    taskDefinition: userTask.taskDefinition ?? '',
+    title: userTask.title ?? {},
+    uiUri: userTask.uiUriPath ?? '',
+    uiUriType: userTask.uiUriType ?? 'ES_MODULES',
+    workflowModuleUri: module?.uri ? `/wm/${module.workflowModuleId}` : '',
+    assignee: assignee ? personAsTheCockpitAnswersIt(assignee) : undefined,
+    candidateUsers: (candidateUsers ?? []).map(personAsTheCockpitAnswersIt),
+    candidateGroups: (candidateGroups ?? []).map((group) => ({ id: group })),
+  } as UserTask;
+}
+
+// Like the cockpit: without \`sort\` the rows come by due date, a task without one at the back, and
+// then by the time of creation and the id, so a page is the same twice.
+const farFuture = '9999-12-31T23:59:59Z';
+
+function inTheOrderOfTheCockpit(first: StoredUserTask, second: StoredUserTask) {
+  return (first.dueDate ?? farFuture).localeCompare(second.dueDate ?? farFuture)
+    || first.createdAt.localeCompare(second.createdAt)
+    || first.userTaskId.localeCompare(second.userTaskId);
+}
+
+// One page of a task list. Search queries, \`sort\` and module ids are not simulated yet; a test
+// which needs them adds them here.
+function pageOfUserTasks(store: SimulatorStore, user: TestUser, list: UserTaskList, body: unknown, initialTimestamp: string | null): GuiApiAnswer {
+  const request = body as { pageNumber?: number; pageSize?: number; mode?: UserTaskRetrieveMode } | undefined;
+  const pageSize = request?.pageSize;
+  const pageNumber = request?.pageNumber ?? 0;
+  const mode = request?.mode ?? 'OpenTasksWithFollowUp';
+  if (typeof pageSize !== 'number' || pageSize < 1 || pageNumber < 0 || !userTaskModes.includes(mode)) {
+    return badRequest;
+  }
+  const now = initialTimestamp ?? new Date().toISOString();
+  const groups = new Set(store.groupsWithHierarchy(user.groups));
+  const rows = [...store.userTasks.values()]
+    .filter((userTask) => userTaskIsVisible(userTask, user.id, groups, list) && userTaskMatchesMode(userTask, mode, now))
+    .sort(inTheOrderOfTheCockpit);
+  const page: UserTasks = {
+    serverTimestamp: now,
+    page: { number: pageNumber, size: pageSize, totalElements: rows.length, totalPages: Math.ceil(rows.length / pageSize) },
+    userTasks: rows.slice(pageNumber * pageSize, (pageNumber + 1) * pageSize)
+      .map((userTask) => userTaskAsTheCockpitAnswersIt(store, userTask)),
+  };
+  return { status: 200, json: page };
+}
+
 export function userAsTheCockpitAnswersIt(store: SimulatorStore, user: TestUser): User {
   return {
     id: user.id,
@@ -197,6 +264,7 @@ export function answerGuiApiRequest(
   method: string,
   path: string,
   body: unknown,
+  query: URLSearchParams = new URLSearchParams(),
 ): GuiApiAnswer | undefined {
   if (method === 'GET' && path === '/app/info') {
     return { status: 200, json: appInformation };
@@ -220,6 +288,12 @@ export function answerGuiApiRequest(
   const settingKey = /^\/app\/current-user\/settings\/([^/]+)$/.exec(path)?.[1];
   if (settingKey !== undefined) {
     return answerSettingRequest(store, currentUser, method, decodeURIComponent(settingKey), body);
+  }
+  if (method === 'POST' && path === '/usertask') {
+    return pageOfUserTasks(store, currentUser, 'everything', body, query.get('initialTimestamp'));
+  }
+  if (method === 'POST' && path === '/current-user/usertask') {
+    return pageOfUserTasks(store, currentUser, 'own', body, query.get('initialTimestamp'));
   }
   if (method === 'POST' && path === '/usertask/count') {
     return countUserTasks(store, currentUser, 'everything', body);

@@ -1,5 +1,5 @@
 // The paths of the dev shell simulator API that belong to the simulator alone: the choice of a
-// made-up user below `/dev-shell/user`, and what a test reads below `/simulator-api`.
+// made-up user below `/dev-shell/user`, and what a test reads or resets below `/simulator-api`.
 // They follow `dev-shell-simulator-api.yaml` of the Business Cockpit. None needs a login.
 
 import { workflowModuleAsTheCockpitAnswersIt } from './gui-api.ts';
@@ -62,6 +62,10 @@ export function answerDevShellRequest(
       return { status: 404 };
     }
     return { status: 200, json: { modules: store.workflowModulesVisibleTo(user.groups).map(workflowModuleAsTheCockpitAnswersIt) } };
+  }
+  if (method === 'DELETE' && path === '/simulator-api/data') {
+    store.forgetAllUserTasksAndCases();
+    return { status: 204 };
   }
   const reportedUserTaskId = /^\/simulator-api\/usertask\/([^/]+)\/report$/.exec(path)?.[1];
   if (method === 'GET' && reportedUserTaskId) {

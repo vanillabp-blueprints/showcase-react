@@ -1,5 +1,16 @@
 {
   "app.loading": "Cargando",
+  "columns.assignee": "Asignado a",
+  "columns.businessId": "Id. de negocio",
+  "columns.candidateUsers": "Candidatos",
+  "columns.caseKind": "Tipo de caso",
+  "columns.due": "Vencimiento",
+  "columns.ended": "Finalizada",
+  "columns.followUp": "Seguimiento",
+  "columns.notes": "Notas",
+  "columns.select": "Selección",
+  "columns.selectTask": "Seleccionar {title}",
+  "columns.title": "Título",
   "header.listWithCount": "{list} ({count})",
   "header.lists": "Listas",
   "header.openMenu": "Abrir el menú",
@@ -19,5 +30,6 @@
   "menu.userId": "Id de usuario: {id}",
   "screens.notFound": "Página no encontrada",
   "screens.notFoundHint": "Esta dirección no muestra ninguna vista del cockpit.",
-  "screens.notifications": "Notificaciones"
+  "screens.notifications": "Notificaciones",
+  "screens.task": "Tarea"
 }

@@ -14,6 +14,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -25,6 +26,7 @@ import org.springframework.boot.context.event.ApplicationPreparedEvent;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import org.testcontainers.mongodb.MongoDBContainer;
 
 /**
@@ -169,6 +171,36 @@ class CockpitApplicationIT {
         assertThat(toTheProvider.statusCode()).isEqualTo(HttpStatus.FOUND.value());
         assertThat(toTheProvider.headers().firstValue("Location").orElseThrow())
                 .startsWith(LoginWithoutKeycloak.AUTHORIZATION_URI + "?");
+    }
+
+    @Test
+    void BE_004_every_list_of_the_user_interface_is_answered_and_no_other_list_path() {
+        final var answeredRequests = answeredRequestsOfTheLibrary();
+
+        assertThat(answeredRequests).as("the lists the user interface offers").contains(
+                "POST /gui/api/v1/usertask",
+                "POST /gui/api/v1/usertask/count",
+                "POST /gui/api/v1/current-user/usertask",
+                "POST /gui/api/v1/current-user/usertask/count",
+                "POST /gui/api/v1/workflow",
+                "POST /gui/api/v1/workflow/count",
+                "GET /gui/api/v1/workflow-module");
+        assertThat(answeredRequests).as("the interview offers no list of the roles")
+                .noneMatch(request -> request.contains("/user-roles/"));
+        assertThat(answeredRequests).as("the case list and the modules have one base path only")
+                .noneMatch(request -> request.startsWith("POST /gui/api/v1/current-user/workflow"))
+                .noneMatch(request -> request.startsWith("GET /gui/api/v1/current-user/workflow-module"));
+    }
+
+    /** Every method and path the controllers below {@code /gui/api/v1} answer, as "POST /path". */
+    private static Set<String> answeredRequestsOfTheLibrary() {
+        final var mappings = cockpit.getBean("requestMappingHandlerMapping", RequestMappingHandlerMapping.class);
+        return mappings.getHandlerMethods().keySet().stream()
+                .flatMap(mapping -> mapping.getMethodsCondition().getMethods().stream()
+                        .flatMap(method -> mapping.getPatternValues().stream()
+                                .map(path -> method.name() + " " + path)))
+                .filter(request -> request.contains(" /gui/api/v1/"))
+                .collect(Collectors.toSet());
     }
 
     private static URI url(final String path) {

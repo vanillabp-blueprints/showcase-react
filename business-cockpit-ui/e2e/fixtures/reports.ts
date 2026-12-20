@@ -11,7 +11,20 @@ export interface UserTaskReport {
   assignee?: string;
   candidateUsers?: string[];
   candidateGroups?: string[];
+  excludedCandidateUsers?: string[];
+  admittedUsers?: string[];
+  businessId?: string;
+  title?: Record<string, string>;
+  workflowTitle?: Record<string, string>;
+  dueDate?: string;
   followUpDate?: string;
+}
+
+// A test that reads a list starts from an empty list. Otherwise the rows of earlier tests fill the
+// first page, and a count holds them too.
+export async function forgetAllUserTasksAndCases(request: APIRequestContext) {
+  const answer = await request.delete('/simulator-api/data');
+  expect(answer.status(), 'the simulator forgets the user tasks and cases').toBe(204);
 }
 
 export interface WorkflowReport {
