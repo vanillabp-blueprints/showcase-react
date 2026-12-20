@@ -36,3 +36,32 @@ Where: `references/reference-1.0.0.md`, section "NAV: screens, header and menu",
 Found while: writing `CHECKLIST.md` and the story of the task list
 The problem: `NAV-002` said "`/my-tasks` shows the user tasks where the user is the assignee". `behaviour.md` ("The screens"), `interview.md` (`Q-SCREENS`) and `NAV-037` say the user's own tasks are those assigned to the user or naming the user as a candidate, from the base path `/gui/api/v1/current-user`. A test written from `NAV-002` would prove the wrong list.
 The fix: `NAV-002` now says "assigned to the user or naming them as a candidate". The meaning the rest of the skill gives stays, so the id stays.
+
+
+## F-6 The generator of the client breaks with TypeScript 7, and the skill names no TypeScript version
+
+Where: `references/gui-api.md`, section "Generating the client"
+Found while: generating the GUI API client and the types of the types library with `@hey-api/openapi-ts` 0.99.0
+The problem: the text pins the generator but says nothing about the package `typescript`. The newest TypeScript is 7, which has no compiler API in JavaScript any more. The generator imports it and stops with `Cannot read properties of undefined (reading 'AnyKeyword')`, although its peer range allows 7. A stale copy of 7 at the root of `node_modules` breaks it too, even when the workspaces pin 6.
+The fix: one paragraph that says to pin `typescript` to 6.0 in every workspace that runs the generator, and to check the copy at the root of `node_modules`.
+
+## F-7 The skill does not say where the simulator gets `v1_1.yaml` of the BPMS API
+
+Where: `references/project.md`, section "The simulator of the UI repository"
+Found while: writing the simulator that checks the BPMS API against `v1_1.yaml`
+The problem: the text says the simulator checks each request against `apis/bpms-api/openapi/v1_1.yaml` at `Q-COCKPIT-VERSION`, and that the OpenAPI files come out of released jars. But no released jar holds `v1_1.yaml`: `bpms-api` 1.0.0 on Maven Central is a pom only, and `bpms-api-server` and `bpms-api-client` carry no YAML. `fetch-openapi.mjs` loads only the two GUI API files.
+The fix: two sentences that say `fetch-openapi.mjs` loads `v1_1.yaml` as the raw file at the release tag, and sends no token there.
+
+## F-8 The skill does not say which address the browser of an end-to-end test opens
+
+Where: `references/project.md`, section "The simulator of the UI repository"
+Found while: writing the Playwright config with the simulator and the dev server
+The problem: the dev server "forwards nothing itself", and the user interface calls the GUI API on its own origin. The text does not say how the browser of a test reaches both the user interface and the simulator on one origin. Without it, a generator sets the base path to another origin and needs CORS, or adds a proxy to the dev server that the skill forbids.
+The fix: a paragraph that says the test opens the simulator, which answers its own paths and passes every other path to the dev server, like the backend in its profile `ui-dev-server`.
+
+## F-9 The blueprints name the same test user with other groups, and the skill does not say what to do
+
+Where: `references/project.md`, section "The simulator of the UI repository", and `references/backend.md`, section "The docker-compose.yaml"
+Found while: writing the shared test users of the simulator from the `docker/dev-shell-simulator.yaml` files of the blueprints
+The problem: the text says to take the users "with the ids and groups" of each application. But the three applications all name `jane`, with the groups `LOAN_OFFICERS`, `RISK_ASSESSMENT` and `LOAN_APPROVAL`. One simulator and one realm cannot follow all three files as they are.
+The fix: one sentence in each page: a user id that several applications name gets the groups of all of them, because all blueprints report to the one cockpit.
