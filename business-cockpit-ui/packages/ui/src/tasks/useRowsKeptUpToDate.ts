@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { OfficialTasklistApi } from '../api/clients';
 import type { UserTask } from '../api/generated/official-gui-api';
+import type { PageWindow } from '../lists/window/pageWindow';
 import { listenToUserTaskUpdates } from '../updates/updateStream';
 
 const tasklist = new OfficialTasklistApi();
@@ -8,14 +9,11 @@ const tasklist = new OfficialTasklistApi();
 // Reads a loaded row again when the update stream names its task, for example when the BPMS
 // activated a suspended task. Then the row shows its new state, and its actions follow it, without a
 // reload. A task the user can no longer see keeps its row as it is.
-export function useRowsKeptUpToDate(userTasks: UserTask[], changeRows: (ids: string[], change: () => UserTask) => void) {
-  const loadedIds = useRef(new Set<string>());
-  loadedIds.current = new Set(userTasks.map(({ id }) => id));
-
+export function useRowsKeptUpToDate(pageWindow: PageWindow<UserTask> | undefined, changeRows: (ids: string[], change: () => UserTask) => void) {
   useEffect(
     () =>
       listenToUserTaskUpdates(({ event }) => {
-        if (event.type === 'RELOAD' || !loadedIds.current.has(event.id)) {
+        if (event.type === 'RELOAD' || !pageWindow?.holds(({ id }) => id === event.id)) {
           return;
         }
         tasklist.getUserTask({ userTaskId: event.id }).then(
@@ -23,6 +21,6 @@ export function useRowsKeptUpToDate(userTasks: UserTask[], changeRows: (ids: str
           (error: unknown) => console.warn('A changed user task could not be read again.', error),
         );
       }),
-    [changeRows],
+    [pageWindow, changeRows],
   );
 }

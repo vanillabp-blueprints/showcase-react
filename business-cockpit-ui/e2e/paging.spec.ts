@@ -1,16 +1,26 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures/login.ts';
 import {
+  dragTheScrollBarToTheEnd,
   drawnRows,
+  expectWithinTenPercent,
   indexesOfTheDrawnRows,
   listGrid,
+  longFramesCounted,
+  memoryAfterGarbageCollection,
   oneMegabyte,
   pageSize,
   pagesInTheWindow,
+  placeholders,
   recordListRequests,
+  rowHeight,
   scrollFromTopToBottom,
+  scrollTo,
   scrollToTheRow,
+  startCountingLongFrames,
+  turnTheWheel,
   usedHeapAfterGarbageCollection,
+  visiblePlaceholders,
   waitUntilEveryRowHasItsData,
 } from './fixtures/lists.ts';
 import { forgetAllUserTasksAndCases, reportBulkData } from './fixtures/reports.ts';
@@ -167,4 +177,144 @@ test('I18N-007 counts use the separators of the language', async ({ page }) => {
   const openFilterInGerman = page.getByRole('group', { name: 'Aufgaben zeigen' }).getByRole('button', { name: /^Offen/ });
   await expect(openFilterInGerman).toHaveText('Offen (30.000)');
   await expect(page.getByRole('banner').getByRole('button', { name: /^Alle Aufgaben/ })).toHaveText('Alle Aufgaben (30.000)');
+});
+
+test('SRCH-015 scrolling up and down shows no empty rows', async ({ page }) => {
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+  await scrollToTheRow(page, 12_000);
+  await waitUntilEveryRowHasItsData(page);
+
+  // Down and up, a few rows at a time, looking at the visible rows after each turn of the wheel.
+  const emptyRowsSeen: number[] = [];
+  await listGrid(page).hover();
+  for (const direction of [1, -1, 1, -1]) {
+    for (let turn = 0; turn < 25; turn++) {
+      await page.mouse.wheel(0, direction * 3 * rowHeight);
+      await page.waitForTimeout(40);
+      emptyRowsSeen.push(await visiblePlaceholders(page));
+    }
+  }
+
+  expect(emptyRowsSeen.filter((emptyRows) => emptyRows > 0)).toEqual([]);
+});
+
+test('SRCH-016 ten seconds of wheel scrolling has few long frames and no placeholder', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'long-animation-frame exists in Chromium only.');
+  test.setTimeout(60_000);
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+  await startCountingLongFrames(page);
+
+  // About ten seconds of reading: three rows every 50 ms, looking at the visible rows each time.
+  const emptyRowsSeen: number[] = [];
+  await listGrid(page).hover();
+  const end = Date.now() + 10_000;
+  while (Date.now() < end) {
+    await page.mouse.wheel(0, 3 * rowHeight);
+    await page.waitForTimeout(50);
+    emptyRowsSeen.push(await visiblePlaceholders(page));
+  }
+
+  expect(emptyRowsSeen.filter((emptyRows) => emptyRows > 0)).toEqual([]);
+  const longFrames = await longFramesCounted(page);
+  console.log(`Ten seconds of wheel scrolling had ${longFrames} frames longer than 50 ms.`);
+  expect(longFrames).toBeLessThanOrEqual(5);
+
+  // A fast drag may show placeholders, but each one gets its data soon after the scrolling stops.
+  await scrollTo(page, 0);
+  await waitUntilEveryRowHasItsData(page);
+  await dragTheScrollBarToTheEnd(page);
+  await expect(placeholders(page)).toHaveCount(0, { timeout: 3_000 });
+  await expect(drawnRows(page).last()).toHaveAttribute('aria-rowindex', String(openTasks + 1));
+});
+
+test('SRCH-017 down and up three times keeps heap and DOM within 10 %', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'The Chrome DevTools Protocol exists in Chromium only.');
+  test.setTimeout(180_000);
+  // The whole list is scrolled slowly, row by row, so it is a list of 2,000 tasks.
+  const numberOfTasks = 2_000;
+  await forgetAllUserTasksAndCases(page.request);
+  await reportBulkData(page.request, numberOfTasks, 0);
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+  const heightOfAllRows = numberOfTasks * rowHeight;
+
+  const downAndUpSlowlyAndThenFast = async () => {
+    for (const direction of [1, -1]) {
+      await turnTheWheel(page, Math.ceil(heightOfAllRows / 400), direction * 400, 10);
+    }
+    await waitUntilEveryRowHasItsData(page);
+    for (const direction of [1, -1]) {
+      await turnTheWheel(page, Math.ceil(heightOfAllRows / 8_000), direction * 8_000, 0);
+    }
+    await waitUntilEveryRowHasItsData(page);
+  };
+
+  await downAndUpSlowlyAndThenFast();
+  const afterTheFirstTime = await memoryAfterGarbageCollection(page);
+  await downAndUpSlowlyAndThenFast();
+  const afterTheSecondTime = await memoryAfterGarbageCollection(page);
+  await downAndUpSlowlyAndThenFast();
+  const afterTheThirdTime = await memoryAfterGarbageCollection(page);
+  console.log('Memory after scrolling down and up once, twice and three times:', afterTheFirstTime, afterTheSecondTime, afterTheThirdTime);
+
+  expectWithinTenPercent(afterTheSecondTime, afterTheFirstTime, 'after the second time');
+  expectWithinTenPercent(afterTheThirdTime, afterTheFirstTime, 'after the third time');
+});
+
+test('SRCH-018 leaving the list again frees heap and DOM', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'The Chrome DevTools Protocol exists in Chromium only.');
+  test.setTimeout(120_000);
+  const header = page.getByRole('banner');
+  const openTheListAndScrollThroughIt = async () => {
+    await header.getByRole('button', { name: /^All tasks/ }).click();
+    await waitUntilEveryRowHasItsData(page);
+    await scrollFromTopToBottom(page, openTasks);
+  };
+  // The user leaves the list inside the page, by the toggle in the header, never by a reload.
+  const leaveTheList = async () => {
+    await header.getByRole('button', { name: /^Cases/ }).click();
+    await expect(listGrid(page)).toHaveCount(0);
+  };
+  await page.goto('/workflows');
+
+  // The first visit loads code that stays on purpose, so the base is the memory after leaving once.
+  await openTheListAndScrollThroughIt();
+  await leaveTheList();
+  const afterLeavingOnce = await memoryAfterGarbageCollection(page);
+  await openTheListAndScrollThroughIt();
+  await leaveTheList();
+  const afterLeavingAgain = await memoryAfterGarbageCollection(page);
+  console.log('Memory after leaving the list once and again:', afterLeavingOnce, afterLeavingAgain);
+
+  expectWithinTenPercent(afterLeavingAgain, afterLeavingOnce, 'after leaving the list again');
+});
+
+test('SRCH-019 jumps of the scroll bar fill every row within 3 seconds', async ({ page }) => {
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+
+  for (const share of [0.37, 0.71, 0.12]) {
+    await listGrid(page).evaluate((grid, part) => {
+      grid.scrollTop = (grid.scrollHeight - grid.clientHeight) * part;
+    }, share);
+    const expectedRow = Math.floor(openTasks * share);
+    await expect(placeholders(page), `the rows at ${share * 100} %`).toHaveCount(0, { timeout: 3_000 });
+    const drawn = await indexesOfTheDrawnRows(page);
+    expect(Math.abs(drawn[0] - expectedRow)).toBeLessThan(100);
+  }
+});
+
+test('SRCH-020 a fast drag asks only for the pages where it stops', async ({ page }) => {
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+  const requests = recordListRequests(page);
+
+  await dragTheScrollBarToTheEnd(page);
+  await waitUntilEveryRowHasItsData(page);
+
+  const windowWhereItStopped = await pagesInTheWindow(page);
+  const pagesAsked = requests.map(({ pageNumber }) => pageNumber).sort((first, second) => first - second);
+  expect(pagesAsked).toEqual(windowWhereItStopped);
 });

@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { GuiApiError } from '../api/client';
 import { OfficialTasklistApi, usersOwnTasksClient } from '../api/clients';
 import type { SearchQuery, UserTask, UserTaskRetrieveMode, UserTasks, UserTasksRequest } from '../api/generated/official-gui-api';
 import { PAGE_SIZE } from '../lists/listLimits';
-import { PageWindow, rowsOf, type WindowContent } from '../lists/window/pageWindow';
+import { PageWindow, type WindowSummary } from '../lists/window/pageWindow';
+import { useWindowSummary } from '../lists/window/windowHooks';
 
 export type TaskListName = 'allTasks' | 'myTasks';
 
@@ -30,15 +31,11 @@ function askForThePage(list: TaskListName, userTasksRequest: UserTasksRequest, i
   return page;
 }
 
-export interface TaskPage extends WindowContent<UserTask> {
-  // The rows of the window, in their order.
-  userTasks: UserTask[];
-  // The moment the user started to look at the list, as the server answered it with the first page.
-  // Further requests of the same list send it, so the list does not move under the reader.
-  startedAt?: string;
+export interface TaskPage extends WindowSummary {
+  // The pages around the visible area. The part that draws the rows reads them.
+  pageWindow?: PageWindow<UserTask>;
   // Draws a change into the loaded rows, for example the effect of the user's own action.
   changeRows: (userTaskIds: string[], change: (userTask: UserTask) => UserTask) => void;
-  drawnRangeChanged: (firstRow: number, lastRow: number) => void;
 }
 
 // What the user chose to narrow down and order the list. Empty searches and no sort are left out of
@@ -58,14 +55,6 @@ function requestOf(pageNumber: number, primaryFilter: UserTaskRetrieveMode, { se
     ...(sort !== undefined && { sort, sortAscending }),
   };
 }
-
-const nothingLoaded: WindowContent<UserTask> = {
-  pages: new Map(),
-  length: 0,
-  isCapped: false,
-  isFirstLoadRunning: false,
-  failedLoads: 0,
-};
 
 // The window of loaded pages of a task list, for the primary filter the user chose, once that is
 // known, and for the searches and the sort of the list. The list starts again when the user opens
@@ -117,27 +106,13 @@ export function useTaskPage(
     return () => pageWindow?.close();
   }, [pageWindow]);
 
-  const content = useSyncExternalStore(
-    pageWindow?.subscribe ?? subscribeToNothing,
-    pageWindow?.getContent ?? (() => nothingLoaded),
-  );
+  const summary = useWindowSummary(pageWindow);
 
   const changeRows = useCallback(
     (userTaskIds: string[], change: (userTask: UserTask) => UserTask) =>
       pageWindow?.changeRows(({ id }) => userTaskIds.includes(id), change),
     [pageWindow],
   );
-  const drawnRangeChanged = useCallback(
-    (firstRow: number, lastRow: number) => pageWindow?.drawnRangeChanged(firstRow, lastRow),
-    [pageWindow],
-  );
 
-  return useMemo(
-    () => ({ ...content, userTasks: rowsOf(content), changeRows, drawnRangeChanged }),
-    [content, changeRows, drawnRangeChanged],
-  );
-}
-
-function subscribeToNothing() {
-  return () => {};
+  return useMemo(() => ({ ...summary, pageWindow, changeRows }), [summary, pageWindow, changeRows]);
 }

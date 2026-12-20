@@ -112,3 +112,77 @@ export async function usedHeapAfterGarbageCollection(page: Page) {
 }
 
 export const oneMegabyte = 1024 * 1024;
+
+// The placeholders the user sees now: those inside the visible part of the list, below its header.
+export async function visiblePlaceholders(page: Page) {
+  return listGrid(page).evaluate((grid) => {
+    const area = grid.getBoundingClientRect();
+    const header = grid.querySelector('thead')?.getBoundingClientRect();
+    const top = header ? header.bottom : area.top;
+    return [...grid.querySelectorAll('tbody tr[data-placeholder]')].filter((row) => {
+      const box = row.getBoundingClientRect();
+      return box.bottom > top + 1 && box.top < area.bottom - 1;
+    }).length;
+  });
+}
+
+export interface MemoryOfThePage {
+  usedHeap: number;
+  domNodes: number;
+  eventListeners: number;
+}
+
+// Heap, DOM nodes and event listeners after a forced garbage collection.
+export async function memoryAfterGarbageCollection(page: Page): Promise<MemoryOfThePage> {
+  const devTools = await page.context().newCDPSession(page);
+  try {
+    await devTools.send('HeapProfiler.collectGarbage');
+    const { usedSize } = await devTools.send('Runtime.getHeapUsage');
+    const { nodes, jsEventListeners } = await devTools.send('Memory.getDOMCounters');
+    return { usedHeap: usedSize, domNodes: nodes, eventListeners: jsEventListeners };
+  } finally {
+    await devTools.detach();
+  }
+}
+
+export function expectWithinTenPercent(measured: MemoryOfThePage, base: MemoryOfThePage, when: string) {
+  expect(measured.usedHeap, `the heap ${when}`).toBeLessThanOrEqual(base.usedHeap * 1.1);
+  expect(measured.domNodes, `the DOM nodes ${when}`).toBeLessThanOrEqual(base.domNodes * 1.1);
+}
+
+// Turns the mouse wheel over the list, a few rows at a time, the way a user reads.
+export async function turnTheWheel(page: Page, turns: number, pixelsPerTurn: number, pauseBetweenTurns: number) {
+  await listGrid(page).hover();
+  for (let turn = 0; turn < turns; turn++) {
+    await page.mouse.wheel(0, pixelsPerTurn);
+    await page.waitForTimeout(pauseBetweenTurns);
+  }
+}
+
+// Drags the scroll bar fast from where it is to the end: many scroll events in a short time, with
+// no pause long enough for the list to load.
+export async function dragTheScrollBarToTheEnd(page: Page, steps = 40) {
+  await listGrid(page).evaluate(async (grid, numberOfSteps) => {
+    const end = grid.scrollHeight - grid.clientHeight;
+    const start = grid.scrollTop;
+    for (let step = 1; step <= numberOfSteps; step++) {
+      grid.scrollTop = start + ((end - start) * step) / numberOfSteps;
+      await new Promise((resolve) => setTimeout(resolve, 16));
+    }
+  }, steps);
+}
+
+// Starts to count the frames that took longer than 50 ms. Only Chromium knows `long-animation-frame`.
+export async function startCountingLongFrames(page: Page) {
+  await page.evaluate(() => {
+    const counted = { longFrames: 0 };
+    (window as unknown as { longFramesOfTheTest: typeof counted }).longFramesOfTheTest = counted;
+    new PerformanceObserver((entries) => {
+      counted.longFrames += entries.getEntries().filter((entry) => entry.duration > 50).length;
+    }).observe({ type: 'long-animation-frame', buffered: false });
+  });
+}
+
+export async function longFramesCounted(page: Page) {
+  return page.evaluate(() => (window as unknown as { longFramesOfTheTest: { longFrames: number } }).longFramesOfTheTest.longFrames);
+}

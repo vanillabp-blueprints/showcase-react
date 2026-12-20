@@ -1,5 +1,5 @@
 import { Box, Checkbox, TableCell, TableRow, TableSortLabel } from '@mui/material';
-import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { UserTask } from '../api/generated/official-gui-api';
 import { textInLanguage, useLanguage, useTexts } from '../i18n/i18n';
 import { filterPathOf, fixedTaskColumns, fixedTaskColumnsShownFor, sortPathOf, type FixedColumn, type FixedTaskColumnName } from '../lists/fixedColumns';
@@ -9,7 +9,8 @@ import { DateCell } from '../lists/cells/DateCell';
 import { NoteCell } from '../lists/cells/NoteCell';
 import { ListError } from '../lists/ListError';
 import { ListRow } from '../lists/ListGrid';
-import { rowAt } from '../lists/window/pageWindow';
+import { rowAt, type PageWindow } from '../lists/window/pageWindow';
+import { useRowsOfTheWindow, useWindowContent } from '../lists/window/windowHooks';
 import { PlaceholderRow, VirtualRows } from '../lists/window/VirtualRows';
 import { stateOf } from '../lists/rowLook';
 import { ListSurface } from '../lists/ListSurface';
@@ -129,6 +130,52 @@ const TaskRow = memo(
     before.claim === after.claim,
 );
 
+interface TaskRowsProps {
+  pageWindow?: PageWindow<UserTask>;
+  'aria-label': string;
+  columns: FixedColumn<FixedTaskColumnName>[];
+  head: ReactNode;
+  selection: Selection;
+  actions: TaskActions;
+  claim: (userTasks: UserTask[]) => void;
+}
+
+// The rows of the task list. Only this part draws again when a page comes or goes, not the toolbar,
+// the header or the status line.
+function TaskRows({ pageWindow, 'aria-label': ariaLabel, columns, head, selection, actions, claim }: TaskRowsProps) {
+  const content = useWindowContent(pageWindow);
+  const drawnRangeChanged = useCallback(
+    (firstRow: number, lastRow: number) => pageWindow?.drawnRangeChanged(firstRow, lastRow),
+    [pageWindow],
+  );
+  return (
+    <VirtualRows
+      length={content.length}
+      aria-label={ariaLabel}
+      pagesInTheWindow={[...content.pages.keys()]}
+      drawnRangeChanged={drawnRangeChanged}
+      head={head}
+      drawRow={(index) => {
+        const userTask = rowAt(content, index);
+        return userTask ? (
+          <TaskRow
+            key={userTask.id}
+            index={index}
+            userTask={userTask}
+            columns={columns}
+            isSelected={selection.isSelected(userTask.id)}
+            selection={selection}
+            actions={actions}
+            claim={claim}
+          />
+        ) : (
+          <PlaceholderRow key={`placeholder-${index}`} index={index} columns={columns.length} />
+        );
+      }}
+    />
+  );
+}
+
 function widthOf(column: FixedTaskColumnName) {
   return column === 'candidateUsers' ? { width: widthOfTheCandidatesColumn, textAlign: 'center' } : undefined;
 }
@@ -227,10 +274,11 @@ export function TaskList({ list }: { list: TaskListName }) {
   );
   const rows = useTaskPage(list, primaryFilter, { searchQueries: search.searchQueries, ...orderOfTheRows }, goBackToTheDefaultOrder);
   const suggest = useSuggestionsOfTheList(list, search.columnSearchQueries, rows.startedAt);
-  const { userTasks, totalElements, failedLoads } = rows;
-  useRowsKeptUpToDate(userTasks, rows.changeRows);
+  const { totalElements, failedLoads } = rows;
+  useRowsKeptUpToDate(rows.pageWindow, rows.changeRows);
   const selection = useSelection();
-  const selectedTasks = userTasks.filter(({ id }) => selection.isSelected(id));
+  const isSelectedTask = useCallback(({ id }: UserTask) => selection.isSelected(id), [selection]);
+  const selectedTasks = useRowsOfTheWindow(rows.pageWindow, isSelectedTask);
   // The rows draw again only when their own task changes. So the actions and the claim they get stay
   // the same while pages come and go.
   const rowsForTheActions = useMemo(() => ({ changeRows: rows.changeRows }), [rows.changeRows]);
@@ -259,11 +307,10 @@ export function TaskList({ list }: { list: TaskListName }) {
           </>
         }
       />
-      <VirtualRows
-        length={rows.length}
+      <TaskRows
+        pageWindow={rows.pageWindow}
         aria-label={texts(list === 'myTasks' ? 'lists.myTasks' : 'lists.allTasks')}
-        pagesInTheWindow={[...rows.pages.keys()]}
-        drawnRangeChanged={rows.drawnRangeChanged}
+        columns={columns}
         head={
           <TableRow>
             {columns.map((column) => (
@@ -273,23 +320,9 @@ export function TaskList({ list }: { list: TaskListName }) {
             ))}
           </TableRow>
         }
-        drawRow={(index) => {
-          const userTask = rowAt(rows, index);
-          return userTask ? (
-            <TaskRow
-              key={userTask.id}
-              index={index}
-              userTask={userTask}
-              columns={columns}
-              isSelected={selection.isSelected(userTask.id)}
-              selection={selection}
-              actions={actions}
-              claim={claim}
-            />
-          ) : (
-            <PlaceholderRow key={`placeholder-${index}`} index={index} columns={columns.length} />
-          );
-        }}
+        selection={selection}
+        actions={actions}
+        claim={claim}
       />
       <StatusLine
         primaryFilter={

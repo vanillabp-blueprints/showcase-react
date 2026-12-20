@@ -1,4 +1,5 @@
 import { MAX_LIST_ENTRIES, PAGE_SIZE } from '../listLimits';
+import { ScrollSettle } from './scrollSettle';
 
 // One page as the server answered it.
 export interface AnsweredPage<Row> {
@@ -25,10 +26,9 @@ export interface PageWindowOptions<Row> {
   whenALoadFails?: (error: unknown) => boolean;
 }
 
-// What the list draws from. It holds the pages of the window only, never a slot per entry of the
-// list.
-export interface WindowContent<Row> {
-  pages: ReadonlyMap<number, readonly Row[]>;
+// What the parts around the rows need: the counts, the toolbar and the status line. It changes
+// rarely, so these parts do not draw again for every page that comes.
+export interface WindowSummary {
   // The real number of entries, as the server counted it.
   totalElements?: number;
   // The number of rows the list has: the total, but at most the limit of the interview.
@@ -39,6 +39,12 @@ export interface WindowContent<Row> {
   isFirstLoadRunning: boolean;
   // Counts the loads that failed, so the list shows each failure.
   failedLoads: number;
+}
+
+// What the rows draw from. It holds the pages of the window only, never a slot per entry of the
+// list.
+export interface WindowContent<Row> extends WindowSummary {
+  pages: ReadonlyMap<number, readonly Row[]>;
 }
 
 export function rowAt<Row>(content: WindowContent<Row>, index: number, pageSize = PAGE_SIZE): Row | undefined {
@@ -64,7 +70,6 @@ export class PageWindow<Row> {
   private readonly queryKey: string;
   private readonly pageSize: number;
   private readonly maxListEntries: number;
-  private readonly pauseBeforeLoading: number;
   private readonly whenALoadFails?: (error: unknown) => boolean;
 
   private pages = new Map<number, readonly Row[]>();
@@ -75,21 +80,23 @@ export class PageWindow<Row> {
   private startedAt?: string;
   private isFirstLoadRunning = true;
   private failedLoads = 0;
-  private timerOfThePause?: ReturnType<typeof setTimeout>;
+  private readonly scrollSettle: ScrollSettle;
   // Answers to requests of an earlier opening are thrown away.
   private opening = 0;
 
   private readonly listeners = new Set<() => void>();
   private content: WindowContent<Row>;
+  private summary: WindowSummary;
 
   constructor(options: PageWindowOptions<Row>) {
     this.askForAPage = options.askForAPage;
     this.queryKey = options.queryKey;
     this.pageSize = options.pageSize ?? PAGE_SIZE;
     this.maxListEntries = options.maxListEntries ?? MAX_LIST_ENTRIES;
-    this.pauseBeforeLoading = options.pauseBeforeLoading ?? defaultPause;
+    this.scrollSettle = new ScrollSettle(options.pauseBeforeLoading ?? defaultPause);
     this.whenALoadFails = options.whenALoadFails;
     this.content = this.contentNow();
+    this.summary = summaryOf(this.content);
   }
 
   // For React's `useSyncExternalStore`.
@@ -101,6 +108,13 @@ export class PageWindow<Row> {
   };
 
   getContent = () => this.content;
+
+  getSummary = () => this.summary;
+
+  // Tells whether a row is in the window, for example to read it again after a change.
+  holds(isTheRow: (row: Row) => boolean) {
+    return [...this.pages.values()].some((rows) => rows.some(isTheRow));
+  }
 
   // Starts the list from the top: the first page loads at once.
   open() {
@@ -115,8 +129,7 @@ export class PageWindow<Row> {
   // Frees the rows of the list and forgets every request still on its way.
   close() {
     this.opening += 1;
-    clearTimeout(this.timerOfThePause);
-    this.timerOfThePause = undefined;
+    this.scrollSettle.cancel();
     this.pages = new Map();
     this.wantedPages = new Set();
     this.pagesToAsk.length = 0;
@@ -140,16 +153,12 @@ export class PageWindow<Row> {
     const wanted = [...drawnPages, ...pagesAhead];
     this.wantedPages = new Set(wanted);
     this.dropThePagesNotWanted();
-    clearTimeout(this.timerOfThePause);
-    this.timerOfThePause = undefined;
     if (isNextToTheWindow) {
+      this.scrollSettle.cancel();
       this.askFor(wanted);
       return;
     }
-    this.timerOfThePause = setTimeout(() => {
-      this.timerOfThePause = undefined;
-      this.askFor([...this.wantedPages]);
-    }, this.pauseBeforeLoading);
+    this.scrollSettle.restart(() => this.askFor([...this.wantedPages]));
   }
 
   // Draws a change into the rows of the window, for example the effect of the user's own action.
@@ -277,8 +286,16 @@ export class PageWindow<Row> {
 
   private publish() {
     this.content = this.contentNow();
+    const summary = summaryOf(this.content);
+    if (Object.entries(summary).some(([field, value]) => this.summary[field as keyof WindowSummary] !== value)) {
+      this.summary = summary;
+    }
     this.listeners.forEach((listener) => listener());
   }
+}
+
+function summaryOf({ totalElements, length, isCapped, startedAt, isFirstLoadRunning, failedLoads }: WindowSummary): WindowSummary {
+  return { totalElements, length, isCapped, startedAt, isFirstLoadRunning, failedLoads };
 }
 
 function numbersFrom(first: number, last: number) {
