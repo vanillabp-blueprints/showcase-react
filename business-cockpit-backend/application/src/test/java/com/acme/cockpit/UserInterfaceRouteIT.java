@@ -60,7 +60,7 @@ class UserInterfaceRouteIT {
         MONGODB.start();
         cockpit = new SpringApplicationBuilder(CockpitApplication.class)
                 .profiles("ui-dev-server")
-                .run(
+                .run(LoginWithoutKeycloak.addedTo(
                         "--server.port=0",
                         "--spring.main.banner-mode=off",
                         "--spring.mongodb.uri=" + MONGODB.getReplicaSetUrl("business-cockpit"),
@@ -68,14 +68,12 @@ class UserInterfaceRouteIT {
                         "--business-cockpit.application-uri=http://localhost",
                         "--business-cockpit.jwt.hmacSHA256-base64=" + Base64.getEncoder().encodeToString(new byte[32]),
                         "--business-cockpit.notification.smtp.from=cockpit@localhost",
-                        "--business-cockpit.user-directory.keycloak.server-url=http://localhost:1",
-                        "--business-cockpit.user-directory.keycloak.client-secret=unused",
                         "--bpms-api.username=workflow-modules",
                         "--bpms-api.password={noop}reporting-secret",
                         "--actuator.username=operations",
                         "--actuator.password=operations-secret",
                         // the stand-in listens on a free port instead of the fixed one of the profile
-                        "--user-interface.uri=http://127.0.0.1:" + devServer.getAddress().getPort());
+                        "--user-interface.uri=http://127.0.0.1:" + devServer.getAddress().getPort()));
         port = ((WebServerApplicationContext) cockpit).getWebServer().getPort();
     }
 

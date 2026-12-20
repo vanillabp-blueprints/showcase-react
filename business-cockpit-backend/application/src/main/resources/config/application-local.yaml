@@ -6,6 +6,15 @@ spring:
     # directConnection: the replica set names its member "mongo:27017", a name which resolves only
     # inside the compose network.
     uri: mongodb://business-cockpit:business-cockpit@localhost:7017/business-cockpit?directConnection=true
+  security:
+    oauth2:
+      client:
+        registration:
+          keycloak:
+            client-secret: business-cockpit-local
+        provider:
+          keycloak:
+            issuer-uri: http://localhost:8180/realms/business-cockpit
   mail:
     host: localhost
     port: 1025

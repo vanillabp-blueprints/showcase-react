@@ -70,7 +70,7 @@ class CockpitApplicationIT {
                         libraryLogger.addAppender(recordedLog);
                     }
                 })
-                .run(
+                .run(LoginWithoutKeycloak.addedTo(
                         "--server.port=0",
                         "--spring.main.banner-mode=off",
                         "--spring.mongodb.uri=" + MONGODB.getReplicaSetUrl("business-cockpit"),
@@ -78,13 +78,11 @@ class CockpitApplicationIT {
                         "--business-cockpit.application-uri=http://localhost",
                         "--business-cockpit.jwt.hmacSHA256-base64=" + Base64.getEncoder().encodeToString(new byte[32]),
                         "--business-cockpit.notification.smtp.from=cockpit@localhost",
-                        "--business-cockpit.user-directory.keycloak.server-url=http://localhost:1",
-                        "--business-cockpit.user-directory.keycloak.client-secret=unused",
                         "--user-interface.uri=http://127.0.0.1:1",
                         "--bpms-api.username=" + BPMS_API_USER,
                         "--bpms-api.password={noop}" + BPMS_API_PASSWORD,
                         "--actuator.username=" + OPERATIONS_USER,
-                        "--actuator.password=" + OPERATIONS_PASSWORD);
+                        "--actuator.password=" + OPERATIONS_PASSWORD));
         port = ((WebServerApplicationContext) cockpit).getWebServer().getPort();
         libraryLogger.detachAppender(recordedLog);
         startupLog = recordedLog.list.stream()

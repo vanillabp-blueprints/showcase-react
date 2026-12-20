@@ -24,6 +24,28 @@ spring:
     error:
       whitelabel:
         enabled: false
+  security:
+    oauth2:
+      client:
+        # The users log in at Keycloak, realm business-cockpit, client business-cockpit. The login
+        # paths are /oauth2/authorization/keycloak and /login/oauth2/code/keycloak.
+        registration:
+          keycloak:
+            client-id: business-cockpit
+            client-secret: ${KEYCLOAK_CLIENT_SECRET}
+            scope: openid,profile,email
+            # The discovery document of the issuer would give these two. They are written here
+            # all the same, so a test may give the registration a provider without discovery.
+            authorization-grant-type: authorization_code
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+        provider:
+          keycloak:
+            # The issuer, and not the single endpoints: Spring reads the discovery document of
+            # Keycloak at the start, and only it names the end of a session for the logout.
+            issuer-uri: ${KEYCLOAK_URL}/realms/business-cockpit
+            # The user name in Keycloak is the id of the user in the cockpit. The user directory
+            # knows the user by the same name, see business-cockpit.user-directory.
+            user-name-attribute: preferred_username
   # spring.cloud.gateway.server.webmvc.trusted-proxies is not set on purpose. So a workflow module
   # below /wm/<id>/ gets no X-Forwarded-* header. A deployment that needs them sets it to the
   # addresses of its ingress only, never to ".*".

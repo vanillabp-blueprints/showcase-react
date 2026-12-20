@@ -42,6 +42,21 @@ services:
       MP_SMTP_AUTH_ACCEPT_ANY: "1"
       MP_SMTP_AUTH_ALLOW_INSECURE: "1"
 
+  # The OIDC provider of a developer's machine, on http://localhost:8180 (the cockpit takes 8080).
+  # It imports keycloak/realm.json at its first start and keeps its data inside the container. To
+  # import a changed realm, start a new container: "docker compose up -d --force-recreate keycloak".
+  # The admin console logs in as admin/admin, for a developer's machine only.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.3
+    command: start-dev --import-realm
+    ports:
+      - "8180:8080"
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    volumes:
+      - ./keycloak/realm.json:/opt/keycloak/data/import/realm.json:ro
+
   # The local npm registry for the packages of the UI repository. The organisation has no npm
   # registry of its own, so the types build of this repository reads @acme/bc-types from here.
   # It runs on a developer's machine only: anybody may publish the scope @acme without a login.

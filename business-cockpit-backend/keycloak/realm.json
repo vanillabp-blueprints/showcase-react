@@ -1,0 +1,103 @@
+{
+  "realm": "business-cockpit",
+  "displayName": "ACME Business Cockpit (local)",
+  "enabled": true,
+  "sslRequired": "none",
+  "clients": [
+    {
+      "clientId": "business-cockpit",
+      "name": "ACME Business Cockpit",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "business-cockpit-local",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "rootUrl": "http://localhost:8080",
+      "baseUrl": "/",
+      "redirectUris": [
+        "http://localhost:8080/login/oauth2/code/keycloak",
+        "http://localhost:*"
+      ],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:8080/##http://localhost:*"
+      },
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "basic",
+        "email"
+      ],
+      "fullScopeAllowed": false
+    },
+    {
+      "clientId": "business-cockpit-directory",
+      "name": "User directory of the ACME Business Cockpit",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "business-cockpit-directory-local",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": [
+        "kc-admin-api",
+        "roles",
+        "basic"
+      ],
+      "fullScopeAllowed": false
+    }
+  ],
+  "groups": [
+    {
+      "name": "LOAN_OFFICERS"
+    }
+  ],
+  "users": [
+    {
+      "username": "officer",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Oscar",
+      "lastName": "Officer",
+      "email": "officer@acme.com",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "officer",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/LOAN_OFFICERS"
+      ]
+    },
+    {
+      "username": "service-account-business-cockpit-directory",
+      "enabled": true,
+      "serviceAccountClientId": "business-cockpit-directory",
+      "clientRoles": {
+        "realm-management": [
+          "view-users"
+        ]
+      }
+    }
+  ],
+  "clientScopeMappings": {
+    "realm-management": [
+      {
+        "client": "business-cockpit-directory",
+        "roles": [
+          "view-users"
+        ]
+      }
+    ]
+  }
+}
