@@ -49,7 +49,8 @@ test('AUTH-003 after the login the user interface shows the user', async ({ page
 
   await page.getByRole('button', { name: 'jane' }).click();
 
-  await expect(page).toHaveURL('/');
+  // Back on the start page, the list of the user's own tasks.
+  await expect(page).toHaveURL('/my-tasks');
   await expect(page.getByRole('banner')).toContainText('ACME Business Cockpit');
   await expect(page.getByLabel('User logged in')).toHaveText('Jane');
 });
@@ -84,6 +85,8 @@ test('AUTH-006 no request runs in the background only to stay logged in', async 
   await loginAs('jane');
   await page.goto('/');
   await expect(page.getByLabel('User logged in')).toHaveText('Jane');
+  // The counts of the header belong to the opening of the application.
+  await expect(page.getByRole('button', { name: /^Cases \(\d+\)$/ })).toBeVisible();
 
   const laterRequests: string[] = [];
   page.on('request', (request) => laterRequests.push(request.url()));
@@ -105,7 +108,10 @@ test('AUTH-008 the groups come from current-user, not from the token', async ({ 
 
   await page.goto('/');
 
-  await expect(page.getByLabel('User logged in')).toHaveAttribute('title', /Groups: LOAN_APPROVAL_USERS, ONLY_IN_CURRENT_USER/);
+  // The menu shows the groups on mouse-over of the name of the user.
+  await page.getByRole('button', { name: 'Open the menu' }).click();
+  await page.getByRole('navigation', { name: 'Menu' }).getByText('Mary', { exact: true }).hover();
+  await expect(page.getByRole('tooltip')).toHaveText('Groups: LOAN_APPROVAL_USERS, ONLY_IN_CURRENT_USER');
 });
 
 test('AUTH-009 a deep link without a login gets the login before index.html', async ({ page }) => {
@@ -146,6 +152,7 @@ test('AUTH-007 the logout ends the session and a reload asks for a new login', a
   await expect(page.getByLabel('User logged in')).toHaveText('Jane');
 
   const logoutRequest = page.waitForRequest((request) => request.url().endsWith('/logout'));
+  await page.getByRole('button', { name: 'Open the menu' }).click();
   await page.getByRole('button', { name: 'Log out' }).click();
 
   expect((await logoutRequest).resourceType()).toBe('document');

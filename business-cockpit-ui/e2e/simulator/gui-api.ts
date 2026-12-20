@@ -2,8 +2,16 @@
 // `/official-api/gui/api/v1` for the dev shells. It answers what the end-to-end tests need.
 
 import type { AppInformation } from './generated/cockpit-gui-api/types.gen.ts';
-import type { User, WorkflowModule } from './generated/official-gui-api/types.gen.ts';
-import type { RegisteredWorkflowModule, SimulatorStore } from './store.ts';
+import type {
+  Counts,
+  User,
+  UserTaskCountsRequest,
+  UserTaskRetrieveMode,
+  WorkflowCountsRequest,
+  WorkflowModule,
+  WorkflowRetrieveMode,
+} from './generated/official-gui-api/types.gen.ts';
+import type { RegisteredWorkflowModule, SimulatorStore, StoredUserTask, StoredWorkflow } from './store.ts';
 import type { TestUser } from './users.ts';
 
 export const guiApiBasePath = '/gui/api/v1';
@@ -21,6 +29,96 @@ const appInformation: AppInformation = {
 };
 
 const unauthorized: GuiApiAnswer = { status: 401 };
+const badRequest: GuiApiAnswer = { status: 400 };
+
+// Who sees which user task, a short form of the views the cockpit ships. `/gui/api/v1` shows
+// everything the user may work on: the tasks assigned to the user, naming the user as a candidate,
+// naming one of the user's groups, or admitting the user. `/gui/api/v1/current-user` shows only
+// what is the user's own: assigned to the user or naming the user as a candidate.
+type UserTaskList = 'everything' | 'own';
+
+function userTaskIsVisible(userTask: StoredUserTask, userId: string, groups: Set<string>, list: UserTaskList) {
+  if ((userTask.excludedCandidateUsers ?? []).includes(userId) && userTask.assignee !== userId) {
+    return false;
+  }
+  const isOwn = userTask.assignee === userId || (userTask.candidateUsers ?? []).includes(userId);
+  if (list === 'own') {
+    return isOwn;
+  }
+  return isOwn
+    || (userTask.candidateGroups ?? []).some((group) => groups.has(group))
+    || (userTask.admittedUsers ?? []).includes(userId);
+}
+
+function userTaskMatchesMode(userTask: StoredUserTask, mode: UserTaskRetrieveMode, now: string) {
+  const hasEnded = userTask.endedAt !== undefined;
+  const waitsForFollowUp = userTask.followUpDate !== undefined && userTask.followUpDate > now;
+  switch (mode) {
+    case 'All': return true;
+    case 'OpenTasksWithFollowUp': return !hasEnded;
+    case 'OpenTasksWithoutFollowUp': return !hasEnded && !waitsForFollowUp;
+    case 'OpenTaskOnlyFollowUp': return !hasEnded && waitsForFollowUp;
+    case 'ClosedTasksOnly': return hasEnded;
+  }
+}
+
+function workflowIsVisible(workflow: StoredWorkflow, userId: string, groups: Set<string>) {
+  return (workflow.accessibleToUsers ?? []).includes(userId)
+    || (workflow.accessibleToGroups ?? []).some((group) => groups.has(group));
+}
+
+function workflowMatchesMode(workflow: StoredWorkflow, mode: WorkflowRetrieveMode) {
+  const hasEnded = workflow.endedAt !== undefined;
+  switch (mode) {
+    case 'All': return true;
+    case 'InProgress': case 'Active': return !hasEnded;
+    case 'Done': case 'Inactive': return hasEnded;
+  }
+}
+
+const userTaskModes: UserTaskRetrieveMode[] = [
+  'All', 'OpenTasksWithoutFollowUp', 'OpenTasksWithFollowUp', 'OpenTaskOnlyFollowUp', 'ClosedTasksOnly'];
+const workflowModes: WorkflowRetrieveMode[] = ['All', 'InProgress', 'Done', 'Active', 'Inactive'];
+
+function hasFilters(body: unknown): body is { filters: Array<{ key: string; mode?: string }> } {
+  const filters = (body as { filters?: unknown } | undefined)?.filters;
+  return Array.isArray(filters) && filters.every((filter) => typeof filter?.key === 'string');
+}
+
+// The count endpoints answer one number per filter. Search queries and module ids are not
+// simulated yet; a test which needs them adds them here.
+function countUserTasks(store: SimulatorStore, user: TestUser, list: UserTaskList, body: unknown): GuiApiAnswer {
+  if (!hasFilters(body) || body.filters.some(({ mode }) => mode && !userTaskModes.includes(mode as UserTaskRetrieveMode))) {
+    return badRequest;
+  }
+  const now = new Date().toISOString();
+  const groups = new Set(store.groupsWithHierarchy(user.groups));
+  const visibleUserTasks = [...store.userTasks.values()].filter((userTask) => userTaskIsVisible(userTask, user.id, groups, list));
+  const counts: Counts = {
+    serverTimestamp: now,
+    counts: (body as UserTaskCountsRequest).filters.map(({ key, mode = 'OpenTasksWithFollowUp' }) => ({
+      key,
+      count: visibleUserTasks.filter((userTask) => userTaskMatchesMode(userTask, mode, now)).length,
+    })),
+  };
+  return { status: 200, json: counts };
+}
+
+function countWorkflows(store: SimulatorStore, user: TestUser, body: unknown): GuiApiAnswer {
+  if (!hasFilters(body) || body.filters.some(({ mode }) => mode && !workflowModes.includes(mode as WorkflowRetrieveMode))) {
+    return badRequest;
+  }
+  const groups = new Set(store.groupsWithHierarchy(user.groups));
+  const visibleWorkflows = [...store.workflows.values()].filter((workflow) => workflowIsVisible(workflow, user.id, groups));
+  const counts: Counts = {
+    serverTimestamp: new Date().toISOString(),
+    counts: (body as WorkflowCountsRequest).filters.map(({ key, mode = 'InProgress' }) => ({
+      key,
+      count: visibleWorkflows.filter((workflow) => workflowMatchesMode(workflow, mode)).length,
+    })),
+  };
+  return { status: 200, json: counts };
+}
 
 export function userAsTheCockpitAnswersIt(store: SimulatorStore, user: TestUser): User {
   return {
@@ -48,6 +146,7 @@ export function answerGuiApiRequest(
   currentUser: TestUser | undefined,
   method: string,
   path: string,
+  body: unknown,
 ): GuiApiAnswer | undefined {
   if (method === 'GET' && path === '/app/info') {
     return { status: 200, json: appInformation };
@@ -67,6 +166,15 @@ export function answerGuiApiRequest(
   if (method === 'GET' && workflowModuleId) {
     const module = visibleModules().find(({ workflowModuleId: id }) => id === decodeURIComponent(workflowModuleId));
     return module ? { status: 200, json: workflowModuleAsTheCockpitAnswersIt(module) } : { status: 404 };
+  }
+  if (method === 'POST' && path === '/usertask/count') {
+    return countUserTasks(store, currentUser, 'everything', body);
+  }
+  if (method === 'POST' && path === '/current-user/usertask/count') {
+    return countUserTasks(store, currentUser, 'own', body);
+  }
+  if (method === 'POST' && path === '/workflow/count') {
+    return countWorkflows(store, currentUser, body);
   }
   return undefined;
 }

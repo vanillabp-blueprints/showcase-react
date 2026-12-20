@@ -1,0 +1,18 @@
+{
+  "app.loading": "Loading",
+  "header.listWithCount": "{list} ({count})",
+  "header.lists": "Lists",
+  "header.openMenu": "Open the menu",
+  "header.userLoggedIn": "User logged in",
+  "lists.allTasks": "All tasks",
+  "lists.cases": "Cases",
+  "lists.myTasks": "My tasks",
+  "menu.closeMenu": "Close the menu",
+  "menu.email": "Email: {email}",
+  "menu.groups": "Groups: {groups}",
+  "menu.logout": "Log out",
+  "menu.noEmail": "no email address",
+  "menu.noGroups": "none",
+  "menu.title": "Menu",
+  "menu.userId": "User id: {id}"
+}
