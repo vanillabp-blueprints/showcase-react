@@ -11,5 +11,8 @@
   },
   "scripts": {
     "build": "node -e \"console.log('The module kit has no code yet.')\""
+  },
+  "dependencies": {
+    "@acme/bc-types": ">=0.1.0-SNAPSHOT <0.1.1"
   }
 }

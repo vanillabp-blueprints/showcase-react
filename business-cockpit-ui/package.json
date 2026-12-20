@@ -18,9 +18,13 @@
   "scripts": {
     "fetch-openapi": "node scripts/fetch-openapi.mjs",
     "build": "npm run build --workspaces --if-present && npm run build:jars",
-    "build:jars": "node jars/build-jars.mjs"
+    "build:jars": "node jars/build-jars.mjs",
+    "publish:snapshot": "npm run build && node scripts/publish-snapshot.mjs",
+    "publish:release": "npm run build && node scripts/publish-release.mjs",
+    "test:scripts": "node --test \"scripts/test/*.test.mjs\""
   },
   "devDependencies": {
-    "fflate": "0.8.4"
+    "fflate": "0.8.4",
+    "semver": "7.8.6"
   }
 }

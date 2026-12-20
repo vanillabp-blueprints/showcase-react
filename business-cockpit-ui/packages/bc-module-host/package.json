@@ -11,5 +11,8 @@
   },
   "scripts": {
     "build": "node -e \"console.log('The module host has no code yet.')\""
+  },
+  "dependencies": {
+    "@acme/bc-module-kit": ">=0.1.0-SNAPSHOT <0.1.1"
   }
 }

@@ -6,4 +6,4 @@ grep -q "^@acme:registry=http://localhost:4873/" .npmrc
 grep -q '">=0.1.0-SNAPSHOT <0.1.1"' packages/bc-module-kit/package.json
 grep -rq "VITE_GUI_API_BASE_PATH" packages/ui/src
 npm ci
-node --test scripts/test/
+node --test "scripts/test/*.test.mjs"
