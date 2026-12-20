@@ -1,8 +1,8 @@
-import { Box, Checkbox, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material';
+import { Box, Checkbox, Table, TableBody, TableCell, TableHead, TableRow, TableSortLabel } from '@mui/material';
 import { useCallback, useState } from 'react';
 import type { UserTask } from '../api/generated/official-gui-api';
 import { textInLanguage, useLanguage, useTexts } from '../i18n/i18n';
-import { filterPathOf, fixedTaskColumnsShownFor, type FixedColumn, type FixedTaskColumnName } from '../lists/fixedColumns';
+import { filterPathOf, fixedTaskColumns, fixedTaskColumnsShownFor, sortPathOf, type FixedColumn, type FixedTaskColumnName } from '../lists/fixedColumns';
 import { AssigneeCell } from '../lists/cells/AssigneeCell';
 import { CandidatesCell, CandidatesHeading, widthOfTheCandidatesColumn } from '../lists/cells/CandidatesCell';
 import { DateCell } from '../lists/cells/DateCell';
@@ -17,6 +17,7 @@ import { ColumnFilter } from '../lists/search/ColumnFilter';
 import { FullTextSearch } from '../lists/search/FullTextSearch';
 import { ResetSearchesTool } from '../lists/search/ResetSearchesTool';
 import { useListSearch, type ListSearch } from '../lists/search/searchState';
+import { useListSorting, type ListSorting } from '../lists/search/sorting';
 import { StatusLine } from '../lists/StatusLine';
 import { ActionToast } from './ActionToast';
 import { mayActOn } from './actionAvailability';
@@ -97,19 +98,38 @@ function widthOf(column: FixedTaskColumnName) {
   return column === 'candidateUsers' ? { width: widthOfTheCandidatesColumn, textAlign: 'center' } : undefined;
 }
 
-function ColumnHeading({ column, search }: { column: FixedColumn<FixedTaskColumnName>; search: ListSearch }) {
+interface ColumnHeadingProps {
+  column: FixedColumn<FixedTaskColumnName>;
+  search: ListSearch;
+  sorting: ListSorting;
+}
+
+// The header of a column. It offers a sort and a filter only when the column allows them.
+function ColumnHeading({ column, search, sorting }: ColumnHeadingProps) {
   const texts = useTexts();
   const { language } = useLanguage();
   if (column.name === 'candidateUsers') {
     return <CandidatesHeading />;
   }
+  const isSortedByIt = sorting.chosen?.column === column.name;
+  const heading = column.sortable ? (
+    <TableSortLabel
+      active={isSortedByIt}
+      direction={isSortedByIt && !sorting.chosen?.isAscending ? 'desc' : 'asc'}
+      onClick={() => sorting.clickOnHeader(column.name)}
+    >
+      {texts(column.heading)}
+    </TableSortLabel>
+  ) : (
+    texts(column.heading)
+  );
   if (!column.filterable) {
-    return texts(column.heading);
+    return heading;
   }
   const filterPath = filterPathOf(column, language);
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-      {texts(column.heading)}
+      {heading}
       <ColumnFilter
         heading={texts(column.heading)}
         term={search.termOfColumn[filterPath]}
@@ -119,16 +139,36 @@ function ColumnHeading({ column, search }: { column: FixedColumn<FixedTaskColumn
   );
 }
 
+// What a header that sorts says to a screen reader.
+function ariaSortOf(column: FixedTaskColumnName, sorting: ListSorting) {
+  if (sorting.chosen?.column !== column) {
+    return undefined;
+  }
+  return sorting.chosen.isAscending ? 'ascending' : 'descending';
+}
+
+// The sort the list sends for the chosen column. A text per language sorts in the language of the
+// user, a person by the field the application builds for sorting.
+function useSortOfTheList(sorting: ListSorting) {
+  const { language } = useLanguage();
+  const column = fixedTaskColumns.find(({ name }) => name === sorting.chosen?.column);
+  if (!column || !sorting.chosen) {
+    return {};
+  }
+  return { sort: sortPathOf(column, language), sortAscending: sorting.chosen.isAscending };
+}
+
 // The words the server suggests for the full-text search of a task list. They keep to the filters
-// of the columns, but not to the full-text search, which the new search replaces.
-function useSuggestionsOfTheList(list: TaskListName, columnSearchQueries: ListSearch['columnSearchQueries']) {
+// of the columns, but not to the full-text search, which the new search replaces. They send the
+// start timestamp of the list, like every further request of the same list.
+function useSuggestionsOfTheList(list: TaskListName, columnSearchQueries: ListSearch['columnSearchQueries'], startedAt?: string) {
   const searchesAsText = JSON.stringify(columnSearchQueries);
   return useCallback(
     (query: string) =>
       tasklistOf[list]
-        .getUserTaskKwicResults({ query, kwicRequest: { searchQueries: JSON.parse(searchesAsText) } })
+        .getUserTaskKwicResults({ query, initialTimestamp: startedAt, kwicRequest: { searchQueries: JSON.parse(searchesAsText) } })
         .then((answer) => answer.result.map(({ item }) => item)),
-    [list, searchesAsText],
+    [list, searchesAsText, startedAt],
   );
 }
 
@@ -139,8 +179,10 @@ export function TaskList({ list }: { list: TaskListName }) {
   const [primaryFilter, choosePrimaryFilter] = useChosenPrimaryFilter(list);
   const columns = fixedTaskColumnsShownFor(primaryFilter ?? defaultPrimaryFilter);
   const search = useListSearch();
-  const suggest = useSuggestionsOfTheList(list, search.columnSearchQueries);
-  const rows = useTaskPage(list, primaryFilter, search.searchQueries);
+  const sorting = useListSorting();
+  const orderOfTheRows = useSortOfTheList(sorting);
+  const rows = useTaskPage(list, primaryFilter, { searchQueries: search.searchQueries, ...orderOfTheRows });
+  const suggest = useSuggestionsOfTheList(list, search.columnSearchQueries, rows.startedAt);
   const { userTasks, totalElements, failedLoads } = rows;
   useRowsKeptUpToDate(userTasks, rows.changeRows);
   const selection = useSelection();
@@ -179,8 +221,8 @@ export function TaskList({ list }: { list: TaskListName }) {
           <TableHead>
             <TableRow>
               {columns.map((column) => (
-                <TableCell key={column.name} data-column={column.name} sx={widthOf(column.name)}>
-                  <ColumnHeading column={column} search={search} />
+                <TableCell key={column.name} data-column={column.name} sx={widthOf(column.name)} aria-sort={ariaSortOf(column.name, sorting)}>
+                  <ColumnHeading column={column} search={search} sorting={sorting} />
                 </TableCell>
               ))}
             </TableRow>

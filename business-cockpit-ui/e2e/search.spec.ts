@@ -1,4 +1,4 @@
-import type { Page, Request } from '@playwright/test';
+import type { Page, Request, Response } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from './fixtures/login.ts';
 import { forgetAllUserTasksAndCases, reportUserTask } from './fixtures/reports.ts';
@@ -191,4 +191,173 @@ test('SRCH-006 a button resets all searches and filters', async ({ page }) => {
   }
   await expect(page.getByRole('button', { name: 'Filter Business id' })).toHaveAttribute('aria-pressed', 'false');
   await expect(resetButton).toBeDisabled();
+});
+
+function businessIdsInTheList(page: Page) {
+  return listOf(page).locator('tbody td[data-column="businessId"]');
+}
+
+function headerOf(page: Page, column: string) {
+  return listOf(page).locator(`th[data-column="${column}"]`);
+}
+
+function sortOf(request: Request) {
+  const { sort, sortAscending } = request.postDataJSON() as { sort?: string; sortAscending?: boolean };
+  return { sort, sortAscending };
+}
+
+// Reports tasks whose business ids end with the given letters and whose due dates follow the order
+// of the letters given, so the default order differs from the order of the business ids.
+async function showTasksDueInTheOrder(page: Page, ...letters: string[]) {
+  const prefix = newBusinessId();
+  for (const [index, letter] of letters.entries()) {
+    await reportUserTask(page.request, {
+      businessId: `${prefix}-${letter}`,
+      dueDate: new Date(Date.now() + (index + 1) * 86_400_000).toISOString(),
+      candidateGroups: ['LOAN_OFFICERS'],
+    });
+  }
+  await page.goto('/tasks');
+  await expect(businessIdsInTheList(page)).toHaveCount(letters.length);
+  return (...order: string[]) => order.map((letter) => `${prefix}-${letter}`);
+}
+
+test('SRCH-007 a header sorts, turns, then goes back to the default', async ({ page }) => {
+  const businessIdsOf = await showTasksDueInTheOrder(page, 'b', 'c', 'a');
+  await expect(businessIdsInTheList(page)).toHaveText(businessIdsOf('b', 'c', 'a'));
+  const sortButton = headerOf(page, 'businessId').getByRole('button', { name: 'Business id', exact: true });
+
+  const ascending = page.waitForRequest(isAPageOfAllTasks);
+  await sortButton.click();
+  expect(sortOf(await ascending)).toEqual({ sort: 'businessId', sortAscending: true });
+  await expect(businessIdsInTheList(page)).toHaveText(businessIdsOf('a', 'b', 'c'));
+  await expect(headerOf(page, 'businessId')).toHaveAttribute('aria-sort', 'ascending');
+
+  const descending = page.waitForRequest(isAPageOfAllTasks);
+  await sortButton.click();
+  expect(sortOf(await descending)).toEqual({ sort: 'businessId', sortAscending: false });
+  await expect(businessIdsInTheList(page)).toHaveText(businessIdsOf('c', 'b', 'a'));
+  await expect(headerOf(page, 'businessId')).toHaveAttribute('aria-sort', 'descending');
+
+  const theDefault = page.waitForRequest(isAPageOfAllTasks);
+  await sortButton.click();
+  expect(sortOf(await theDefault)).toEqual({ sort: undefined, sortAscending: undefined });
+  await expect(businessIdsInTheList(page)).toHaveText(businessIdsOf('b', 'c', 'a'));
+  await expect(headerOf(page, 'businessId')).not.toHaveAttribute('aria-sort');
+});
+
+test('SRCH-008 i18n and person columns sort by their paths', async ({ page }) => {
+  const prefix = newBusinessId();
+  // The application sorts a person by the last name first: Doe, Officer, Visitor.
+  for (const [letter, assignee] of [['a', 'visitor'], ['b', 'jane'], ['c', 'officer']]) {
+    await reportUserTask(page.request, { businessId: `${prefix}-${letter}`, assignee, candidateGroups: ['LOAN_OFFICERS'] });
+  }
+  await page.goto('/tasks');
+  await expect(businessIdsInTheList(page)).toHaveCount(3);
+
+  const byTitle = page.waitForRequest(isAPageOfAllTasks);
+  await headerOf(page, 'title').getByRole('button', { name: 'Title', exact: true }).click();
+  expect(sortOf(await byTitle)).toEqual({ sort: 'title.en', sortAscending: true });
+
+  const byCaseKind = page.waitForRequest(isAPageOfAllTasks);
+  await headerOf(page, 'caseKind').getByRole('button', { name: 'Case kind', exact: true }).click();
+  expect(sortOf(await byCaseKind)).toEqual({ sort: 'workflowTitle.en', sortAscending: true });
+
+  const byAssignee = page.waitForRequest(isAPageOfAllTasks);
+  await headerOf(page, 'assignee').getByRole('button', { name: 'Assignee', exact: true }).click();
+  expect(sortOf(await byAssignee)).toEqual({ sort: 'assignee.sort,assignee.id', sortAscending: true });
+  await expect(businessIdsInTheList(page)).toHaveText([`${prefix}-b`, `${prefix}-c`, `${prefix}-a`]);
+});
+
+test('SRCH-009 only sortable and filterable columns offer it', async ({ page }) => {
+  await showTasksWithTexts(page, 'one');
+
+  // Business id sorts and filters.
+  await expect(headerOf(page, 'businessId').getByRole('button', { name: 'Business id', exact: true })).toBeVisible();
+  await expect(headerOf(page, 'businessId').getByRole('button', { name: 'Filter Business id' })).toBeVisible();
+  // A date column sorts, but a text filter would never match a date.
+  await expect(headerOf(page, 'due').getByRole('button', { name: 'Due', exact: true })).toBeVisible();
+  await expect(headerOf(page, 'due').getByRole('button', { name: 'Filter Due' })).toHaveCount(0);
+  // The checkbox and the icon of the candidates leave no room for either.
+  await expect(headerOf(page, 'id').getByRole('button')).toHaveCount(0);
+  await expect(headerOf(page, 'candidateUsers').getByRole('button')).toHaveCount(0);
+});
+
+test('SRCH-026 the search ignores case, click takes a suggestion, Enter the input', async ({ page }) => {
+  const [anna, bert] = await showTasksWithTexts(page, 'Anna MEIER loan', 'Bert Huber loan');
+
+  await searchFieldOf(page).fill('meier');
+  await searchFieldOf(page).press('Enter');
+  await expect(rowOf(page, bert)).toHaveCount(0);
+  await expect(rowOf(page, anna)).toBeVisible();
+
+  await searchFieldOf(page).fill('');
+  await searchFieldOf(page).pressSequentially('hub');
+  const pageOfTheSuggestion = page.waitForRequest(isAPageOfAllTasks);
+  await suggestionsOf(page).filter({ hasText: 'Huber' }).click();
+  expect(searchQueriesOf(await pageOfTheSuggestion)).toEqual([{ query: 'Huber', caseInsensitive: true }]);
+  await expect(searchFieldOf(page)).toHaveValue('Huber');
+  await expect(rowOf(page, anna)).toHaveCount(0);
+  await expect(rowOf(page, bert)).toBeVisible();
+
+  // With the suggestions open, the Enter key still takes what was typed.
+  await searchFieldOf(page).fill('');
+  await searchFieldOf(page).pressSequentially('loa');
+  await expect(suggestionsOf(page).first()).toHaveText('loan');
+  const pageOfTheInput = page.waitForRequest(isAPageOfAllTasks);
+  await searchFieldOf(page).press('Enter');
+  expect(searchQueriesOf(await pageOfTheInput)).toEqual([{ query: 'loa', caseInsensitive: true }]);
+  await expect(rowOf(page, anna)).toBeVisible();
+  await expect(rowOf(page, bert)).toBeVisible();
+});
+
+test('SRCH-027 a new sort or search loads again with a new timestamp', async ({ page }) => {
+  await reportUserTask(page.request, { businessId: newBusinessId(), detailsFulltextSearch: 'Meier loan', candidateGroups: ['LOAN_OFFICERS'] });
+  const timestampOf = async (answer: Promise<Response>) => {
+    const response = await answer;
+    expect(new URL(response.url()).searchParams.get('initialTimestamp'), 'a new start sends no timestamp').toBeNull();
+    return ((await response.json()) as { serverTimestamp: string }).serverTimestamp;
+  };
+  const suggestionsSendTheTimestamp = async (timestamp: string) => {
+    const suggestionRequest = page.waitForRequest(isASuggestionRequest);
+    await searchFieldOf(page).fill('');
+    await searchFieldOf(page).pressSequentially('Mei');
+    expect(new URL((await suggestionRequest).url()).searchParams.get('initialTimestamp')).toBe(timestamp);
+    await searchFieldOf(page).fill('');
+  };
+  const isAPageAnswer = (response: Response) => isAPageOfAllTasks(response.request());
+
+  const firstAnswer = page.waitForResponse(isAPageAnswer);
+  await page.goto('/tasks');
+  const firstTimestamp = await timestampOf(firstAnswer);
+  await suggestionsSendTheTimestamp(firstTimestamp);
+
+  const sortedAnswer = page.waitForResponse(isAPageAnswer);
+  await headerOf(page, 'businessId').getByRole('button', { name: 'Business id', exact: true }).click();
+  const sortedTimestamp = await timestampOf(sortedAnswer);
+  expect(sortedTimestamp > firstTimestamp).toBe(true);
+  await suggestionsSendTheTimestamp(sortedTimestamp);
+
+  const searchedAnswer = page.waitForResponse(isAPageAnswer);
+  await searchFieldOf(page).fill('loan');
+  await searchFieldOf(page).press('Enter');
+  const searchedTimestamp = await timestampOf(searchedAnswer);
+  expect(searchedTimestamp > sortedTimestamp).toBe(true);
+});
+
+test('SRCH-033 the search stands in the toolbar after the tools', async ({ page }) => {
+  await showTasksWithTexts(page, 'one');
+  const toolbar = page.getByRole('toolbar', { name: 'Tools' });
+  const toolbarBox = (await toolbar.boundingBox())!;
+  const lastTool = toolbar.getByRole('button', { name: 'Reset searches and filters' });
+  const lastToolBox = (await lastTool.boundingBox())!;
+  const searchBox = (await page.locator('[data-list-toolbar] .MuiAutocomplete-root').boundingBox())!;
+
+  // After the tools, on the same line, and up to the right end of the toolbar.
+  expect(searchBox.x).toBeGreaterThanOrEqual(lastToolBox.x + lastToolBox.width);
+  expect(Math.abs(searchBox.y + searchBox.height / 2 - (lastToolBox.y + lastToolBox.height / 2))).toBeLessThan(8);
+  expect(toolbarBox.x + toolbarBox.width - (searchBox.x + searchBox.width)).toBeLessThanOrEqual(16);
+
+  await page.goto('/my-tasks');
+  await expect(page.getByRole('toolbar', { name: 'Tools' }).getByRole('combobox', { name: 'Search' })).toBeVisible();
 });

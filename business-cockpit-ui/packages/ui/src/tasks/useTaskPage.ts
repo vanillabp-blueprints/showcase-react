@@ -33,6 +33,9 @@ function askForThePage(list: TaskListName, userTasksRequest: UserTasksRequest) {
 interface LoadedPage {
   userTasks: UserTask[];
   totalElements?: number;
+  // The moment the user started to look at the list, as the server answered it with the first page.
+  // Further requests of the same list send it, so the list does not move under the reader.
+  startedAt?: string;
   // Counts the loads that failed, so the list shows each failure.
   failedLoads: number;
 }
@@ -42,26 +45,49 @@ export interface TaskPage extends LoadedPage {
   changeRows: (userTaskIds: string[], change: (userTask: UserTask) => UserTask) => void;
 }
 
+// What the user chose to narrow down and order the list. Empty searches and no sort are left out of
+// the request, so the server takes its default order.
+export interface TaskListQuery {
+  searchQueries: SearchQuery[];
+  sort?: string;
+  sortAscending?: boolean;
+}
+
+function requestOf(primaryFilter: UserTaskRetrieveMode, { searchQueries, sort, sortAscending }: TaskListQuery): UserTasksRequest {
+  return {
+    pageNumber: 0,
+    pageSize,
+    mode: primaryFilter,
+    ...(searchQueries.length > 0 && { searchQueries }),
+    ...(sort !== undefined && { sort, sortAscending }),
+  };
+}
+
 // The first page of a task list for the primary filter the user chose, once that is known, and for
-// the searches of the list. It loads again when the user opens another list, chooses another
-// primary filter or searches for something else, also after a load failed. A failed load shows no
-// rows. A lost login is no failure: the client loads the page again for the login.
-export function useTaskPage(list: TaskListName, primaryFilter: UserTaskRetrieveMode | undefined, searchQueries: SearchQuery[]): TaskPage {
+// the searches and the sort of the list. It loads again when the user opens another list, chooses
+// another primary filter, searches for something else or sorts anew, also after a load failed. Each
+// such load starts the list again, so it sends no start timestamp and the server takes a new one. A
+// failed load shows no rows. A lost login is no failure: the client loads the page again for the
+// login.
+export function useTaskPage(list: TaskListName, primaryFilter: UserTaskRetrieveMode | undefined, query: TaskListQuery): TaskPage {
   const [page, setPage] = useState<LoadedPage>({ userTasks: [], failedLoads: 0 });
-  // A new array with the same searches must not load the list again.
-  const searchesAsText = JSON.stringify(searchQueries);
+  // A new object with the same searches and sort must not load the list again.
+  const queryAsText = JSON.stringify(query);
 
   useEffect(() => {
     if (!primaryFilter) {
       return;
     }
     let isStillWanted = true;
-    const searches: SearchQuery[] = JSON.parse(searchesAsText);
-    const request: UserTasksRequest = { pageNumber: 0, pageSize, mode: primaryFilter, ...(searches.length > 0 && { searchQueries: searches }) };
-    askForThePage(list, request).then(
+    askForThePage(list, requestOf(primaryFilter, JSON.parse(queryAsText))).then(
       (answer) => {
         if (isStillWanted) {
-          setPage((earlier) => ({ ...earlier, userTasks: answer.userTasks, totalElements: answer.page.totalElements }));
+          setPage((earlier) => ({
+            ...earlier,
+            userTasks: answer.userTasks,
+            totalElements: answer.page.totalElements,
+            startedAt: answer.serverTimestamp,
+          }));
         }
       },
       (error: unknown) => {
@@ -74,7 +100,7 @@ export function useTaskPage(list: TaskListName, primaryFilter: UserTaskRetrieveM
     return () => {
       isStillWanted = false;
     };
-  }, [list, primaryFilter, searchesAsText]);
+  }, [list, primaryFilter, queryAsText]);
 
   const changeRows = useCallback((userTaskIds: string[], change: (userTask: UserTask) => UserTask) => {
     setPage((earlier) => ({
