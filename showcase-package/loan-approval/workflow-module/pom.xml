@@ -1,0 +1,715 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.acme.bank</groupId>
+    <artifactId>loan-approval</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>loan-approval-workflow-module</artifactId>
+  <name>Workflow module 'loan-approval'</name>
+  <description>The workflow module of loan requests, overdraft requests and the credit check: BPMN models and the code implementing them. It knows the systems around it only through their ports.</description>
+
+  <properties>
+    <!-- '-DskipTests' starts no simulator either. -->
+    <skipTests>false</skipTests>
+  </properties>
+
+  <dependencies>
+    <!--
+      The workflow module knows the VanillaBP APIs, but no BPMS: 'vanillabp-spring-boot-support'
+      deliberately does not expose any BPMS API, so the hexagonal architecture cannot be
+      broken by accident. The adapter is chosen by the application (see ../application).
+    -->
+    <dependency>
+      <groupId>io.vanillabp</groupId>
+      <artifactId>vanillabp-spring-boot-support</artifactId>
+    </dependency>
+    <!--
+      The same for the Business Cockpit: its annotations, such as @UserTaskDetailsProvider. It
+      knows no BPMS either. The cockpit adapter of the BPMS is chosen by the application, next
+      to the BPMS adapter.
+    -->
+    <dependency>
+      <groupId>io.vanillabp.businesscockpit</groupId>
+      <artifactId>business-cockpit-spring-boot-support</artifactId>
+    </dependency>
+    <!--
+      The systems around the module come in as ports, one dependency each, with the business step
+      which first needs it. Never an adapter: the application chooses them, like the BPMS adapter.
+    -->
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>core-banking-port</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!--
+      The interface of the API of the user interface, generated from '../gui-api/loan-approval.yaml'.
+      'ApiController' implements it. The file is not in this module, because the process driver
+      calls the API from Java and needs a client of the same file.
+    -->
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>credit-rating-port</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>e-signature-port</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>partner-offer-port</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!-- Every letter and e-mail of the bank goes through this port. -->
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>correspondence-port</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>loan-approval-gui-api-server</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!--
+      The interface of the API treasury calls, generated from 'treasury.yaml'. 'TreasuryApiController'
+      implements it. Treasury is no system the module calls, so there is no port and no adapter.
+    -->
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>treasury-api-server</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!--
+      The interfaces through which this module tells loan-maintenance about a paid-out loan and about
+      the score of a credit check it asked for, and which it implements to take that request. Which
+      module implements the other side is the application's matter, as with a port.
+    -->
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>interaction-api</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!-- Who changed a case and when: the revision entity, which both workflow modules share. -->
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>audit</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-data-jpa</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.projectlombok</groupId>
+      <artifactId>lombok</artifactId>
+      <optional>true</optional>
+    </dependency>
+    <!--
+      The clients of the official GUI API of the cockpit, generated from its OpenAPI file. The
+      module asks the cockpit who sent a request: the cockpit checks the login, and the module
+      needs no key and no user directory. The library hands the cookie of the request on to the
+      cockpit. The tests read with the same clients what the cockpit the simulator plays was told.
+    -->
+    <dependency>
+      <groupId>io.vanillabp.businesscockpit</groupId>
+      <artifactId>official-gui-api-spring-boot-client</artifactId>
+    </dependency>
+    <!--
+      The tests run the module with a database, a BPMS adapter, a cockpit adapter and the REST
+      adapters of its ports. The adapters talk to the simulator, which the build starts. Nothing
+      is mocked.
+
+      The process driver plays the users. It brings a case to a point of its process through the
+      API of the user interface. It does not depend on this module, so this dependency is no cycle.
+    -->
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>loan-approval-test-driver</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <!-- The adapter of every port, over REST. It talks to the simulator, as it talks to the real system in production. -->
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>core-banking-adapter</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <!-- The client of the simulator's own API, which tells whom the simulated cockpit shows the module. -->
+    <dependency>
+      <groupId>io.vanillabp.businesscockpit</groupId>
+      <artifactId>dev-shell-simulator-api-client</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>credit-agency-adapter</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>e-signature-adapter</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>correspondence-adapter</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>partner-bank-adapter</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <!-- The client of the callback the partner banks call, for the tests which play a partner bank. -->
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>partner-bank-api-server</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <!-- The client of the callback the e-signature service calls, for the tests which play the service. -->
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>e-signature-api-server</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <!-- The client of the API treasury calls, for the tests which send a publication the simulator would not. -->
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>treasury-api-client</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <!-- The client of the callback the agency calls, for the tests which play the agency. -->
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>credit-agency-api-server</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <!--
+      The tests of the payout run both workflow modules in one application, as production does,
+      so the register is the real one. Only the interface of interaction-api connects the modules.
+    -->
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>loan-maintenance-workflow-module</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <!-- The process driver of loan-maintenance: the demo point "Loan at risk" belongs to its module, and it runs beside this one. -->
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>loan-maintenance-test-driver</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <!-- The client of the API of loan-maintenance. The tests of the portfolio review call it as a form does. -->
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>loan-maintenance-gui-api-client</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <!-- The client of the test API of the simulator. The tests ask it whether the simulator runs. -->
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>simulator-api-client</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <!-- The client of the API of the user interface. The tests call the module with it, as a form does. -->
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>loan-approval-gui-api-client</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <!--
+      Only for the order of the build: the simulator has to be built before these tests run.
+      Putting it first in the parent's <modules> is not enough. Maven sorts the modules by their
+      dependencies and keeps the order of <modules> only between modules which do not depend on
+      each other, and a parallel build ('-T') builds such modules at the same time. Only this
+      dependency makes Maven wait for the simulator's JAR, and only this dependency brings the
+      simulator into 'mvn -pl loan-approval/workflow-module -am'.
+
+      It puts nothing on a classpath: the type 'pom' adds no JAR, and the exclusion keeps the
+      simulator's own dependencies away. The tests talk to the simulator over HTTP, as the
+      application does.
+    -->
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>simulator-application</artifactId>
+      <version>${project.version}</version>
+      <type>pom</type>
+      <scope>test</scope>
+      <exclusions>
+        <exclusion>
+          <groupId>*</groupId>
+          <artifactId>*</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.vanillabp</groupId>
+      <artifactId>test-utils</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.h2database</groupId>
+      <artifactId>h2</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <!--
+        The API of this module is in '../gui-api'. Only the client of the REST API of the
+        process driver is generated here, for the tests.
+      -->
+      <plugin>
+        <groupId>org.openapitools</groupId>
+        <artifactId>openapi-generator-maven-plugin</artifactId>
+        <executions>
+          <!--
+            The client of the REST API of the process driver, for its integration test only. The
+            dev shell and the tests of a user interface use the API from TypeScript, so the
+            driver brings no Java client of its own.
+          -->
+          <execution>
+            <id>process-driver-api-client</id>
+            <goals>
+              <goal>generate</goal>
+            </goals>
+            <phase>generate-test-sources</phase>
+            <configuration>
+              <inputSpec>${project.basedir}/../test-driver/src/main/resources/loan-approval/openapi/process-driver.yaml</inputSpec>
+              <output>${project.build.directory}/generated-test-sources/openapi</output>
+              <addCompileSourceRoot>false</addCompileSourceRoot>
+              <addTestCompileSourceRoot>true</addTestCompileSourceRoot>
+              <apiPackage>com.acme.bank.processdriver.client</apiPackage>
+              <modelPackage>com.acme.bank.processdriver.client.model</modelPackage>
+              <library>spring-http-interface</library>
+              <configOptions>
+                <useResponseEntity>false</useResponseEntity>
+              </configOptions>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <!--
+        Rewrites the compiled entities so that the persistence layer can load a single attribute
+        only when it is read. The data of a user task is such an attribute (see Task#data): a
+        form reads the data of its own task, and nobody else needs it. Without this step JPA
+        loads every attribute with the row, whatever the entity asks for.
+      -->
+      <plugin>
+        <groupId>org.hibernate.orm</groupId>
+        <artifactId>hibernate-maven-plugin</artifactId>
+        <version>${hibernate.version}</version>
+        <executions>
+          <execution>
+            <goals>
+              <goal>enhance</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+      <!--
+        The next four plugins start the simulator before the integration tests, on a free port,
+        and tell the tests where it is. Its log goes to target/simulator.log, and a failing test
+        prints what the simulator logged meanwhile. The simulator ends with the build.
+
+        This is the plain build and not a profile which switches itself on. Such a profile
+        would switch off 'camunda7', the BPMS profile which is active by default, and a build
+        without '-P<bpms>' would have no BPMS adapter.
+
+        To run the tests against a simulator you started yourself, for example while you debug
+        it, name its address. The build still starts its own simulator, and the tests use yours:
+
+          mvn -pl simulator/application spring-boot:run
+          mvn verify -Dsimulator.base-url=http://localhost:8079
+
+        A test run from the IDE has none of this. It looks for a simulator at
+        http://localhost:8079 and skips, with a message, when nobody answers.
+      -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>build-helper-maven-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>simulator-port</id>
+            <goals>
+              <goal>reserve-network-port</goal>
+            </goals>
+            <phase>initialize</phase>
+            <configuration>
+              <portNames>
+                <portName>simulator.port</portName>
+              </portNames>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <!--
+        The runnable JAR of the simulator, from this build, copied to target/. It is not a
+        dependency of the tests, because it is a whole application.
+      -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>simulator-jar</id>
+            <goals>
+              <goal>copy</goal>
+            </goals>
+            <phase>pre-integration-test</phase>
+            <configuration>
+              <skip>${skipTests}</skip>
+              <!--
+                The jar of a snapshot carries a fixed old time, so the plugin takes the copy in
+                target/ for the newer file and keeps it. Overwriting makes the tests run the
+                simulator of this build.
+              -->
+              <overWriteSnapshots>true</overWriteSnapshots>
+              <artifactItems>
+                <artifactItem>
+                  <groupId>com.acme.bank</groupId>
+                  <artifactId>simulator-application</artifactId>
+                  <version>${project.version}</version>
+                  <classifier>runnable</classifier>
+                  <destFileName>simulator.jar</destFileName>
+                </artifactItem>
+              </artifactItems>
+              <outputDirectory>${project.build.directory}</outputDirectory>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <!--
+        Starts the simulator and goes on at once. The tests wait until it answers. Maven
+        stops it when the build ends, also when the build fails. Its log goes to a file and
+        not to the console, so the build output stays readable.
+      -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <version>3.7.0</version>
+        <executions>
+          <execution>
+            <id>start-simulator</id>
+            <goals>
+              <goal>exec</goal>
+            </goals>
+            <phase>pre-integration-test</phase>
+            <configuration>
+              <skip>${skipTests}</skip>
+              <async>true</async>
+              <asyncDestroyOnShutdown>true</asyncDestroyOnShutdown>
+              <executable>${java.home}/bin/java</executable>
+              <arguments>
+                <argument>-jar</argument>
+                <argument>${project.build.directory}/simulator.jar</argument>
+                <argument>--server.port=${simulator.port}</argument>
+                <argument>--logging.file.name=${project.build.directory}/simulator.log</argument>
+                <argument>--logging.threshold.console=OFF</argument>
+                <argument>--spring.main.banner-mode=off</argument>
+              </arguments>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <!--
+        Measures which code of this module the integration tests run. The agent goes into the JVM
+        of Failsafe, and the report covers the classes of this module only, not those of the
+        process driver or of the adapters. 'mvn verify' writes it to target/site/jacoco-it/, and
+        the check below fails the build when less than 85 percent of the instructions run. The
+        two entities are left out of both, see the check.
+      -->
+      <plugin>
+        <groupId>org.jacoco</groupId>
+        <artifactId>jacoco-maven-plugin</artifactId>
+        <version>${jacoco.version}</version>
+        <executions>
+          <execution>
+            <id>coverage-agent</id>
+            <goals>
+              <goal>prepare-agent-integration</goal>
+            </goals>
+          </execution>
+          <execution>
+            <id>coverage-report</id>
+            <goals>
+              <goal>report-integration</goal>
+            </goals>
+            <configuration>
+              <excludes>
+                <exclude>**/model/Aggregate.class</exclude>
+                <exclude>**/model/usertask/Task.class</exclude>
+              </excludes>
+            </configuration>
+          </execution>
+          <execution>
+            <id>coverage-check</id>
+            <goals>
+              <goal>check</goal>
+            </goals>
+            <phase>verify</phase>
+            <configuration>
+              <dataFile>${project.build.directory}/jacoco-it.exec</dataFile>
+              <!--
+                The two entities which the bytecode enhancement of Hibernate rewrites (see the
+                plugin above). It adds a method for reading and one for writing to every
+                attribute, and those methods are not code of the module. They would count as
+                missed instructions, and every new attribute would lower the ratio of the code
+                somebody wrote.
+              -->
+              <excludes>
+                <exclude>**/model/Aggregate.class</exclude>
+                <exclude>**/model/usertask/Task.class</exclude>
+              </excludes>
+              <haltOnFailure>true</haltOnFailure>
+              <rules>
+                <rule>
+                  <element>BUNDLE</element>
+                  <limits>
+                    <limit>
+                      <counter>INSTRUCTION</counter>
+                      <value>COVEREDRATIO</value>
+                      <minimum>0.85</minimum>
+                    </limit>
+                  </limits>
+                </rule>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-failsafe-plugin</artifactId>
+        <configuration>
+          <systemPropertyVariables>
+            <simulator.base-url>http://localhost:${simulator.port}</simulator.base-url>
+            <simulator.log>${project.build.directory}/simulator.log</simulator.log>
+            <!-- The build started the simulator, so a test which finds none fails instead of skipping. -->
+            <simulator.required>true</simulator.required>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+  <profiles>
+    <!--
+      One profile per BPMS. Each adds two adapters to the test: the BPMS adapter, which runs
+      the workflows, and the cockpit adapter of the same BPMS, which reports their user tasks
+      to the cockpit. The application declares the same two.
+    -->
+    <profile>
+      <id>camunda7</id>
+      <activation>
+        <activeByDefault>true</activeByDefault>
+      </activation>
+      <properties>
+        <bpms>camunda7</bpms>
+      </properties>
+      <dependencies>
+        <dependency>
+          <groupId>io.vanillabp</groupId>
+          <artifactId>camunda7-adapter-spring-boot</artifactId>
+          <version>${camunda7-adapter.version}</version>
+          <scope>test</scope>
+        </dependency>
+        <dependency>
+          <groupId>io.vanillabp.businesscockpit</groupId>
+          <artifactId>businesscockpit-camunda7-adapter-spring-boot</artifactId>
+          <version>${businesscockpit.version}</version>
+          <scope>test</scope>
+        </dependency>
+        <!--
+          The JSON dataformat for the list the model loops over, see 'serialization-format' in
+          application-camunda7.yaml. Its version is the engine version of the adapter.
+        -->
+        <dependency>
+          <groupId>org.camunda.bpm</groupId>
+          <artifactId>camunda-engine-plugin-spin</artifactId>
+          <version>${camunda7-engine.version}</version>
+          <scope>test</scope>
+        </dependency>
+        <dependency>
+          <groupId>org.camunda.spin</groupId>
+          <artifactId>camunda-spin-dataformat-json-jackson</artifactId>
+          <version>${camunda7-engine.version}</version>
+          <scope>test</scope>
+        </dependency>
+      </dependencies>
+    </profile>
+    <profile>
+      <id>camunda8</id>
+      <properties>
+        <bpms>camunda8</bpms>
+      </properties>
+      <dependencies>
+        <dependency>
+          <groupId>io.vanillabp</groupId>
+          <artifactId>camunda8-adapter-spring-boot</artifactId>
+          <version>${camunda8-adapter.version}</version>
+          <scope>test</scope>
+        </dependency>
+        <dependency>
+          <groupId>io.vanillabp.businesscockpit</groupId>
+          <artifactId>businesscockpit-camunda8-adapter-spring-boot</artifactId>
+          <version>${businesscockpit-camunda8.version}</version>
+          <scope>test</scope>
+        </dependency>
+      </dependencies>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-compiler-plugin</artifactId>
+            <configuration>
+              <!-- This test evaluates the decision table through the Camunda 7 engine API. -->
+              <testExcludes>
+                <testExclude>**/RiskClassIT.java</testExclude>
+              </testExcludes>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+    <profile>
+      <id>operaton</id>
+      <properties>
+        <bpms>operaton</bpms>
+      </properties>
+      <dependencies>
+        <dependency>
+          <groupId>io.vanillabp</groupId>
+          <artifactId>operaton-adapter-spring-boot</artifactId>
+          <version>${operaton-adapter.version}</version>
+          <scope>test</scope>
+        </dependency>
+        <dependency>
+          <groupId>io.vanillabp.businesscockpit</groupId>
+          <artifactId>businesscockpit-operaton-adapter-spring-boot</artifactId>
+          <version>${businesscockpit.version}</version>
+          <scope>test</scope>
+        </dependency>
+        <!--
+          The JSON dataformat for the list the model loops over, see 'serialization-format' in
+          application-operaton.yaml. Its version is the engine version of the adapter.
+        -->
+        <dependency>
+          <groupId>org.operaton.bpm</groupId>
+          <artifactId>operaton-engine-plugin-spin</artifactId>
+          <version>${operaton-engine.version}</version>
+          <scope>test</scope>
+        </dependency>
+        <dependency>
+          <groupId>org.operaton.spin</groupId>
+          <artifactId>operaton-spin-dataformat-json-jackson</artifactId>
+          <version>${operaton-engine.version}</version>
+          <scope>test</scope>
+        </dependency>
+      </dependencies>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-compiler-plugin</artifactId>
+            <configuration>
+              <!-- This test evaluates the decision table through the Camunda 7 engine API. -->
+              <testExcludes>
+                <testExclude>**/RiskClassIT.java</testExclude>
+              </testExcludes>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+    <profile>
+      <id>cibseven</id>
+      <properties>
+        <bpms>cibseven</bpms>
+      </properties>
+      <dependencyManagement>
+        <dependencies>
+          <!-- json-path 3 for the SPIN of CIB seven 3.0, see cibseven-json-path.version -->
+          <dependency>
+            <groupId>com.jayway.jsonpath</groupId>
+            <artifactId>json-path</artifactId>
+            <version>${cibseven-json-path.version}</version>
+          </dependency>
+        </dependencies>
+      </dependencyManagement>
+      <dependencies>
+        <dependency>
+          <groupId>io.vanillabp</groupId>
+          <artifactId>cibseven-adapter-spring-boot</artifactId>
+          <version>${cibseven-adapter.version}</version>
+          <scope>test</scope>
+        </dependency>
+        <dependency>
+          <groupId>io.vanillabp.businesscockpit</groupId>
+          <artifactId>businesscockpit-cibseven-adapter-spring-boot</artifactId>
+          <version>${businesscockpit-cibseven.version}</version>
+          <scope>test</scope>
+        </dependency>
+        <!--
+          The JSON dataformat for the list the model loops over, see 'serialization-format' in
+          application-cibseven.yaml. Its version is the engine version of the adapter.
+        -->
+        <dependency>
+          <groupId>org.cibseven.bpm</groupId>
+          <artifactId>cibseven-engine-plugin-spin</artifactId>
+          <version>${cibseven-engine.version}</version>
+          <scope>test</scope>
+        </dependency>
+        <dependency>
+          <groupId>org.cibseven.spin</groupId>
+          <artifactId>cibseven-spin-dataformat-json-jackson</artifactId>
+          <version>${cibseven-engine.version}</version>
+          <scope>test</scope>
+        </dependency>
+      </dependencies>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-compiler-plugin</artifactId>
+            <configuration>
+              <!-- This test evaluates the decision table through the Camunda 7 engine API. -->
+              <testExcludes>
+                <testExclude>**/RiskClassIT.java</testExclude>
+              </testExcludes>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
+</project>

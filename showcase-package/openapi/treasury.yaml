@@ -1,0 +1,115 @@
+openapi: 3.1.0
+info:
+  title: Interest rate publication (called by treasury)
+  version: 1.0.0
+  description: |
+    The bank's treasury publishes the interest rates for new loans every working day at about
+    10:00, Vienna time. It calls this endpoint, which the loan service OFFERS. The service keeps
+    the rates and uses the latest publication to price loan offers. Every loan request that waits
+    for the rates goes on when a publication arrives.
+servers:
+  - url: https://loans.bank.example/api
+security:
+  - oauth2: [rates.publish]
+paths:
+  /interest-rates/publications:
+    post:
+      operationId: publishInterestRates
+      summary: Publish the interest rates of the day
+      description: |
+        A publication with a `publicationId` that the service knows already is ignored and
+        answered with 204, so treasury may send it again after a timeout.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Publication'
+            example:
+              publicationId: TR-2026-11-19
+              publishedAt: '2026-11-19T10:00:05+01:00'
+              validOn: '2026-11-19'
+              rates:
+                - { riskClass: LOW, termFromMonths: 12, termToMonths: 60, ratePercent: 4.90 }
+                - { riskClass: LOW, termFromMonths: 61, termToMonths: 120, ratePercent: 5.20 }
+                - { riskClass: MEDIUM, termFromMonths: 12, termToMonths: 60, ratePercent: 5.40 }
+                - { riskClass: MEDIUM, termFromMonths: 61, termToMonths: 120, ratePercent: 5.80 }
+                - { riskClass: HIGH, termFromMonths: 12, termToMonths: 60, ratePercent: 6.90 }
+                - { riskClass: HIGH, termFromMonths: 61, termToMonths: 120, ratePercent: 7.40 }
+      responses:
+        '204':
+          description: The rates are taken.
+        '400':
+          description: |
+            The publication is not valid. Every risk class must have rates for the whole term
+            from 12 to 120 months, without gaps and without overlaps.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Invalid publication
+                status: 400
+                detail: Risk class HIGH has no rate for terms from 61 to 120 months.
+        '401':
+          description: The caller is not treasury.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                detail: A token with the scope rates.publish is needed.
+components:
+  securitySchemes:
+    oauth2:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: https://login.bank.example/oauth2/token
+          scopes:
+            rates.publish: publish interest rates
+  schemas:
+    Publication:
+      type: object
+      required: [publicationId, publishedAt, validOn, rates]
+      properties:
+        publicationId:
+          type: string
+        publishedAt:
+          type: string
+          format: date-time
+        validOn:
+          type: string
+          format: date
+        rates:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [riskClass, termFromMonths, termToMonths, ratePercent]
+            properties:
+              riskClass:
+                type: string
+                enum: [LOW, MEDIUM, HIGH]
+              termFromMonths:
+                type: integer
+              termToMonths:
+                type: integer
+              ratePercent:
+                type: number
+    Problem:
+      type: object
+      description: Problem details as in RFC 9457.
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string

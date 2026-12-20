@@ -1,0 +1,46 @@
+{
+  "name": "@acme/loan-approval-ui",
+  "version": "0.1.0-SNAPSHOT",
+  "private": true,
+  "description": "The parts of the workflow module loan-approval for the Business Cockpit, in Vue: the button and the form 'Request a loan', the columns of the case list, and the dev shell which stands in for the cockpit while somebody works on them.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "config": {
+    "workflowModuleId": "loan-approval"
+  },
+  "scripts": {
+    "write:bc-build": "node scripts/write-bc-build.mjs",
+    "generate:client": "openapi-ts",
+    "check:imports": "node scripts/check-imports.mjs",
+    "typecheck": "vue-tsc --noEmit",
+    "build:micro-frontends": "node scripts/build-micro-frontends.mjs",
+    "check:entries": "bc-check-entries dist/micro-frontends/bc-manifest.json --metafile build/meta.json --data-entry Header",
+    "start": "npm run write:bc-build && npm run generate:client && vite",
+    "build": "npm run check:imports && npm run write:bc-build && npm run generate:client && npm run typecheck && npm run build:micro-frontends && npm run check:entries",
+    "test:unit": "npm run write:bc-build && npm run generate:client && vitest run",
+    "test:browser": "node --test --test-concurrency=1 \"test/browser/**/*.test.js\"",
+    "test": "npm run build && vitest run && npm run test:browser"
+  },
+  "dependencies": {
+    "@acme/bc-dev-shell-vue": "0.1.0-SNAPSHOT",
+    "@acme/bc-module-kit": "0.1.0-SNAPSHOT",
+    "@acme/bc-theme": "0.1.0-SNAPSHOT",
+    "bpmn-js": "18.31.1",
+    "vue": "3.5.46",
+    "vuetify": "4.3.4"
+  },
+  "devDependencies": {
+    "@hey-api/openapi-ts": "0.99.0",
+    "@vitejs/plugin-vue": "6.0.11",
+    "@vue/test-utils": "2.6.0",
+    "esbuild": "0.28.2",
+    "happy-dom": "21.0.4",
+    "playwright": "1.56.1",
+    "typescript": "5.9.3",
+    "vite": "8.3.8",
+    "vitest": "4.1.12",
+    "vue-tsc": "3.3.14"
+  }
+}

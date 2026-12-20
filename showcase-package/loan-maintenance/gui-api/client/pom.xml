@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.acme.bank</groupId>
+    <artifactId>loan-maintenance-gui-api</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>loan-maintenance-gui-api-client</artifactId>
+  <name>API of the user interface of 'loan-maintenance': client</name>
+  <description>The client of the API of the user interface, generated from loan-maintenance.yaml. The process driver uses it.</description>
+
+  <!--
+    What the generated sources import, the annotations of Jackson and of Jakarta, and the
+    support library of the Business Cockpit, which brings the HTTP service clients of Spring and
+    builds the client of this module from keys.
+  -->
+  <dependencies>
+    <dependency>
+      <groupId>io.vanillabp.businesscockpit</groupId>
+      <artifactId>business-cockpit-spring-boot-support</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-annotations</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>jakarta.annotation</groupId>
+      <artifactId>jakarta.annotation-api</artifactId>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <!--
+        Generates the client of '../loan-maintenance.yaml'. The process driver uses it like the
+        browser of a person uses the API.
+        The settings all generated code shares are in the root POM.
+      -->
+      <plugin>
+        <groupId>org.openapitools</groupId>
+        <artifactId>openapi-generator-maven-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>loan-maintenance-gui-api-client</id>
+            <goals>
+              <goal>generate</goal>
+            </goals>
+            <configuration>
+              <inputSpec>${project.basedir}/../loan-maintenance.yaml</inputSpec>
+              <apiPackage>com.acme.bank.loanmaintenance.api.client</apiPackage>
+              <modelPackage>com.acme.bank.loanmaintenance.api.client.model</modelPackage>
+              <!-- A Spring HTTP interface. Whoever calls the API turns it into a client with a RestClient. -->
+              <library>spring-http-interface</library>
+              <configOptions>
+                <!-- The method returns the body. An error status comes as an exception of the RestClient. -->
+                <useResponseEntity>false</useResponseEntity>
+              </configOptions>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

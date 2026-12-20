@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_document_check" targetNamespace="https://example.org/business-models">
+  <bpmn:process id="document_check" name="Document check">
+    <bpmn:documentation>A section of the loan approval, drawn as a process of its own. It belongs to the same loan request case. The back office checks every document the customer handed in, each one as a task of its own, all at the same time.</bpmn:documentation>
+    <bpmn:startEvent id="Start_DocumentsToCheck" name="Documents to check">
+      <bpmn:outgoing>F1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="Task_CheckDocument" name="Check document">
+      <bpmn:documentation>One task per document the customer handed in. All of them are open at the same time.</bpmn:documentation>
+      <bpmn:incoming>F1</bpmn:incoming>
+      <bpmn:outgoing>F2</bpmn:outgoing>
+      <bpmn:multiInstanceLoopCharacteristics />
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="Gw_AllAccepted" name="All documents accepted?">
+      <bpmn:incoming>F2</bpmn:incoming>
+      <bpmn:outgoing>F3</bpmn:outgoing>
+      <bpmn:outgoing>F4</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="End_DocumentsComplete" name="Documents complete">
+      <bpmn:incoming>F3</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="End_DocumentsMissing" name="Documents missing">
+      <bpmn:incoming>F4</bpmn:incoming>
+      <bpmn:errorEventDefinition id="End_DocumentsMissing_def" errorRef="Err_DocumentsMissing" />
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="F1" sourceRef="Start_DocumentsToCheck" targetRef="Task_CheckDocument" />
+    <bpmn:sequenceFlow id="F2" sourceRef="Task_CheckDocument" targetRef="Gw_AllAccepted" />
+    <bpmn:sequenceFlow id="F3" name="yes" sourceRef="Gw_AllAccepted" targetRef="End_DocumentsComplete" />
+    <bpmn:sequenceFlow id="F4" name="no" sourceRef="Gw_AllAccepted" targetRef="End_DocumentsMissing" />
+  </bpmn:process>
+  <bpmn:error id="Err_DocumentsMissing" name="Documents missing" />
+  <bpmndi:BPMNDiagram id="BPMNDiagram_document_check">
+    <bpmndi:BPMNPlane id="BPMNPlane_document_check" bpmnElement="document_check">
+      <bpmndi:BPMNShape id="Start_DocumentsToCheck_di" bpmnElement="Start_DocumentsToCheck">
+        <dc:Bounds x="82" y="102" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="52" y="143" width="96" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_CheckDocument_di" bpmnElement="Task_CheckDocument">
+        <dc:Bounds x="170" y="80" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gw_AllAccepted_di" bpmnElement="Gw_AllAccepted" isMarkerVisible="true">
+        <dc:Bounds x="325" y="95" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="298.5" y="62" width="103" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_DocumentsComplete_di" bpmnElement="End_DocumentsComplete">
+        <dc:Bounds x="452" y="102" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="432.5" y="143" width="75" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_DocumentsMissing_di" bpmnElement="End_DocumentsMissing">
+        <dc:Bounds x="452" y="212" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="432.5" y="253" width="75" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F1_di" bpmnElement="F1">
+        <di:waypoint x="118" y="120" />
+        <di:waypoint x="170" y="120" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F2_di" bpmnElement="F2">
+        <di:waypoint x="270" y="120" />
+        <di:waypoint x="325" y="120" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F3_di" bpmnElement="F3">
+        <di:waypoint x="375" y="120" />
+        <di:waypoint x="452" y="120" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="381" y="103" width="33" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F4_di" bpmnElement="F4">
+        <di:waypoint x="350" y="145" />
+        <di:waypoint x="350" y="230" />
+        <di:waypoint x="452" y="230" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="356" y="157" width="26" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

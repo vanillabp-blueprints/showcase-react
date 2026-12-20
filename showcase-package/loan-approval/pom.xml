@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.acme.bank</groupId>
+    <artifactId>showcase</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>loan-approval</artifactId>
+  <packaging>pom</packaging>
+  <name>Use case 'loan-approval'</name>
+  <description>The API of the user interface of 'loan-approval', the workflow module, and the process driver its tests use.</description>
+
+  <!--
+    Four modules for one use case:
+
+      gui-api          the API of the user interface as an OpenAPI file, with a module 'server'
+                       for the workflow module and a module 'client' for the process driver
+      workflow-module  the code, the BPMN models, the controller of the API of the user
+                       interface, and all integration tests of the module
+      test-driver      the process driver, which plays the users. It is a module of its own, so
+                       the application in production never has it
+      ui               the parts for the cockpit, built with npm and packed as a JAR, which the
+                       application serves
+
+    The tests of the workflow module use the driver, so the workflow module depends on the
+    driver in the test scope. The driver does not depend on the workflow module. It knows the
+    module only from the outside: through the client of the API of the user interface. So there
+    is no cycle, and Maven builds the driver first.
+  -->
+  <modules>
+    <module>gui-api</module>
+    <module>workflow-module</module>
+    <module>test-driver</module>
+    <module>ui</module>
+  </modules>
+</project>

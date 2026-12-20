@@ -1,0 +1,1210 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_loan_approval" targetNamespace="https://example.org/bpmn">
+  <bpmn:process id="loan_approval" name="Loan approval" isExecutable="true">
+    <bpmn:startEvent id="Start_LoanRequested" name="Loan requested">
+      <bpmn:outgoing>F01</bpmn:outgoing>
+    </bpmn:startEvent>
+    <!-- The advisor of the customer calls the customer. The external form reference is the task definition. -->
+    <bpmn:userTask id="Task_CallCustomer" name="Call customer">
+      <bpmn:documentation>The advisor of the customer calls the customer to confirm the request. Due 1 day after the request.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <zeebe:userTask />
+        <zeebe:formDefinition externalReference="callCustomer" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>F01</bpmn:incoming>
+      <bpmn:incoming>F02</bpmn:incoming>
+      <bpmn:outgoing>F03</bpmn:outgoing>
+    </bpmn:userTask>
+    <!-- A team lead hands the case to another advisor: the call moves to the new advisor. Interrupting, so the old call ends. -->
+    <bpmn:boundaryEvent id="Event_AdvisorChanged" name="Advisor changed" attachedToRef="Task_CallCustomer">
+      <bpmn:outgoing>F02</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="Event_AdvisorChanged_def" messageRef="Msg_AdvisorChanged" />
+    </bpmn:boundaryEvent>
+    <!-- The back office checks the documents. The called process works on the same loan request. -->
+    <bpmn:callActivity id="Call_CheckDocuments" name="Check documents" calledElement="document_check">
+      <bpmn:documentation>The documents are checked, one task per document. The section is a process of its own which shares the aggregate of the loan request.</bpmn:documentation>
+      <bpmn:incoming>F03</bpmn:incoming>
+      <bpmn:incoming>F07</bpmn:incoming>
+      <bpmn:outgoing>F11</bpmn:outgoing>
+    </bpmn:callActivity>
+    <bpmn:boundaryEvent id="Event_DocumentsMissing" name="Documents missing" attachedToRef="Call_CheckDocuments">
+      <bpmn:outgoing>F04</bpmn:outgoing>
+      <bpmn:errorEventDefinition id="Event_DocumentsMissing_def" errorRef="Err_DocumentsMissing" />
+    </bpmn:boundaryEvent>
+    <!-- The rest of the process comes with the steps which need it. For now the process ends after the risk class. -->
+    <bpmn:sendTask id="Task_RequestCreditCheck" name="Request credit check">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="requestCreditCheck" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>F11</bpmn:incoming>
+      <bpmn:outgoing>F12</bpmn:outgoing>
+    </bpmn:sendTask>
+    <!-- The credit check reports its result as a message. Nothing about the correlation is modelled. -->
+    <bpmn:intermediateCatchEvent id="Event_CreditCheckFinished" name="Credit check finished">
+      <bpmn:incoming>F12</bpmn:incoming>
+      <bpmn:outgoing>F13</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="Event_CreditCheckFinished_def" messageRef="Msg_CreditCheckFinished" />
+    </bpmn:intermediateCatchEvent>
+    <!-- The decision table of 5.3 decides. The next task hands the class to the application, which keeps it on the aggregate. -->
+    <bpmn:businessRuleTask id="Task_DetermineRiskClass" name="Determine risk class">
+      <bpmn:documentation>Decision table 5.3, risk_class.dmn. The score and the amount come from the aggregate, the class goes to the variable riskClass.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <zeebe:calledDecision decisionId="risk_class" resultVariable="riskClass" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>F13</bpmn:incoming>
+      <bpmn:outgoing>F14</bpmn:outgoing>
+    </bpmn:businessRuleTask>
+    <bpmn:serviceTask id="Task_RecordRiskClass" name="Record risk class">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="recordRiskClass" />
+        <zeebe:ioMapping>
+          <zeebe:input source="=riskClass" target="riskClass" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:incoming>F14</bpmn:incoming>
+      <bpmn:outgoing>F14R</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <!-- A class the table did not give leads to the path which commits to nothing: reject. -->
+    <bpmn:exclusiveGateway id="Gw_RiskClass" name="Risk class?" default="F17">
+      <bpmn:incoming>F14R</bpmn:incoming>
+      <bpmn:outgoing>F15</bpmn:outgoing>
+      <bpmn:outgoing>F16</bpmn:outgoing>
+      <bpmn:outgoing>F17</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:exclusiveGateway id="Gw_J1">
+      <bpmn:incoming>F15</bpmn:incoming>
+      <bpmn:incoming>F22</bpmn:incoming>
+      <bpmn:outgoing>F25</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <!-- Very large loans (100,000.00 EUR or more) need a partner bank. A value which is missing takes the flow "no". -->
+    <bpmn:exclusiveGateway id="Gw_PartnerShareNeeded" name="Partner share needed?" default="F27">
+      <bpmn:incoming>F25</bpmn:incoming>
+      <bpmn:outgoing>F26</bpmn:outgoing>
+      <bpmn:outgoing>F27</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:exclusiveGateway id="Gw_J2">
+      <bpmn:incoming>F27</bpmn:incoming>
+      <bpmn:incoming>F30</bpmn:incoming>
+      <bpmn:outgoing>F33</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="Task_AwaitInterestRates" name="Await interest rates">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="awaitInterestRates" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>F33</bpmn:incoming>
+      <bpmn:outgoing>F33A</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <!-- Treasury broadcasts the publication. A signal is not kept: a case which arrives later waits for the next one. -->
+    <bpmn:intermediateCatchEvent id="Event_InterestRatesPublished" name="Interest rates published">
+      <bpmn:documentation>Treasury publishes the interest rates every working day at about 10:00. A case that arrives here waits for the next publication.</bpmn:documentation>
+      <bpmn:incoming>F33A</bpmn:incoming>
+      <bpmn:outgoing>F34</bpmn:outgoing>
+      <bpmn:signalEventDefinition id="Event_InterestRatesPublished_def" signalRef="Sig_InterestRatesPublished" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:serviceTask id="Task_PrepareLoanOffer" name="Prepare loan offer">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="prepareLoanOffer" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>F34</bpmn:incoming>
+      <bpmn:outgoing>F35</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sendTask id="Task_SendContractForSigning" name="Send contract for signing">
+      <bpmn:documentation>The service makes the contract as a PDF and sends it to the e-signature service, which sends it to the customer by e-mail.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="sendContractForSigning" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>F35</bpmn:incoming>
+      <bpmn:outgoing>F36</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:eventBasedGateway id="Gw_CustomerAnswer" name="Customer's answer?">
+      <bpmn:incoming>F36</bpmn:incoming>
+      <bpmn:outgoing>F37</bpmn:outgoing>
+      <bpmn:outgoing>F38</bpmn:outgoing>
+      <bpmn:outgoing>F40</bpmn:outgoing>
+    </bpmn:eventBasedGateway>
+    <!-- The e-signature service reports the signature. The signing date is kept on the aggregate. -->
+    <bpmn:intermediateCatchEvent id="Event_ContractSigned" name="Contract signed">
+      <bpmn:incoming>F37</bpmn:incoming>
+      <bpmn:outgoing>F43</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="Event_ContractSigned_def" messageRef="Msg_ContractSigned" />
+    </bpmn:intermediateCatchEvent>
+    <!-- The e-signature service reports that the customer declined. The status is set on the aggregate before the message. -->
+    <bpmn:intermediateCatchEvent id="Event_ContractDeclined" name="Contract declined">
+      <bpmn:incoming>F38</bpmn:incoming>
+      <bpmn:outgoing>F39</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="Event_ContractDeclined_def" messageRef="Msg_ContractDeclined" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:endEvent id="End_CustomerDeclined" name="Customer declined">
+      <bpmn:incoming>F39</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:userTask id="Task_CheckContract" name="Check contract">
+      <bpmn:documentation>The back office checks the signed contract. Due 2 days after the task opens.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <zeebe:userTask />
+        <zeebe:formDefinition externalReference="checkContract" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>F43</bpmn:incoming>
+      <bpmn:outgoing>F44</bpmn:outgoing>
+    </bpmn:userTask>
+    <!-- One copy for the customer, then one for the partner bank if there is one. The recipients come from the aggregate. -->
+    <bpmn:serviceTask id="Task_SendContractCopy" name="Send contract copy">
+      <bpmn:documentation>One copy for the customer, and one for the partner bank if a partner bank takes a share. One after the other.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="sendContractCopy" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>F44</bpmn:incoming>
+      <bpmn:outgoing>F45</bpmn:outgoing>
+      <bpmn:multiInstanceLoopCharacteristics isSequential="true">
+        <bpmn:extensionElements>
+          <zeebe:loopCharacteristics inputCollection="=contractCopyRecipients" inputElement="recipient" />
+        </bpmn:extensionElements>
+      </bpmn:multiInstanceLoopCharacteristics>
+    </bpmn:serviceTask>
+    <!-- The status and the moment of the timer come from the aggregate, so a technical step sits in front of each timer. -->
+    <bpmn:serviceTask id="Task_AwaitWithdrawalPeriod" name="Await withdrawal period">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="awaitWithdrawalPeriod" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>F45</bpmn:incoming>
+      <bpmn:outgoing>F45A</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:intermediateCatchEvent id="Event_WithdrawalPeriodOver" name="Withdrawal period over">
+      <bpmn:documentation>14 days after the contract was signed, 28 days for a large loan. The moment comes from the aggregate, which takes the durations from the properties loan-approval.withdrawal-period and loan-approval.large-loan-withdrawal-period.</bpmn:documentation>
+      <bpmn:incoming>F45A</bpmn:incoming>
+      <bpmn:outgoing>F46</bpmn:outgoing>
+      <bpmn:timerEventDefinition id="Event_WithdrawalPeriodOver_def">
+        <bpmn:timeDate xsi:type="bpmn:tFormalExpression">=withdrawalPeriodEnd</bpmn:timeDate>
+      </bpmn:timerEventDefinition>
+    </bpmn:intermediateCatchEvent>
+    <bpmn:serviceTask id="Task_AwaitPayoutRun" name="Await payout run">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="awaitPayoutRun" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>F46</bpmn:incoming>
+      <bpmn:outgoing>F46A</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:intermediateCatchEvent id="Event_NextPayoutRun" name="Next payout run">
+      <bpmn:documentation>Every working day at 16:00, Vienna time. The moment comes from the aggregate, which takes the next run of the cron in the property loan-approval.payout-run-cron.</bpmn:documentation>
+      <bpmn:incoming>F46A</bpmn:incoming>
+      <bpmn:outgoing>F47</bpmn:outgoing>
+      <bpmn:timerEventDefinition id="Event_NextPayoutRun_def">
+        <bpmn:timeDate xsi:type="bpmn:tFormalExpression">=payoutRun</bpmn:timeDate>
+      </bpmn:timerEventDefinition>
+    </bpmn:intermediateCatchEvent>
+    <bpmn:serviceTask id="Task_PayOutLoan" name="Pay out loan">
+      <bpmn:documentation>Core banking opens the loan account and pays the amount to the first current account of the customer.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="payOutLoan" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>F47</bpmn:incoming>
+      <bpmn:outgoing>F48</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sendTask id="Task_RegisterLoan" name="Register loan for portfolio review">
+      <bpmn:documentation>Tells the module loan-maintenance about the paid-out loan through an interface both modules share. No message and no process of the other module is involved.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="registerLoan" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>F48</bpmn:incoming>
+      <bpmn:outgoing>F49</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:endEvent id="End_LoanPaidOut" name="Loan paid out">
+      <bpmn:incoming>F49</bpmn:incoming>
+    </bpmn:endEvent>
+    <!-- 14 days in the model of the business. The moment comes from the aggregate, which takes it from the property loan-approval.offer-valid-for. -->
+    <bpmn:intermediateCatchEvent id="Event_OfferExpired" name="14 days">
+      <bpmn:documentation>14 days after the contract was sent for signing.</bpmn:documentation>
+      <bpmn:incoming>F40</bpmn:incoming>
+      <bpmn:outgoing>F41</bpmn:outgoing>
+      <bpmn:timerEventDefinition id="Event_OfferExpired_def">
+        <bpmn:timeDate xsi:type="bpmn:tFormalExpression">=offerExpiry</bpmn:timeDate>
+      </bpmn:timerEventDefinition>
+    </bpmn:intermediateCatchEvent>
+    <bpmn:serviceTask id="Task_SendOfferExpiredLetter" name="Send offer expired letter">
+      <bpmn:documentation>Voids the envelope, sends the letter OFFER_EXPIRED to the customer and sets the status Offer expired.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="sendOfferExpiredLetter" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>F41</bpmn:incoming>
+      <bpmn:outgoing>F42</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="End_OfferExpired" name="Offer expired">
+      <bpmn:incoming>F42</bpmn:incoming>
+    </bpmn:endEvent>
+    <!-- Technical step: it keeps the active partner banks, which the section loops over, and sets the status. -->
+    <bpmn:serviceTask id="Task_DeterminePartnerBanks" name="Determine partner banks">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="determinePartnerBanks" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>F26</bpmn:incoming>
+      <bpmn:outgoing>F26A</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:subProcess id="Sub_GetPartnerOffer" name="Get partner offer">
+      <bpmn:documentation>Runs once for every active partner bank, all at the same time.</bpmn:documentation>
+      <bpmn:incoming>F26A</bpmn:incoming>
+      <bpmn:outgoing>F28</bpmn:outgoing>
+      <bpmn:multiInstanceLoopCharacteristics>
+        <bpmn:extensionElements>
+          <zeebe:loopCharacteristics inputCollection="=partnerBankIds" inputElement="partnerBankId" />
+        </bpmn:extensionElements>
+      </bpmn:multiInstanceLoopCharacteristics>
+      <bpmn:startEvent id="PO_Start">
+        <bpmn:outgoing>P1</bpmn:outgoing>
+      </bpmn:startEvent>
+      <bpmn:sendTask id="Task_RequestPartnerOffer" name="Request partner offer">
+        <bpmn:documentation>Asks the partner bank to take half of the amount. Sends the amount, the term, the risk class and the score.</bpmn:documentation>
+        <bpmn:extensionElements>
+          <zeebe:taskDefinition type="requestPartnerOffer" />
+        </bpmn:extensionElements>
+        <bpmn:incoming>P1</bpmn:incoming>
+        <bpmn:outgoing>P2</bpmn:outgoing>
+      </bpmn:sendTask>
+      <!-- All runs wait for the same message. The correlation id VanillaBP passes tells them apart, and the adapter adds the subscription while deploying. -->
+      <bpmn:receiveTask id="Task_WaitForPartnerAnswer" name="Wait for partner answer" messageRef="Msg_PartnerAnswered">
+        <bpmn:documentation>The partner bank answers with an offer (funding margin, share, valid until) or a refusal.</bpmn:documentation>
+        <bpmn:incoming>P2</bpmn:incoming>
+        <bpmn:outgoing>P3</bpmn:outgoing>
+      </bpmn:receiveTask>
+      <bpmn:boundaryEvent id="Event_ReminderDue" name="2 days" attachedToRef="Task_WaitForPartnerAnswer" cancelActivity="false">
+        <bpmn:documentation>2 days after the request. The partner bank can still answer. The waiting time comes from the aggregate, which takes it from the property loan-approval.partner-reminder-after.</bpmn:documentation>
+        <bpmn:outgoing>P4</bpmn:outgoing>
+        <bpmn:timerEventDefinition id="Event_ReminderDue_def">
+          <bpmn:timeDuration xsi:type="bpmn:tFormalExpression">=partnerReminderAfter</bpmn:timeDuration>
+        </bpmn:timerEventDefinition>
+      </bpmn:boundaryEvent>
+      <bpmn:boundaryEvent id="Event_PartnerDeadline" name="3 days" attachedToRef="Task_WaitForPartnerAnswer">
+        <bpmn:documentation>3 days after the request. A later answer is not taken. The waiting time comes from the aggregate, which takes it from the property loan-approval.partner-answer-within.</bpmn:documentation>
+        <bpmn:outgoing>P6</bpmn:outgoing>
+        <bpmn:timerEventDefinition id="Event_PartnerDeadline_def">
+          <bpmn:timeDuration xsi:type="bpmn:tFormalExpression">=partnerDeadlineAfter</bpmn:timeDuration>
+        </bpmn:timerEventDefinition>
+      </bpmn:boundaryEvent>
+      <bpmn:sendTask id="Task_RemindPartnerBank" name="Remind partner bank">
+        <bpmn:documentation>One reminder to the partner bank. It can still answer afterwards.</bpmn:documentation>
+        <bpmn:extensionElements>
+          <zeebe:taskDefinition type="remindPartnerBank" />
+        </bpmn:extensionElements>
+        <bpmn:incoming>P4</bpmn:incoming>
+        <bpmn:outgoing>P5</bpmn:outgoing>
+      </bpmn:sendTask>
+      <bpmn:endEvent id="PO_EndReminder" name="Reminder sent">
+        <bpmn:incoming>P5</bpmn:incoming>
+      </bpmn:endEvent>
+      <bpmn:serviceTask id="Task_RecordMissingAnswer" name="Record missing answer">
+        <bpmn:documentation>The answer of the partner bank is recorded as missing. A later answer is refused and does not count.</bpmn:documentation>
+        <bpmn:extensionElements>
+          <zeebe:taskDefinition type="recordMissingAnswer" />
+        </bpmn:extensionElements>
+        <bpmn:incoming>P6</bpmn:incoming>
+        <bpmn:outgoing>P7</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:endEvent id="PO_EndNoAnswer" name="No answer">
+        <bpmn:incoming>P7</bpmn:incoming>
+      </bpmn:endEvent>
+      <bpmn:endEvent id="PO_End" name="Partner answered">
+        <bpmn:incoming>P3</bpmn:incoming>
+      </bpmn:endEvent>
+      <bpmn:sequenceFlow id="P1" sourceRef="PO_Start" targetRef="Task_RequestPartnerOffer" />
+      <bpmn:sequenceFlow id="P2" sourceRef="Task_RequestPartnerOffer" targetRef="Task_WaitForPartnerAnswer" />
+      <bpmn:sequenceFlow id="P3" sourceRef="Task_WaitForPartnerAnswer" targetRef="PO_End" />
+      <bpmn:sequenceFlow id="P4" sourceRef="Event_ReminderDue" targetRef="Task_RemindPartnerBank" />
+      <bpmn:sequenceFlow id="P5" sourceRef="Task_RemindPartnerBank" targetRef="PO_EndReminder" />
+      <bpmn:sequenceFlow id="P6" sourceRef="Event_PartnerDeadline" targetRef="Task_RecordMissingAnswer" />
+      <bpmn:sequenceFlow id="P7" sourceRef="Task_RecordMissingAnswer" targetRef="PO_EndNoAnswer" />
+    </bpmn:subProcess>
+    <bpmn:serviceTask id="Task_ChooseBestOffer" name="Choose best offer">
+      <bpmn:documentation>A valid offer has exactly half the amount as its share and holds for at least 30 days after it arrived. The lowest funding margin wins, the first partner bank if two are the same.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="chooseBestOffer" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>F28</bpmn:incoming>
+      <bpmn:outgoing>F29</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <!-- No valid offer, or a decision which was not made, takes the flow "no". -->
+    <bpmn:exclusiveGateway id="Gw_OfferFound" name="Offer found?" default="F31">
+      <bpmn:incoming>F29</bpmn:incoming>
+      <bpmn:outgoing>F30</bpmn:outgoing>
+      <bpmn:outgoing>F31</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="Task_SendRejectionNoPartner" name="Send rejection letter">
+      <bpmn:documentation>Letter LOAN_REJECTED to the customer, with the reason NO_PARTNER_BANK, which the aggregate gives as the parameter reason. The status becomes Rejected.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="sendRejectionLetter" />
+        <zeebe:ioMapping>
+          <zeebe:input source="=rejectionReason" target="reason" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:incoming>F31</bpmn:incoming>
+      <bpmn:outgoing>F32</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="End_NoPartner" name="Loan rejected">
+      <bpmn:incoming>F32</bpmn:incoming>
+    </bpmn:endEvent>
+    <!-- Only for the risk classes medium and high. -->
+    <bpmn:subProcess id="Sub_AssessRisk" name="Assess risk">
+      <bpmn:documentation>Only for the risk classes medium and high.</bpmn:documentation>
+      <bpmn:incoming>F16</bpmn:incoming>
+      <bpmn:outgoing>F20</bpmn:outgoing>
+      <bpmn:startEvent id="AR_Start">
+        <bpmn:outgoing>A1</bpmn:outgoing>
+      </bpmn:startEvent>
+      <!-- Yes when the amount is 100,000.00 EUR or more. A value which is missing takes the flow "no". -->
+      <bpmn:exclusiveGateway id="Gw_VeryLargeLoan" name="Very large loan?" default="A5">
+        <bpmn:documentation>Yes when the amount is 100,000.00 EUR or more. Decided before the task opens, so the head of lending knows while the risk is being assessed.</bpmn:documentation>
+        <bpmn:incoming>A1</bpmn:incoming>
+        <bpmn:outgoing>A3</bpmn:outgoing>
+        <bpmn:outgoing>A5</bpmn:outgoing>
+      </bpmn:exclusiveGateway>
+      <bpmn:intermediateThrowEvent id="Event_VeryLargeLoan" name="Very large loan">
+        <bpmn:incoming>A3</bpmn:incoming>
+        <bpmn:outgoing>A4</bpmn:outgoing>
+        <bpmn:escalationEventDefinition id="Event_VeryLargeLoan_def" escalationRef="Esc_VeryLargeLoan" />
+      </bpmn:intermediateThrowEvent>
+      <bpmn:exclusiveGateway id="Gw_VeryLargeLoanJoin">
+        <bpmn:incoming>A4</bpmn:incoming>
+        <bpmn:incoming>A5</bpmn:incoming>
+        <bpmn:outgoing>A2</bpmn:outgoing>
+      </bpmn:exclusiveGateway>
+      <bpmn:userTask id="Task_AssessRisk" name="Assess risk">
+        <bpmn:documentation>A risk analyst assesses the risk and gives a recommendation. Due 2 days after the task opens.</bpmn:documentation>
+        <bpmn:extensionElements>
+          <zeebe:userTask />
+          <zeebe:formDefinition externalReference="assessRisk" />
+        </bpmn:extensionElements>
+        <bpmn:incoming>A2</bpmn:incoming>
+        <bpmn:outgoing>A6</bpmn:outgoing>
+      </bpmn:userTask>
+      <bpmn:endEvent id="AR_End" name="Risk assessed">
+        <bpmn:incoming>A6</bpmn:incoming>
+      </bpmn:endEvent>
+      <bpmn:sequenceFlow id="A1" sourceRef="AR_Start" targetRef="Gw_VeryLargeLoan" />
+      <bpmn:sequenceFlow id="A3" name="yes" sourceRef="Gw_VeryLargeLoan" targetRef="Event_VeryLargeLoan">
+        <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=veryLargeLoan</bpmn:conditionExpression>
+      </bpmn:sequenceFlow>
+      <bpmn:sequenceFlow id="A4" sourceRef="Event_VeryLargeLoan" targetRef="Gw_VeryLargeLoanJoin" />
+      <bpmn:sequenceFlow id="A5" name="no" sourceRef="Gw_VeryLargeLoan" targetRef="Gw_VeryLargeLoanJoin" />
+      <bpmn:sequenceFlow id="A2" sourceRef="Gw_VeryLargeLoanJoin" targetRef="Task_AssessRisk" />
+      <bpmn:sequenceFlow id="A6" sourceRef="Task_AssessRisk" targetRef="AR_End" />
+    </bpmn:subProcess>
+    <bpmn:boundaryEvent id="Event_HeadOfLending" name="Very large loan" attachedToRef="Sub_AssessRisk" cancelActivity="false">
+      <bpmn:outgoing>F18</bpmn:outgoing>
+      <bpmn:escalationEventDefinition id="Event_HeadOfLending_def" escalationRef="Esc_VeryLargeLoan" />
+    </bpmn:boundaryEvent>
+    <bpmn:serviceTask id="Task_InformHeadOfLending" name="Inform head of lending">
+      <bpmn:documentation>Mail HEAD_OF_LENDING_VERY_LARGE_LOAN to the mailbox HEAD_OF_LENDING. The risk assessment goes on at the same time.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="informHeadOfLending" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>F18</bpmn:incoming>
+      <bpmn:outgoing>F19</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="End_HeadOfLendingInformed" name="Head of lending informed">
+      <bpmn:incoming>F19</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:userTask id="Task_ApproveLoan" name="Approve loan">
+      <bpmn:documentation>An approver decides. Never the person who assessed the risk, nor the requester. Due on the promised answer date.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <zeebe:userTask />
+        <zeebe:formDefinition externalReference="approveLoan" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>F20</bpmn:incoming>
+      <bpmn:outgoing>F21</bpmn:outgoing>
+    </bpmn:userTask>
+    <!-- A decision which is missing leads to the path which commits to nothing: reject. -->
+    <bpmn:exclusiveGateway id="Gw_Approved" name="Approved?" default="F23">
+      <bpmn:incoming>F21</bpmn:incoming>
+      <bpmn:outgoing>F22</bpmn:outgoing>
+      <bpmn:outgoing>F23</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="Task_SendRejectionLetter" name="Send rejection letter">
+      <bpmn:documentation>Letter LOAN_REJECTED to the customer, with the reason the aggregate gives as the parameter reason. The status becomes Rejected.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="sendRejectionLetter" />
+        <zeebe:ioMapping>
+          <zeebe:input source="=rejectionReason" target="reason" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:incoming>F17</bpmn:incoming>
+      <bpmn:incoming>F23</bpmn:incoming>
+      <bpmn:outgoing>F24</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="End_LoanRejected" name="Loan rejected">
+      <bpmn:incoming>F24</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:serviceTask id="Task_RequestMissingDocuments" name="Request missing documents">
+      <bpmn:documentation>Letter MISSING_DOCUMENTS_REQUESTED to the customer, naming the missing document types and the reasons. The status becomes Waiting for documents and the deadline is set.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="requestMissingDocuments" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>F04</bpmn:incoming>
+      <bpmn:outgoing>F05</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <!-- Somebody registers the new documents on the case page, or nobody does and the deadline fires. -->
+    <bpmn:eventBasedGateway id="Gw_DocumentsInTime" name="Documents back in time?">
+      <bpmn:incoming>F05</bpmn:incoming>
+      <bpmn:outgoing>F06</bpmn:outgoing>
+      <bpmn:outgoing>F08</bpmn:outgoing>
+    </bpmn:eventBasedGateway>
+    <bpmn:intermediateCatchEvent id="Event_MissingDocumentsReceived" name="Missing documents received">
+      <bpmn:incoming>F06</bpmn:incoming>
+      <bpmn:outgoing>F07</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="Event_MissingDocumentsReceived_def" messageRef="Msg_MissingDocumentsReceived" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:intermediateCatchEvent id="Event_DocumentsDeadline" name="14 days">
+      <bpmn:documentation>14 days after the letter that asks for the missing documents. The moment comes from the aggregate, which takes the duration from the property loan-approval.missing-documents-within.</bpmn:documentation>
+      <bpmn:incoming>F08</bpmn:incoming>
+      <bpmn:outgoing>F09</bpmn:outgoing>
+      <bpmn:timerEventDefinition id="Event_DocumentsDeadline_def">
+        <bpmn:timeDate xsi:type="bpmn:tFormalExpression">=documentsDeadline</bpmn:timeDate>
+      </bpmn:timerEventDefinition>
+    </bpmn:intermediateCatchEvent>
+    <bpmn:serviceTask id="Task_SendClosingLetter" name="Send closing letter">
+      <bpmn:documentation>Letter LOAN_REQUEST_CLOSED_INCOMPLETE to the customer. The status becomes Incomplete.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="sendClosingLetter" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>F09</bpmn:incoming>
+      <bpmn:outgoing>F10</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="End_LoanRequestIncomplete" name="Loan request incomplete">
+      <bpmn:incoming>F10</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="F01" sourceRef="Start_LoanRequested" targetRef="Task_CallCustomer" />
+    <bpmn:sequenceFlow id="F02" sourceRef="Event_AdvisorChanged" targetRef="Task_CallCustomer" />
+    <bpmn:sequenceFlow id="F03" sourceRef="Task_CallCustomer" targetRef="Call_CheckDocuments" />
+    <bpmn:sequenceFlow id="F04" sourceRef="Event_DocumentsMissing" targetRef="Task_RequestMissingDocuments" />
+    <bpmn:sequenceFlow id="F05" sourceRef="Task_RequestMissingDocuments" targetRef="Gw_DocumentsInTime" />
+    <bpmn:sequenceFlow id="F06" sourceRef="Gw_DocumentsInTime" targetRef="Event_MissingDocumentsReceived" />
+    <bpmn:sequenceFlow id="F07" sourceRef="Event_MissingDocumentsReceived" targetRef="Call_CheckDocuments" />
+    <bpmn:sequenceFlow id="F08" sourceRef="Gw_DocumentsInTime" targetRef="Event_DocumentsDeadline" />
+    <bpmn:sequenceFlow id="F09" sourceRef="Event_DocumentsDeadline" targetRef="Task_SendClosingLetter" />
+    <bpmn:sequenceFlow id="F10" sourceRef="Task_SendClosingLetter" targetRef="End_LoanRequestIncomplete" />
+    <bpmn:sequenceFlow id="F11" sourceRef="Call_CheckDocuments" targetRef="Task_RequestCreditCheck" />
+    <bpmn:sequenceFlow id="F12" sourceRef="Task_RequestCreditCheck" targetRef="Event_CreditCheckFinished" />
+    <bpmn:sequenceFlow id="F13" sourceRef="Event_CreditCheckFinished" targetRef="Task_DetermineRiskClass" />
+    <bpmn:sequenceFlow id="F14" sourceRef="Task_DetermineRiskClass" targetRef="Task_RecordRiskClass" />
+    <bpmn:sequenceFlow id="F14R" sourceRef="Task_RecordRiskClass" targetRef="Gw_RiskClass" />
+    <bpmn:sequenceFlow id="F15" name="low" sourceRef="Gw_RiskClass" targetRef="Gw_J1">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=riskClass = "LOW"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="F16" name="medium or high" sourceRef="Gw_RiskClass" targetRef="Sub_AssessRisk">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=riskClass = "MEDIUM" or riskClass = "HIGH"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="F20" sourceRef="Sub_AssessRisk" targetRef="Task_ApproveLoan" />
+    <bpmn:sequenceFlow id="F21" sourceRef="Task_ApproveLoan" targetRef="Gw_Approved" />
+    <bpmn:sequenceFlow id="F22" name="yes" sourceRef="Gw_Approved" targetRef="Gw_J1">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=approved</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="F23" name="no" sourceRef="Gw_Approved" targetRef="Task_SendRejectionLetter" />
+    <bpmn:sequenceFlow id="F18" sourceRef="Event_HeadOfLending" targetRef="Task_InformHeadOfLending" />
+    <bpmn:sequenceFlow id="F19" sourceRef="Task_InformHeadOfLending" targetRef="End_HeadOfLendingInformed" />
+    <bpmn:sequenceFlow id="F17" name="reject" sourceRef="Gw_RiskClass" targetRef="Task_SendRejectionLetter" />
+    <bpmn:sequenceFlow id="F24" sourceRef="Task_SendRejectionLetter" targetRef="End_LoanRejected" />
+    <bpmn:sequenceFlow id="F25" sourceRef="Gw_J1" targetRef="Gw_PartnerShareNeeded" />
+    <bpmn:sequenceFlow id="F26" name="yes" sourceRef="Gw_PartnerShareNeeded" targetRef="Task_DeterminePartnerBanks">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=partnerShareNeeded</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="F27" name="no" sourceRef="Gw_PartnerShareNeeded" targetRef="Gw_J2" />
+    <bpmn:sequenceFlow id="F26A" sourceRef="Task_DeterminePartnerBanks" targetRef="Sub_GetPartnerOffer" />
+    <bpmn:sequenceFlow id="F28" sourceRef="Sub_GetPartnerOffer" targetRef="Task_ChooseBestOffer" />
+    <bpmn:sequenceFlow id="F29" sourceRef="Task_ChooseBestOffer" targetRef="Gw_OfferFound" />
+    <bpmn:sequenceFlow id="F30" name="yes" sourceRef="Gw_OfferFound" targetRef="Gw_J2">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=offerFound</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="F31" name="no" sourceRef="Gw_OfferFound" targetRef="Task_SendRejectionNoPartner" />
+    <bpmn:sequenceFlow id="F32" sourceRef="Task_SendRejectionNoPartner" targetRef="End_NoPartner" />
+    <bpmn:sequenceFlow id="F33" sourceRef="Gw_J2" targetRef="Task_AwaitInterestRates" />
+    <bpmn:sequenceFlow id="F33A" sourceRef="Task_AwaitInterestRates" targetRef="Event_InterestRatesPublished" />
+    <bpmn:sequenceFlow id="F34" sourceRef="Event_InterestRatesPublished" targetRef="Task_PrepareLoanOffer" />
+    <bpmn:sequenceFlow id="F35" sourceRef="Task_PrepareLoanOffer" targetRef="Task_SendContractForSigning" />
+    <bpmn:sequenceFlow id="F36" sourceRef="Task_SendContractForSigning" targetRef="Gw_CustomerAnswer" />
+    <bpmn:sequenceFlow id="F37" sourceRef="Gw_CustomerAnswer" targetRef="Event_ContractSigned" />
+    <bpmn:sequenceFlow id="F43" sourceRef="Event_ContractSigned" targetRef="Task_CheckContract" />
+    <bpmn:sequenceFlow id="F44" sourceRef="Task_CheckContract" targetRef="Task_SendContractCopy" />
+    <bpmn:sequenceFlow id="F45" sourceRef="Task_SendContractCopy" targetRef="Task_AwaitWithdrawalPeriod" />
+    <bpmn:sequenceFlow id="F45A" sourceRef="Task_AwaitWithdrawalPeriod" targetRef="Event_WithdrawalPeriodOver" />
+    <bpmn:sequenceFlow id="F46" sourceRef="Event_WithdrawalPeriodOver" targetRef="Task_AwaitPayoutRun" />
+    <bpmn:sequenceFlow id="F46A" sourceRef="Task_AwaitPayoutRun" targetRef="Event_NextPayoutRun" />
+    <bpmn:sequenceFlow id="F47" sourceRef="Event_NextPayoutRun" targetRef="Task_PayOutLoan" />
+    <bpmn:sequenceFlow id="F48" sourceRef="Task_PayOutLoan" targetRef="Task_RegisterLoan" />
+    <bpmn:sequenceFlow id="F49" sourceRef="Task_RegisterLoan" targetRef="End_LoanPaidOut" />
+    <bpmn:sequenceFlow id="F40" sourceRef="Gw_CustomerAnswer" targetRef="Event_OfferExpired" />
+    <bpmn:sequenceFlow id="F38" sourceRef="Gw_CustomerAnswer" targetRef="Event_ContractDeclined" />
+    <bpmn:sequenceFlow id="F39" sourceRef="Event_ContractDeclined" targetRef="End_CustomerDeclined" />
+    <bpmn:sequenceFlow id="F41" sourceRef="Event_OfferExpired" targetRef="Task_SendOfferExpiredLetter" />
+    <bpmn:sequenceFlow id="F42" sourceRef="Task_SendOfferExpiredLetter" targetRef="End_OfferExpired" />
+    <!-- Interrupting: whatever the case was doing ends at once, open tasks are closed. The reason and who withdrew are on the aggregate. -->
+    <bpmn:subProcess id="Sub_Withdraw" name="Withdraw loan request" triggeredByEvent="true">
+      <bpmn:documentation>Possible at any time until the loan is paid out. Ends the case.</bpmn:documentation>
+      <bpmn:startEvent id="W_Start" name="Withdrawal requested">
+        <bpmn:outgoing>W1</bpmn:outgoing>
+        <bpmn:messageEventDefinition id="W_Start_def" messageRef="Msg_WithdrawalRequested" />
+      </bpmn:startEvent>
+      <bpmn:serviceTask id="Task_RecordWithdrawal" name="Record withdrawal">
+        <bpmn:documentation>The status becomes Withdrawn, with the reason and who withdrew. An open envelope at the e-signature service is voided.</bpmn:documentation>
+        <bpmn:extensionElements>
+          <zeebe:taskDefinition type="recordWithdrawal" />
+        </bpmn:extensionElements>
+        <bpmn:incoming>W1</bpmn:incoming>
+        <bpmn:outgoing>W2</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:serviceTask id="Task_ConfirmWithdrawal" name="Confirm withdrawal">
+        <bpmn:documentation>The letter WITHDRAWAL_CONFIRMED to the customer, and to the partner bank if one was chosen.</bpmn:documentation>
+        <bpmn:extensionElements>
+          <zeebe:taskDefinition type="confirmWithdrawal" />
+        </bpmn:extensionElements>
+        <bpmn:incoming>W2</bpmn:incoming>
+        <bpmn:outgoing>W3</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:endEvent id="W_End" name="Loan request withdrawn">
+        <bpmn:incoming>W3</bpmn:incoming>
+      </bpmn:endEvent>
+      <bpmn:sequenceFlow id="W1" sourceRef="W_Start" targetRef="Task_RecordWithdrawal" />
+      <bpmn:sequenceFlow id="W2" sourceRef="Task_RecordWithdrawal" targetRef="Task_ConfirmWithdrawal" />
+      <bpmn:sequenceFlow id="W3" sourceRef="Task_ConfirmWithdrawal" targetRef="W_End" />
+    </bpmn:subProcess>
+  </bpmn:process>
+  <bpmn:signal id="Sig_InterestRatesPublished" name="Interest rates published" />
+  <bpmn:message id="Msg_AdvisorChanged" name="Advisor changed" />
+  <bpmn:message id="Msg_CreditCheckFinished" name="Credit check finished" />
+  <bpmn:message id="Msg_ContractSigned" name="Contract signed" />
+  <bpmn:message id="Msg_ContractDeclined" name="Contract declined" />
+  <bpmn:message id="Msg_PartnerAnswered" name="Partner answered" />
+  <bpmn:message id="Msg_MissingDocumentsReceived" name="Missing documents received" />
+  <bpmn:message id="Msg_WithdrawalRequested" name="Withdrawal requested" />
+  <bpmn:error id="Err_DocumentsMissing" name="Documents missing" errorCode="DOCUMENTS_MISSING" />
+  <bpmn:escalation id="Esc_VeryLargeLoan" name="Very large loan" escalationCode="veryLargeLoan" />
+  <bpmndi:BPMNDiagram id="Diagram_loan_approval">
+    <bpmndi:BPMNPlane id="Plane_loan_approval" bpmnElement="loan_approval">
+      <bpmndi:BPMNShape id="Start_LoanRequested_di" bpmnElement="Start_LoanRequested">
+        <dc:Bounds x="92" y="382" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="55" y="423" width="110" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_CallCustomer_di" bpmnElement="Task_CallCustomer">
+        <dc:Bounds x="160" y="360" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_AdvisorChanged_di" bpmnElement="Event_AdvisorChanged">
+        <dc:Bounds x="222" y="422" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="210" y="472" width="61" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Call_CheckDocuments_di" bpmnElement="Call_CheckDocuments">
+        <dc:Bounds x="360" y="360" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_DocumentsMissing_di" bpmnElement="Event_DocumentsMissing">
+        <dc:Bounds x="362" y="422" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="288" y="462" width="75" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_DetermineRiskClass_di" bpmnElement="Task_DetermineRiskClass">
+        <dc:Bounds x="760" y="360" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RecordRiskClass_di" bpmnElement="Task_RecordRiskClass">
+        <dc:Bounds x="900" y="360" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gw_RiskClass_di" bpmnElement="Gw_RiskClass" isMarkerVisible="true">
+        <dc:Bounds x="1040" y="375" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1037" y="351" width="56" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gw_J1_di" bpmnElement="Gw_J1" isMarkerVisible="true">
+        <dc:Bounds x="1150" y="375" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gw_PartnerShareNeeded_di" bpmnElement="Gw_PartnerShareNeeded" isMarkerVisible="true">
+        <dc:Bounds x="1240" y="375" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1222" y="337" width="86" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_DeterminePartnerBanks_di" bpmnElement="Task_DeterminePartnerBanks">
+        <dc:Bounds x="1330" y="360" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Sub_GetPartnerOffer_di" bpmnElement="Sub_GetPartnerOffer" isExpanded="true">
+        <dc:Bounds x="1470" y="240" width="560" height="320" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="PO_Start_di" bpmnElement="PO_Start">
+        <dc:Bounds x="1510" y="382" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RequestPartnerOffer_di" bpmnElement="Task_RequestPartnerOffer">
+        <dc:Bounds x="1590" y="360" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_WaitForPartnerAnswer_di" bpmnElement="Task_WaitForPartnerAnswer">
+        <dc:Bounds x="1750" y="360" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="PO_End_di" bpmnElement="PO_End">
+        <dc:Bounds x="1930" y="382" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1908" y="425" width="80" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_ReminderDue_di" bpmnElement="Event_ReminderDue">
+        <dc:Bounds x="1772" y="342" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1812" y="326" width="54" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_PartnerDeadline_di" bpmnElement="Event_PartnerDeadline">
+        <dc:Bounds x="1742" y="422" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1782" y="454" width="54" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RemindPartnerBank_di" bpmnElement="Task_RemindPartnerBank">
+        <dc:Bounds x="1840" y="260" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="PO_EndReminder_di" bpmnElement="PO_EndReminder">
+        <dc:Bounds x="1982" y="282" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1948" y="242" width="103" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RecordMissingAnswer_di" bpmnElement="Task_RecordMissingAnswer">
+        <dc:Bounds x="1840" y="470" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="PO_EndNoAnswer_di" bpmnElement="PO_EndNoAnswer">
+        <dc:Bounds x="1982" y="492" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1964" y="535" width="75" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_ChooseBestOffer_di" bpmnElement="Task_ChooseBestOffer">
+        <dc:Bounds x="2070" y="360" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gw_OfferFound_di" bpmnElement="Gw_OfferFound" isMarkerVisible="true">
+        <dc:Bounds x="2210" y="375" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2210" y="432" width="50" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SendRejectionNoPartner_di" bpmnElement="Task_SendRejectionNoPartner">
+        <dc:Bounds x="2290" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_NoPartner_di" bpmnElement="End_NoPartner">
+        <dc:Bounds x="2432" y="182" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2412" y="225" width="76" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gw_J2_di" bpmnElement="Gw_J2" isMarkerVisible="true">
+        <dc:Bounds x="2340" y="375" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_AwaitInterestRates_di" bpmnElement="Task_AwaitInterestRates">
+        <dc:Bounds x="2430" y="360" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_InterestRatesPublished_di" bpmnElement="Event_InterestRatesPublished">
+        <dc:Bounds x="2572" y="382" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2550" y="425" width="80" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_PrepareLoanOffer_di" bpmnElement="Task_PrepareLoanOffer">
+        <dc:Bounds x="2650" y="360" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SendContractForSigning_di" bpmnElement="Task_SendContractForSigning">
+        <dc:Bounds x="2790" y="360" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gw_CustomerAnswer_di" bpmnElement="Gw_CustomerAnswer">
+        <dc:Bounds x="2930" y="375" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2912" y="337" width="86" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_ContractSigned_di" bpmnElement="Event_ContractSigned">
+        <dc:Bounds x="3032" y="382" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3010" y="425" width="80" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_CheckContract_di" bpmnElement="Task_CheckContract">
+        <dc:Bounds x="3130" y="360" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SendContractCopy_di" bpmnElement="Task_SendContractCopy">
+        <dc:Bounds x="3270" y="360" width="100" height="80" />
+              </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_AwaitWithdrawalPeriod_di" bpmnElement="Task_AwaitWithdrawalPeriod">
+        <dc:Bounds x="3410" y="360" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_WithdrawalPeriodOver_di" bpmnElement="Event_WithdrawalPeriodOver">
+        <dc:Bounds x="3552" y="382" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3530" y="425" width="80" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_AwaitPayoutRun_di" bpmnElement="Task_AwaitPayoutRun">
+        <dc:Bounds x="3630" y="360" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_NextPayoutRun_di" bpmnElement="Event_NextPayoutRun">
+        <dc:Bounds x="3772" y="382" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3750" y="425" width="80" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_PayOutLoan_di" bpmnElement="Task_PayOutLoan">
+        <dc:Bounds x="3850" y="360" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RegisterLoan_di" bpmnElement="Task_RegisterLoan">
+        <dc:Bounds x="3990" y="360" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_LoanPaidOut_di" bpmnElement="End_LoanPaidOut">
+        <dc:Bounds x="4132" y="382" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="4105" y="425" width="90" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_OfferExpired_di" bpmnElement="Event_OfferExpired">
+        <dc:Bounds x="3032" y="502" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3036" y="545" width="30" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SendOfferExpiredLetter_di" bpmnElement="Task_SendOfferExpiredLetter">
+        <dc:Bounds x="3130" y="480" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_OfferExpired_di" bpmnElement="End_OfferExpired">
+        <dc:Bounds x="3272" y="502" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3257" y="545" width="66" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_ContractDeclined_di" bpmnElement="Event_ContractDeclined">
+        <dc:Bounds x="3032" y="282" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3010" y="325" width="80" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_CustomerDeclined_di" bpmnElement="End_CustomerDeclined">
+        <dc:Bounds x="3132" y="282" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="3107" y="325" width="86" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Sub_AssessRisk_di" bpmnElement="Sub_AssessRisk" isExpanded="true">
+        <dc:Bounds x="1050" y="520" width="530" height="180" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="AR_Start_di" bpmnElement="AR_Start">
+        <dc:Bounds x="1072" y="592" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gw_VeryLargeLoan_di" bpmnElement="Gw_VeryLargeLoan" isMarkerVisible="true">
+        <dc:Bounds x="1135" y="585" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_VeryLargeLoan_di" bpmnElement="Event_VeryLargeLoan">
+        <dc:Bounds x="1242" y="592" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1219" y="555" width="82" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_HeadOfLending_di" bpmnElement="Event_HeadOfLending">
+        <dc:Bounds x="1472" y="682" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1410" y="725" width="82" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_InformHeadOfLending_di" bpmnElement="Task_InformHeadOfLending">
+        <dc:Bounds x="1620" y="700" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_HeadOfLendingInformed_di" bpmnElement="End_HeadOfLendingInformed">
+        <dc:Bounds x="1782" y="722" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1766" y="765" width="68" height="42" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gw_VeryLargeLoanJoin_di" bpmnElement="Gw_VeryLargeLoanJoin" isMarkerVisible="true">
+        <dc:Bounds x="1320" y="585" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_AssessRisk_di" bpmnElement="Task_AssessRisk">
+        <dc:Bounds x="1400" y="570" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="AR_End_di" bpmnElement="AR_End">
+        <dc:Bounds x="1532" y="592" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_ApproveLoan_di" bpmnElement="Task_ApproveLoan">
+        <dc:Bounds x="1620" y="210" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gw_Approved_di" bpmnElement="Gw_Approved" isMarkerVisible="true">
+        <dc:Bounds x="1770" y="225" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1830" y="243" width="56" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SendRejectionLetter_di" bpmnElement="Task_SendRejectionLetter">
+        <dc:Bounds x="1015" y="180" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_LoanRejected_di" bpmnElement="End_LoanRejected">
+        <dc:Bounds x="1047" y="102" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1081" y="113" width="75" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RequestCreditCheck_di" bpmnElement="Task_RequestCreditCheck">
+        <dc:Bounds x="520" y="360" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_CreditCheckFinished_di" bpmnElement="Event_CreditCheckFinished">
+        <dc:Bounds x="672" y="382" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="650" y="425" width="80" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RequestMissingDocuments_di" bpmnElement="Task_RequestMissingDocuments">
+        <dc:Bounds x="470" y="500" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gw_DocumentsInTime_di" bpmnElement="Gw_DocumentsInTime">
+        <dc:Bounds x="625" y="515" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="665" y="482" width="110" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_MissingDocumentsReceived_di" bpmnElement="Event_MissingDocumentsReceived">
+        <dc:Bounds x="772" y="522" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="752.5" y="563" width="75" height="42" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_DocumentsDeadline_di" bpmnElement="Event_DocumentsDeadline">
+        <dc:Bounds x="632" y="632" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="565" y="634" width="61" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SendClosingLetter_di" bpmnElement="Task_SendClosingLetter">
+        <dc:Bounds x="720" y="610" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_LoanRequestIncomplete_di" bpmnElement="End_LoanRequestIncomplete">
+        <dc:Bounds x="882" y="632" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="852" y="673" width="96" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F01_di" bpmnElement="F01">
+        <di:waypoint x="128" y="400" />
+        <di:waypoint x="160" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F02_di" bpmnElement="F02">
+        <di:waypoint x="240" y="458" />
+        <di:waypoint x="240" y="470" />
+        <di:waypoint x="180" y="470" />
+        <di:waypoint x="180" y="440" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F03_di" bpmnElement="F03">
+        <di:waypoint x="260" y="400" />
+        <di:waypoint x="360" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F04_di" bpmnElement="F04">
+        <di:waypoint x="380" y="458" />
+        <di:waypoint x="380" y="540" />
+        <di:waypoint x="470" y="540" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F05_di" bpmnElement="F05">
+        <di:waypoint x="570" y="540" />
+        <di:waypoint x="625" y="540" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F06_di" bpmnElement="F06">
+        <di:waypoint x="675" y="540" />
+        <di:waypoint x="772" y="540" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F07_di" bpmnElement="F07">
+        <di:waypoint x="790" y="522" />
+        <di:waypoint x="790" y="470" />
+        <di:waypoint x="440" y="470" />
+        <di:waypoint x="440" y="440" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F08_di" bpmnElement="F08">
+        <di:waypoint x="650" y="565" />
+        <di:waypoint x="650" y="632" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F09_di" bpmnElement="F09">
+        <di:waypoint x="668" y="650" />
+        <di:waypoint x="720" y="650" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F10_di" bpmnElement="F10">
+        <di:waypoint x="820" y="650" />
+        <di:waypoint x="882" y="650" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F11_di" bpmnElement="F11">
+        <di:waypoint x="460" y="400" />
+        <di:waypoint x="520" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F12_di" bpmnElement="F12">
+        <di:waypoint x="620" y="400" />
+        <di:waypoint x="672" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F13_di" bpmnElement="F13">
+        <di:waypoint x="708" y="400" />
+        <di:waypoint x="760" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F14_di" bpmnElement="F14">
+        <di:waypoint x="860" y="400" />
+        <di:waypoint x="900" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F14R_di" bpmnElement="F14R">
+        <di:waypoint x="1000" y="400" />
+        <di:waypoint x="1040" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F15_di" bpmnElement="F15">
+        <di:waypoint x="1090" y="400" />
+        <di:waypoint x="1150" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="A1_di" bpmnElement="A1">
+        <di:waypoint x="1108" y="610" />
+        <di:waypoint x="1135" y="610" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="A3_di" bpmnElement="A3">
+        <di:waypoint x="1185" y="610" />
+        <di:waypoint x="1242" y="610" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="A4_di" bpmnElement="A4">
+        <di:waypoint x="1278" y="610" />
+        <di:waypoint x="1320" y="610" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="A5_di" bpmnElement="A5">
+        <di:waypoint x="1160" y="635" />
+        <di:waypoint x="1160" y="670" />
+        <di:waypoint x="1345" y="670" />
+        <di:waypoint x="1345" y="635" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="A2_di" bpmnElement="A2">
+        <di:waypoint x="1370" y="610" />
+        <di:waypoint x="1400" y="610" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="A6_di" bpmnElement="A6">
+        <di:waypoint x="1500" y="610" />
+        <di:waypoint x="1532" y="610" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F20_di" bpmnElement="F20">
+        <di:waypoint x="1580" y="610" />
+        <di:waypoint x="1600" y="610" />
+        <di:waypoint x="1600" y="250" />
+        <di:waypoint x="1620" y="250" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F21_di" bpmnElement="F21">
+        <di:waypoint x="1720" y="250" />
+        <di:waypoint x="1770" y="250" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F22_di" bpmnElement="F22">
+        <di:waypoint x="1795" y="275" />
+        <di:waypoint x="1795" y="300" />
+        <di:waypoint x="1175" y="300" />
+        <di:waypoint x="1175" y="375" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1801" y="293" width="18" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F23_di" bpmnElement="F23">
+        <di:waypoint x="1795" y="225" />
+        <di:waypoint x="1795" y="200" />
+        <di:waypoint x="1115" y="200" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1801" y="203" width="15" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F16_di" bpmnElement="F16">
+        <di:waypoint x="1065" y="425" />
+        <di:waypoint x="1065" y="520" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F17_di" bpmnElement="F17">
+        <di:waypoint x="1065" y="375" />
+        <di:waypoint x="1065" y="260" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F24_di" bpmnElement="F24">
+        <di:waypoint x="1065" y="180" />
+        <di:waypoint x="1065" y="138" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F25_di" bpmnElement="F25">
+        <di:waypoint x="1200" y="400" />
+        <di:waypoint x="1240" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F26_di" bpmnElement="F26">
+        <di:waypoint x="1290" y="400" />
+        <di:waypoint x="1330" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F26A_di" bpmnElement="F26A">
+        <di:waypoint x="1430" y="400" />
+        <di:waypoint x="1470" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="P1_di" bpmnElement="P1">
+        <di:waypoint x="1546" y="400" />
+        <di:waypoint x="1590" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="P2_di" bpmnElement="P2">
+        <di:waypoint x="1690" y="400" />
+        <di:waypoint x="1750" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="P3_di" bpmnElement="P3">
+        <di:waypoint x="1850" y="400" />
+        <di:waypoint x="1930" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="P4_di" bpmnElement="P4">
+        <di:waypoint x="1790" y="342" />
+        <di:waypoint x="1790" y="300" />
+        <di:waypoint x="1840" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="P5_di" bpmnElement="P5">
+        <di:waypoint x="1940" y="300" />
+        <di:waypoint x="1982" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="P6_di" bpmnElement="P6">
+        <di:waypoint x="1760" y="458" />
+        <di:waypoint x="1760" y="510" />
+        <di:waypoint x="1840" y="510" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="P7_di" bpmnElement="P7">
+        <di:waypoint x="1940" y="510" />
+        <di:waypoint x="1982" y="510" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F28_di" bpmnElement="F28">
+        <di:waypoint x="2030" y="400" />
+        <di:waypoint x="2070" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F29_di" bpmnElement="F29">
+        <di:waypoint x="2170" y="400" />
+        <di:waypoint x="2210" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F30_di" bpmnElement="F30">
+        <di:waypoint x="2260" y="400" />
+        <di:waypoint x="2340" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F31_di" bpmnElement="F31">
+        <di:waypoint x="2235" y="375" />
+        <di:waypoint x="2235" y="200" />
+        <di:waypoint x="2290" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F32_di" bpmnElement="F32">
+        <di:waypoint x="2390" y="200" />
+        <di:waypoint x="2432" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F27_di" bpmnElement="F27">
+        <di:waypoint x="1265" y="425" />
+        <di:waypoint x="1265" y="500" />
+        <di:waypoint x="2365" y="500" />
+        <di:waypoint x="2365" y="425" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F33_di" bpmnElement="F33">
+        <di:waypoint x="2390" y="400" />
+        <di:waypoint x="2430" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F33A_di" bpmnElement="F33A">
+        <di:waypoint x="2530" y="400" />
+        <di:waypoint x="2572" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F34_di" bpmnElement="F34">
+        <di:waypoint x="2608" y="400" />
+        <di:waypoint x="2650" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F35_di" bpmnElement="F35">
+        <di:waypoint x="2750" y="400" />
+        <di:waypoint x="2790" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F36_di" bpmnElement="F36">
+        <di:waypoint x="2890" y="400" />
+        <di:waypoint x="2930" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F37_di" bpmnElement="F37">
+        <di:waypoint x="2980" y="400" />
+        <di:waypoint x="3032" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F43_di" bpmnElement="F43">
+        <di:waypoint x="3068" y="400" />
+        <di:waypoint x="3130" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F44_di" bpmnElement="F44">
+        <di:waypoint x="3230" y="400" />
+        <di:waypoint x="3270" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F45_di" bpmnElement="F45">
+        <di:waypoint x="3370" y="400" />
+        <di:waypoint x="3410" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F45A_di" bpmnElement="F45A">
+        <di:waypoint x="3510" y="400" />
+        <di:waypoint x="3552" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F46_di" bpmnElement="F46">
+        <di:waypoint x="3588" y="400" />
+        <di:waypoint x="3630" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F46A_di" bpmnElement="F46A">
+        <di:waypoint x="3730" y="400" />
+        <di:waypoint x="3772" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F47_di" bpmnElement="F47">
+        <di:waypoint x="3808" y="400" />
+        <di:waypoint x="3850" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F48_di" bpmnElement="F48">
+        <di:waypoint x="3950" y="400" />
+        <di:waypoint x="3990" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F49_di" bpmnElement="F49">
+        <di:waypoint x="4090" y="400" />
+        <di:waypoint x="4132" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F40_di" bpmnElement="F40">
+        <di:waypoint x="2955" y="425" />
+        <di:waypoint x="2955" y="520" />
+        <di:waypoint x="3032" y="520" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F38_di" bpmnElement="F38">
+        <di:waypoint x="2955" y="375" />
+        <di:waypoint x="2955" y="300" />
+        <di:waypoint x="3032" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F39_di" bpmnElement="F39">
+        <di:waypoint x="3068" y="300" />
+        <di:waypoint x="3132" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F41_di" bpmnElement="F41">
+        <di:waypoint x="3068" y="520" />
+        <di:waypoint x="3130" y="520" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F42_di" bpmnElement="F42">
+        <di:waypoint x="3230" y="520" />
+        <di:waypoint x="3272" y="520" />
+      </bpmndi:BPMNEdge>
+          <bpmndi:BPMNEdge id="F18_di" bpmnElement="F18">
+        <di:waypoint x="1490" y="718" />
+        <di:waypoint x="1490" y="740" />
+        <di:waypoint x="1620" y="740" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F19_di" bpmnElement="F19">
+        <di:waypoint x="1720" y="740" />
+        <di:waypoint x="1782" y="740" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="Sub_Withdraw_di" bpmnElement="Sub_Withdraw" isExpanded="true">
+        <dc:Bounds x="180" y="880" width="560" height="130" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_Start_di" bpmnElement="W_Start">
+        <dc:Bounds x="222" y="922" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="199" y="963" width="82" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RecordWithdrawal_di" bpmnElement="Task_RecordWithdrawal">
+        <dc:Bounds x="310" y="900" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_ConfirmWithdrawal_di" bpmnElement="Task_ConfirmWithdrawal">
+        <dc:Bounds x="450" y="900" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="W_End_di" bpmnElement="W_End">
+        <dc:Bounds x="622" y="922" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="592" y="963" width="96" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="W1_di" bpmnElement="W1">
+        <di:waypoint x="258" y="940" />
+        <di:waypoint x="310" y="940" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="W2_di" bpmnElement="W2">
+        <di:waypoint x="410" y="940" />
+        <di:waypoint x="450" y="940" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="W3_di" bpmnElement="W3">
+        <di:waypoint x="550" y="940" />
+        <di:waypoint x="622" y="940" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

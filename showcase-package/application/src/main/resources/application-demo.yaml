@@ -1,0 +1,27 @@
+# The durations of the business rules for a demo: every wait runs in seconds, not days. Add the
+# profile to the start, for example
+#
+#   java -jar application/target/showcase-application.jar --spring.profiles.include=demo
+#
+# or set SPRING_PROFILES_INCLUDE=demo. This is the one place for the durations of a demo. Each
+# key is explained at the property, in LoanApprovalProperties and LoanMaintenanceProperties, with
+# the value the bank runs on in brackets here. A case which has started keeps the value it started
+# with, so restart the service to change a duration.
+loan-approval:
+  # The customer may sign for 2 minutes (14 days).
+  offer-valid-for: PT2M
+  # The withdrawal period is 10 seconds, 20 seconds for a large loan (14 and 28 days).
+  withdrawal-period: PT10S
+  large-loan-withdrawal-period: PT20S
+  # The payout runs every 10 seconds (every working day at 16:00).
+  payout-run-cron: "*/10 * * * * *"
+  # The customer has 2 minutes to hand in missing documents (14 days).
+  missing-documents-within: PT2M
+  # The agency has 10 seconds to answer, then the risk team rates manually (2 days).
+  agency-answer-within: PT10S
+  # A partner bank is reminded after 10 seconds and given up after 25 seconds (2 and 3 days).
+  partner-reminder-after: PT10S
+  partner-answer-within: PT25S
+loan-maintenance:
+  # The scheduled portfolio review starts at the full ten minutes (the first of a month, 06:00).
+  portfolio-review-cron: "0 0/10 * * * ?"

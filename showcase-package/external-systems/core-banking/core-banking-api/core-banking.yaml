@@ -1,0 +1,315 @@
+openapi: 3.1.0
+info:
+  title: Core banking
+  version: 1.0.0
+  description: |
+    The bank's own core banking system. It holds the customers, their current accounts and their
+    loan accounts. The service reads customer data from it, opens and pays out loan accounts and
+    sets overdraft limits. All calls are synchronous.
+servers:
+  - url: https://core-banking.bank.example/api/v3
+security:
+  - oauth2: [customers.read, loans.write, accounts.write]
+paths:
+  /customers/{customerNumber}:
+    get:
+      operationId: getCustomer
+      summary: Read a customer
+      parameters:
+        - $ref: '#/components/parameters/CustomerNumber'
+      responses:
+        '200':
+          description: The customer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Customer'
+              example:
+                customerNumber: C-100001
+                firstName: Jane
+                lastName: Roe
+                dateOfBirth: '1985-04-12'
+                phone: '+43 1 5550 1001'
+                email: jane.roe@example.org
+                preferredLanguage: en
+                address:
+                  street: Lindengasse 12
+                  postalCode: '1070'
+                  city: Vienna
+                  country: AT
+                advisor: alice
+                currentAccounts:
+                  - iban: AT611904300234573201
+                    overdraftLimit: 0.00
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /loans:
+    post:
+      operationId: payOutLoan
+      summary: Open a loan account and pay the loan out to the customer's current account
+      description: |
+        A second call with the same `loanRequestNumber` opens no second account. It answers 200
+        with the loan account of the first call.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoanPayout'
+            example:
+              loanRequestNumber: LR-2026-000123
+              customerNumber: C-100001
+              amount: 25000.00
+              currency: EUR
+              termMonths: 60
+              interestRatePercent: 5.40
+              monthlyInstalment: 476.38
+              payoutIban: AT611904300234573201
+              partnerBankId: null
+      responses:
+        '201':
+          description: The loan account is open and the money is paid out.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanAccount'
+              example:
+                loanAccountNumber: LA-0004471182
+                loanRequestNumber: LR-2026-000123
+                paidOutAt: '2026-12-15T16:00:12+01:00'
+        '200':
+          description: The loan was paid out before. Nothing was paid twice.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanAccount'
+              example:
+                loanAccountNumber: LA-0004471182
+                loanRequestNumber: LR-2026-000123
+                paidOutAt: '2026-12-15T16:00:12+01:00'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /current-accounts/{iban}/overdraft-limit:
+    put:
+      operationId: setOverdraftLimit
+      summary: Set the overdraft limit of a current account
+      description: Setting the same limit again with the same reference does nothing.
+      parameters:
+        - name: iban
+          in: path
+          required: true
+          schema:
+            type: string
+          example: AT611904300234573201
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OverdraftLimit'
+            example:
+              limit: 1500.00
+              currency: EUR
+              reference: OD-2026-000042
+      responses:
+        '200':
+          description: The limit is set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OverdraftLimitSet'
+              example:
+                iban: AT611904300234573201
+                limit: 1500.00
+                currency: EUR
+                reference: OD-2026-000042
+                setAt: '2026-11-19T11:20:00+01:00'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+components:
+  securitySchemes:
+    oauth2:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: https://login.bank.example/oauth2/token
+          scopes:
+            customers.read: read customers
+            loans.write: open and pay out loan accounts
+            accounts.write: change current accounts
+  parameters:
+    CustomerNumber:
+      name: customerNumber
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^C-[0-9]{6}$'
+      example: C-100001
+  responses:
+    BadRequest:
+      description: The request is not valid.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Invalid request
+            status: 400
+            detail: The IBAN does not belong to the customer.
+    NotFound:
+      description: The customer or the account does not exist.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Not found
+            status: 404
+            detail: Customer C-100099 does not exist.
+    Unavailable:
+      description: Core banking is not available, for example during the end-of-day run. Try again later.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Service unavailable
+            status: 503
+            detail: End-of-day processing until 22:30.
+  schemas:
+    Customer:
+      type: object
+      required: [customerNumber, firstName, lastName, dateOfBirth, phone, email, preferredLanguage, address, advisor, currentAccounts]
+      properties:
+        customerNumber:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        dateOfBirth:
+          type: string
+          format: date
+        phone:
+          type: string
+        email:
+          type: string
+          format: email
+        preferredLanguage:
+          type: string
+          enum: [en, de]
+        address:
+          type: object
+          required: [street, postalCode, city, country]
+          properties:
+            street:
+              type: string
+            postalCode:
+              type: string
+            city:
+              type: string
+            country:
+              type: string
+        advisor:
+          type: string
+          description: The user name of the customer's advisor.
+        currentAccounts:
+          type: array
+          items:
+            type: object
+            required: [iban, overdraftLimit]
+            properties:
+              iban:
+                type: string
+              overdraftLimit:
+                type: number
+    LoanPayout:
+      type: object
+      required: [loanRequestNumber, customerNumber, amount, currency, termMonths, interestRatePercent, monthlyInstalment, payoutIban]
+      properties:
+        loanRequestNumber:
+          type: string
+        customerNumber:
+          type: string
+        amount:
+          type: number
+        currency:
+          type: string
+          enum: [EUR]
+        termMonths:
+          type: integer
+        interestRatePercent:
+          type: number
+        monthlyInstalment:
+          type: number
+        payoutIban:
+          type: string
+        partnerBankId:
+          type: [string, 'null']
+          enum: [PB-NORTH, PB-SOUTH, PB-EAST, null]
+          description: The partner bank that takes half of the loan, or null.
+    LoanAccount:
+      type: object
+      required: [loanAccountNumber, loanRequestNumber, paidOutAt]
+      properties:
+        loanAccountNumber:
+          type: string
+        loanRequestNumber:
+          type: string
+        paidOutAt:
+          type: string
+          format: date-time
+    OverdraftLimit:
+      type: object
+      required: [limit, currency, reference]
+      properties:
+        limit:
+          type: number
+          minimum: 0
+        currency:
+          type: string
+          enum: [EUR]
+        reference:
+          type: string
+          description: The overdraft request number.
+    OverdraftLimitSet:
+      type: object
+      required: [iban, limit, currency, reference, setAt]
+      properties:
+        iban:
+          type: string
+        limit:
+          type: number
+        currency:
+          type: string
+        reference:
+          type: string
+        setAt:
+          type: string
+          format: date-time
+    Problem:
+      type: object
+      description: Problem details as in RFC 9457.
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string

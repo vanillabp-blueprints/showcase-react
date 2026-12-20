@@ -1,0 +1,175 @@
+openapi: 3.1.0
+info:
+  title: E-signature service callback
+  version: 1.0.0
+  description: The callback of the E-signature service, offered by the bank. Taken from the callbacks
+    of the API of the system.
+servers:
+- url: https://loans.bank.example/callbacks/e-signature
+paths:
+  /:
+    post:
+      operationId: envelopeCompleted
+      summary: The signer signed or declined (offered by the bank)
+      description: 'The bank answers 204 when it has taken the event, also for a repeated event. It
+
+        answers 404 when it does not know the envelope.
+
+        '
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnvelopeEvent'
+            examples:
+              signed:
+                value:
+                  envelopeId: ENV-9f2c41
+                  documentReference: LR-2026-000123-CONTRACT-1
+                  event: SIGNED
+                  occurredAt: '2026-11-21T18:02:11+01:00'
+              declined:
+                value:
+                  envelopeId: ENV-9f2c41
+                  documentReference: LR-2026-000123-CONTRACT-1
+                  event: DECLINED
+                  occurredAt: '2026-11-21T18:02:11+01:00'
+                  declineReason: I found a better offer.
+      responses:
+        '204':
+          description: The bank has taken the event.
+        '404':
+          description: The bank does not know the envelope.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Unknown envelope
+                status: 404
+                detail: No contract waits for envelope ENV-9f2c41.
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    EnvelopeId:
+      name: envelopeId
+      in: path
+      required: true
+      schema:
+        type: string
+      example: ENV-9f2c41
+  responses:
+    NotFound:
+      description: The envelope does not exist.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Not found
+            status: 404
+            detail: Envelope ENV-9f2c41 does not exist.
+  schemas:
+    EnvelopeRequest:
+      type: object
+      required:
+      - documentReference
+      - title
+      - documentPdfBase64
+      - signer
+      - expiresAt
+      - callbackUrl
+      properties:
+        documentReference:
+          type: string
+          description: The bank's reference of this contract.
+        title:
+          type: string
+        documentPdfBase64:
+          type: string
+          contentEncoding: base64
+        signer:
+          $ref: '#/components/schemas/Signer'
+        expiresAt:
+          type: string
+          format: date-time
+          description: After this moment the signer can no longer sign.
+        callbackUrl:
+          type: string
+          format: uri
+    Signer:
+      type: object
+      required:
+      - name
+      - email
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        language:
+          type: string
+          enum:
+          - en
+          - de
+          default: en
+    Envelope:
+      type: object
+      required:
+      - envelopeId
+      - documentReference
+      - status
+      properties:
+        envelopeId:
+          type: string
+        documentReference:
+          type: string
+        status:
+          type: string
+          enum:
+          - SENT
+          - SIGNED
+          - DECLINED
+          - VOIDED
+          - EXPIRED
+    EnvelopeEvent:
+      type: object
+      required:
+      - envelopeId
+      - documentReference
+      - event
+      - occurredAt
+      properties:
+        envelopeId:
+          type: string
+        documentReference:
+          type: string
+        event:
+          type: string
+          enum:
+          - SIGNED
+          - DECLINED
+        occurredAt:
+          type: string
+          format: date-time
+        declineReason:
+          type: string
+    Problem:
+      type: object
+      description: Problem details as in RFC 9457.
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string

@@ -1,0 +1,28 @@
+# Only what is truly cross-cutting belongs here. Everything a workflow module needs is in its own
+# file (loan-approval/loan-approval.yaml and loan-maintenance/loan-maintenance.yaml inside the
+# module JARs).
+server:
+  # The Business Cockpit listens on 8080 and the simulator on 8079.
+  port: 8090
+spring:
+  profiles:
+    # Two choices, each a profile. The BPMS is chosen by the Maven profile: the build replaces
+    # the placeholder with its name, so 'application-<bpms>.yaml' is loaded. The systems around
+    # the application are chosen by 'external-systems': 'local' (the default) points every
+    # adapter at the simulator, 'real' at the real systems. Switch with the environment
+    # variable EXTERNAL_SYSTEMS=real. Tests get both values as a system property.
+    active: "@bpms@,${external-systems:local}"
+  datasource:
+    url: jdbc:h2:mem:showcase;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+  jpa:
+    # No database session stays open while a response is written, so every read of an
+    # aggregate happens inside a transaction of the service. Set on purpose, because Spring
+    # Boot warns at every start while it is not set.
+    open-in-view: false
+    hibernate:
+      ddl-auto: create-drop
+logging:
+  level:
+    com.acme.bank: INFO

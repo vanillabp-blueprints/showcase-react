@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="Definitions_risk_class" name="Risk class" namespace="http://camunda.org/schema/1.0/dmn">
+  <!-- Decision table 5.3 of the business requirement. A row is a range of the credit score (0 to
+       1000, higher is better), a column a range of the amount in euro. The first rule which fits
+       decides. The last rule has no condition: a score or an amount nobody listed, and so a
+       score below 400, is REJECT, the class which commits to nothing. The business changes the
+       numbers and the classes in this file, not the code. -->
+  <decision id="risk_class" name="Determine risk class">
+    <decisionTable id="DecisionTable_risk_class" hitPolicy="FIRST">
+      <input id="Input_score" label="Credit score">
+        <inputExpression id="InputExpression_score" typeRef="number">
+          <text>score</text>
+        </inputExpression>
+      </input>
+      <input id="Input_amount" label="Amount in euro">
+        <inputExpression id="InputExpression_amount" typeRef="number">
+          <text>amountInEuro</text>
+        </inputExpression>
+      </input>
+      <output id="Output_riskClass" label="Risk class" name="riskClass" typeRef="string" />
+      <rule id="Rule_1">
+        <inputEntry id="Score_1">
+          <text>[750..1000]</text>
+        </inputEntry>
+        <inputEntry id="Amount_1">
+          <text>&lt; 10000</text>
+        </inputEntry>
+        <outputEntry id="Out_1">
+          <text>"LOW"</text>
+        </outputEntry>
+      </rule>
+      <rule id="Rule_2">
+        <inputEntry id="Score_2">
+          <text>[750..1000]</text>
+        </inputEntry>
+        <inputEntry id="Amount_2">
+          <text>[10000..100000)</text>
+        </inputEntry>
+        <outputEntry id="Out_2">
+          <text>"LOW"</text>
+        </outputEntry>
+      </rule>
+      <rule id="Rule_3">
+        <inputEntry id="Score_3">
+          <text>[750..1000]</text>
+        </inputEntry>
+        <inputEntry id="Amount_3">
+          <text>&gt;= 100000</text>
+        </inputEntry>
+        <outputEntry id="Out_3">
+          <text>"MEDIUM"</text>
+        </outputEntry>
+      </rule>
+      <rule id="Rule_4">
+        <inputEntry id="Score_4">
+          <text>[600..749]</text>
+        </inputEntry>
+        <inputEntry id="Amount_4">
+          <text>&lt; 10000</text>
+        </inputEntry>
+        <outputEntry id="Out_4">
+          <text>"LOW"</text>
+        </outputEntry>
+      </rule>
+      <rule id="Rule_5">
+        <inputEntry id="Score_5">
+          <text>[600..749]</text>
+        </inputEntry>
+        <inputEntry id="Amount_5">
+          <text>[10000..100000)</text>
+        </inputEntry>
+        <outputEntry id="Out_5">
+          <text>"MEDIUM"</text>
+        </outputEntry>
+      </rule>
+      <rule id="Rule_6">
+        <inputEntry id="Score_6">
+          <text>[600..749]</text>
+        </inputEntry>
+        <inputEntry id="Amount_6">
+          <text>&gt;= 100000</text>
+        </inputEntry>
+        <outputEntry id="Out_6">
+          <text>"HIGH"</text>
+        </outputEntry>
+      </rule>
+      <rule id="Rule_7">
+        <inputEntry id="Score_7">
+          <text>[400..599]</text>
+        </inputEntry>
+        <inputEntry id="Amount_7">
+          <text>&lt; 10000</text>
+        </inputEntry>
+        <outputEntry id="Out_7">
+          <text>"MEDIUM"</text>
+        </outputEntry>
+      </rule>
+      <rule id="Rule_8">
+        <inputEntry id="Score_8">
+          <text>[400..599]</text>
+        </inputEntry>
+        <inputEntry id="Amount_8">
+          <text>[10000..100000)</text>
+        </inputEntry>
+        <outputEntry id="Out_8">
+          <text>"HIGH"</text>
+        </outputEntry>
+      </rule>
+      <rule id="Rule_9">
+        <inputEntry id="Score_9">
+          <text>[400..599]</text>
+        </inputEntry>
+        <inputEntry id="Amount_9">
+          <text>&gt;= 100000</text>
+        </inputEntry>
+        <outputEntry id="Out_9">
+          <text>"HIGH"</text>
+        </outputEntry>
+      </rule>
+      <rule id="Rule_10">
+        <inputEntry id="Score_10">
+          <text></text>
+        </inputEntry>
+        <inputEntry id="Amount_10">
+          <text></text>
+        </inputEntry>
+        <outputEntry id="Out_10">
+          <text>"REJECT"</text>
+        </outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+</definitions>

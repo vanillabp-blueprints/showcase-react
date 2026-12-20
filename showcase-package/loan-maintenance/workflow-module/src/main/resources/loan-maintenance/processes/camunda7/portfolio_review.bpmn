@@ -1,0 +1,269 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_portfolio_review" targetNamespace="https://example.org/business-models">
+  <bpmn:process id="portfolio_review" name="Portfolio review" isExecutable="true" camunda:historyTimeToLive="P30D">
+    <bpmn:documentation>Reviews loans that were paid out earlier. A review starts on a schedule or when a risk manager asks for one. Every selected loan gets a fresh credit check. Loans whose score fell get a review by the risk team.</bpmn:documentation>
+    <bpmn:startEvent id="Start_ReviewIsDue" name="Review is due">
+      <bpmn:documentation>First day of every month at 06:00. The cycle is a cron expression of the property loan-maintenance.portfolio-review-cron, read from the bean portfolioReviewSchedule when the model is deployed. The BPMS counts in the time zone of the application, which is the time of Vienna.</bpmn:documentation>
+      <bpmn:outgoing>F1</bpmn:outgoing>
+      <bpmn:timerEventDefinition id="Start_ReviewIsDue_def">
+        <bpmn:timeCycle xsi:type="bpmn:tFormalExpression">${portfolioReviewSchedule.cron}</bpmn:timeCycle>
+      </bpmn:timerEventDefinition>
+    </bpmn:startEvent>
+    <bpmn:startEvent id="Start_ReviewRequested" name="Portfolio review requested">
+      <bpmn:documentation>A risk manager starts a review from the cockpit header.</bpmn:documentation>
+      <bpmn:outgoing>F2</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="Start_ReviewRequested_def" messageRef="Msg_ReviewRequested" />
+    </bpmn:startEvent>
+    <bpmn:serviceTask id="Task_SelectLoans" name="Select loans for review" camunda:expression="${selectLoans}">
+      <bpmn:documentation>The loans of the rule of requirement 9.3. A register without a loan which is due ends the review with the status Nothing to review.</bpmn:documentation>
+      <bpmn:incoming>F1</bpmn:incoming>
+      <bpmn:incoming>F2</bpmn:incoming>
+      <bpmn:outgoing>F3</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="Gw_AnyLoans" name="Any loans to review?" default="F5">
+      <bpmn:incoming>F3</bpmn:incoming>
+      <bpmn:outgoing>F4</bpmn:outgoing>
+      <bpmn:outgoing>F5</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="End_NothingToReview" name="Nothing to review">
+      <bpmn:incoming>F5</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:subProcess id="Sub_ReviewLoan" name="Review loan">
+      <bpmn:documentation>Runs once for every selected loan, all loans at the same time.</bpmn:documentation>
+      <bpmn:incoming>F4</bpmn:incoming>
+      <bpmn:outgoing>F6</bpmn:outgoing>
+      <bpmn:multiInstanceLoopCharacteristics camunda:collection="${loanAccountNumbers}" camunda:elementVariable="loanAccountNumber" />
+      <bpmn:startEvent id="S_Start">
+        <bpmn:outgoing>S1</bpmn:outgoing>
+      </bpmn:startEvent>
+      <bpmn:sendTask id="Task_RequestCreditCheck" name="Request credit check" camunda:expression="${requestCreditCheck}">
+        <bpmn:documentation>Asks the module loan-approval for a credit check of the customer of this loan. The question names the review, the loan account and the customer. The kind of case is PORTFOLIO_REVIEW, so the agency is told PORTFOLIO_MONITORING.</bpmn:documentation>
+        <bpmn:incoming>S1</bpmn:incoming>
+        <bpmn:outgoing>S2</bpmn:outgoing>
+      </bpmn:sendTask>
+      <!-- All runs wait for the same message, so each keeps its loan account in the local variable which VanillaBP compares with the correlation id of the message. -->
+      <bpmn:intermediateCatchEvent id="Event_CreditCheckFinished" name="Credit check finished">
+        <bpmn:documentation>The new score of this loan arrives. The loan account is the correlation id.</bpmn:documentation>
+        <bpmn:extensionElements>
+          <camunda:inputOutput>
+            <camunda:inputParameter name="portfolio_review-Credit check finished">${loanAccountNumber}</camunda:inputParameter>
+          </camunda:inputOutput>
+        </bpmn:extensionElements>
+        <bpmn:incoming>S2</bpmn:incoming>
+        <bpmn:outgoing>S3</bpmn:outgoing>
+        <bpmn:messageEventDefinition id="Event_CreditCheckFinished_def" messageRef="Msg_CreditCheckFinished" />
+      </bpmn:intermediateCatchEvent>
+      <bpmn:exclusiveGateway id="Gw_LoanAtRisk" name="Loan at risk?" default="S5">
+        <bpmn:documentation>Yes when the new score is below 500, or 100 points or more below the last known score. The module decides when the score arrives and lists the loans at risk; no value for this loan takes the path which commits to nothing.</bpmn:documentation>
+        <bpmn:incoming>S3</bpmn:incoming>
+        <bpmn:outgoing>S4</bpmn:outgoing>
+        <bpmn:outgoing>S5</bpmn:outgoing>
+      </bpmn:exclusiveGateway>
+      <bpmn:userTask id="Task_AssessLoanAtRisk" name="Assess loan at risk" camunda:formKey="assessLoanAtRisk">
+        <bpmn:documentation>A risk analyst decides what to do with the loan: no action, put on the watch list, or take off it. Due 5 days after the task opens.</bpmn:documentation>
+        <bpmn:incoming>S4</bpmn:incoming>
+        <bpmn:outgoing>S6</bpmn:outgoing>
+      </bpmn:userTask>
+      <bpmn:exclusiveGateway id="Gw_Merge">
+        <bpmn:incoming>S5</bpmn:incoming>
+        <bpmn:incoming>S6</bpmn:incoming>
+        <bpmn:outgoing>S7</bpmn:outgoing>
+      </bpmn:exclusiveGateway>
+      <bpmn:serviceTask id="Task_RecordReviewResult" name="Record review result" camunda:expression="${recordReviewResult}">
+        <bpmn:documentation>Writes the review date, the new score and the watch list flag into the register.</bpmn:documentation>
+        <bpmn:incoming>S7</bpmn:incoming>
+        <bpmn:outgoing>S8</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:endEvent id="S_End" name="Loan reviewed">
+        <bpmn:incoming>S8</bpmn:incoming>
+      </bpmn:endEvent>
+      <bpmn:sequenceFlow id="S1" sourceRef="S_Start" targetRef="Task_RequestCreditCheck" />
+      <bpmn:sequenceFlow id="S2" sourceRef="Task_RequestCreditCheck" targetRef="Event_CreditCheckFinished" />
+      <bpmn:sequenceFlow id="S3" sourceRef="Event_CreditCheckFinished" targetRef="Gw_LoanAtRisk" />
+      <bpmn:sequenceFlow id="S4" name="yes" sourceRef="Gw_LoanAtRisk" targetRef="Task_AssessLoanAtRisk">
+        <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${atRiskLoanAccountNumbers.contains(loanAccountNumber)}</bpmn:conditionExpression>
+      </bpmn:sequenceFlow>
+      <bpmn:sequenceFlow id="S5" name="no" sourceRef="Gw_LoanAtRisk" targetRef="Gw_Merge" />
+      <bpmn:sequenceFlow id="S6" sourceRef="Task_AssessLoanAtRisk" targetRef="Gw_Merge" />
+      <bpmn:sequenceFlow id="S7" sourceRef="Gw_Merge" targetRef="Task_RecordReviewResult" />
+      <bpmn:sequenceFlow id="S8" sourceRef="Task_RecordReviewResult" targetRef="S_End" />
+    </bpmn:subProcess>
+    <bpmn:serviceTask id="Task_SendReviewReport" name="Send review report" camunda:expression="${sendReviewReport}">
+      <bpmn:documentation>Mail PORTFOLIO_REVIEW_REPORT to the mailbox RISK_MANAGERS with the counts of the review and the loans at risk. The review gets the status Finished.</bpmn:documentation>
+      <bpmn:incoming>F6</bpmn:incoming>
+      <bpmn:outgoing>F7</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="End_PortfolioReviewed" name="Portfolio reviewed">
+      <bpmn:documentation>Status Finished.</bpmn:documentation>
+      <bpmn:incoming>F7</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="F1" sourceRef="Start_ReviewIsDue" targetRef="Task_SelectLoans" />
+    <bpmn:sequenceFlow id="F2" sourceRef="Start_ReviewRequested" targetRef="Task_SelectLoans" />
+    <bpmn:sequenceFlow id="F3" sourceRef="Task_SelectLoans" targetRef="Gw_AnyLoans" />
+    <bpmn:sequenceFlow id="F4" name="yes" sourceRef="Gw_AnyLoans" targetRef="Sub_ReviewLoan">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${anyLoans}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="F5" name="no" sourceRef="Gw_AnyLoans" targetRef="End_NothingToReview" />
+    <bpmn:sequenceFlow id="F6" sourceRef="Sub_ReviewLoan" targetRef="Task_SendReviewReport" />
+    <bpmn:sequenceFlow id="F7" sourceRef="Task_SendReviewReport" targetRef="End_PortfolioReviewed" />
+  </bpmn:process>
+  <bpmn:message id="Msg_ReviewRequested" name="Portfolio review requested" />
+  <bpmn:message id="Msg_CreditCheckFinished" name="Credit check finished" />
+  <bpmndi:BPMNDiagram id="BPMNDiagram_portfolio_review">
+    <bpmndi:BPMNPlane id="BPMNPlane_portfolio_review" bpmnElement="portfolio_review">
+      <bpmndi:BPMNShape id="Start_ReviewIsDue_di" bpmnElement="Start_ReviewIsDue">
+        <dc:Bounds x="152" y="102" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="136" y="145" width="68" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Start_ReviewRequested_di" bpmnElement="Start_ReviewRequested">
+        <dc:Bounds x="152" y="222" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="130" y="265" width="80" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SelectLoans_di" bpmnElement="Task_SelectLoans">
+        <dc:Bounds x="270" y="140" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gw_AnyLoans_di" bpmnElement="Gw_AnyLoans" isMarkerVisible="true">
+        <dc:Bounds x="425" y="155" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="405" y="212" width="90" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_NothingToReview_di" bpmnElement="End_NothingToReview">
+        <dc:Bounds x="552" y="392" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="531" y="435" width="79" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F1_di" bpmnElement="F1">
+        <di:waypoint x="188" y="120" />
+        <di:waypoint x="229" y="120" />
+        <di:waypoint x="229" y="170" />
+        <di:waypoint x="270" y="170" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F2_di" bpmnElement="F2">
+        <di:waypoint x="188" y="240" />
+        <di:waypoint x="229" y="240" />
+        <di:waypoint x="229" y="190" />
+        <di:waypoint x="270" y="190" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F3_di" bpmnElement="F3">
+        <di:waypoint x="370" y="180" />
+        <di:waypoint x="425" y="180" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="Sub_ReviewLoan_di" bpmnElement="Sub_ReviewLoan" isExpanded="true">
+        <dc:Bounds x="520" y="60" width="900" height="280" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_Start_di" bpmnElement="S_Start">
+        <dc:Bounds x="542" y="182" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RequestCreditCheck_di" bpmnElement="Task_RequestCreditCheck">
+        <dc:Bounds x="620" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_CreditCheckFinished_di" bpmnElement="Event_CreditCheckFinished">
+        <dc:Bounds x="780" y="182" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="760" y="225" width="76" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gw_LoanAtRisk_di" bpmnElement="Gw_LoanAtRisk" isMarkerVisible="true">
+        <dc:Bounds x="860" y="175" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="800" y="150" width="60" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_AssessLoanAtRisk_di" bpmnElement="Task_AssessLoanAtRisk">
+        <dc:Bounds x="960" y="80" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gw_Merge_di" bpmnElement="Gw_Merge" isMarkerVisible="true">
+        <dc:Bounds x="1110" y="175" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RecordReviewResult_di" bpmnElement="Task_RecordReviewResult">
+        <dc:Bounds x="1190" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_End_di" bpmnElement="S_End">
+        <dc:Bounds x="1340" y="182" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1321" y="225" width="75" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SendReviewReport_di" bpmnElement="Task_SendReviewReport">
+        <dc:Bounds x="1470" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_PortfolioReviewed_di" bpmnElement="End_PortfolioReviewed">
+        <dc:Bounds x="1620" y="182" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1596" y="225" width="85" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F4_di" bpmnElement="F4">
+        <di:waypoint x="475" y="180" />
+        <di:waypoint x="520" y="180" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="488" y="162" width="23" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F5_di" bpmnElement="F5">
+        <di:waypoint x="450" y="205" />
+        <di:waypoint x="450" y="410" />
+        <di:waypoint x="552" y="410" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="456" y="300" width="17" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F6_di" bpmnElement="F6">
+        <di:waypoint x="1420" y="200" />
+        <di:waypoint x="1470" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F7_di" bpmnElement="F7">
+        <di:waypoint x="1570" y="200" />
+        <di:waypoint x="1620" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="S1_di" bpmnElement="S1">
+        <di:waypoint x="578" y="200" />
+        <di:waypoint x="620" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="S2_di" bpmnElement="S2">
+        <di:waypoint x="720" y="200" />
+        <di:waypoint x="780" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="S3_di" bpmnElement="S3">
+        <di:waypoint x="816" y="200" />
+        <di:waypoint x="860" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="S4_di" bpmnElement="S4">
+        <di:waypoint x="885" y="175" />
+        <di:waypoint x="885" y="120" />
+        <di:waypoint x="960" y="120" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="892" y="142" width="23" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="S5_di" bpmnElement="S5">
+        <di:waypoint x="885" y="225" />
+        <di:waypoint x="885" y="290" />
+        <di:waypoint x="1135" y="290" />
+        <di:waypoint x="1135" y="225" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="892" y="272" width="17" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="S6_di" bpmnElement="S6">
+        <di:waypoint x="1060" y="120" />
+        <di:waypoint x="1135" y="120" />
+        <di:waypoint x="1135" y="175" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="S7_di" bpmnElement="S7">
+        <di:waypoint x="1160" y="200" />
+        <di:waypoint x="1190" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="S8_di" bpmnElement="S8">
+        <di:waypoint x="1290" y="200" />
+        <di:waypoint x="1340" y="200" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

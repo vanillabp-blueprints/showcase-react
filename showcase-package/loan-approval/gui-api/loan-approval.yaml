@@ -1,0 +1,2040 @@
+openapi: 3.0.3
+info:
+  title: Loan approval
+  description: |
+    The API of the workflow module 'loan-approval'. A person in a browser, a form of the module and the
+    process driver use it. The build generates the interface 'LoanApprovalApi' for the controller of the
+    workflow module (module 'server') and a client for the process driver (module 'client') from this file.
+    The start form behind the button 'Request a loan' in the header of the cockpit calls the two
+    operations 'customerOf' and 'requestLoan'. The form of the user task 'Call customer' calls
+    'getCallCustomerForm', 'saveCallCustomerDraft' and 'completeCallCustomer'; 'openCallCustomer' names its
+    task. The form of the user task 'Check document' calls 'getCheckDocumentForm', 'saveCheckDocumentDraft'
+    and 'completeCheckDocument'; 'openCheckDocuments' names its tasks. Who calls is the user the Business
+    Cockpit says is logged in: the module answers 403 to everybody who is not in the group of the task
+    (advisors for 'Call customer', the back office for 'Check document' and 'Check contract'). The form of the
+    user task 'Check contract' calls 'getCheckContractForm', 'saveCheckContractDraft' and
+    'completeCheckContract'; 'openCheckContract' names its task. The form of the user task 'Assess risk'
+    calls 'getAssessRiskForm', 'saveAssessRiskDraft' and 'completeAssessRisk' (the risk team);
+    'openAssessRisk' names its task. The form of the user task 'Approve loan' calls
+    'getApproveLoanForm', 'saveApproveLoanDraft' and 'completeApproveLoan' (the approvers, not the person who
+    assessed the risk of the loan and not the person who requested it); 'openApproveLoan' names its task.
+    The start form behind the button 'Request an overdraft' calls 'customerOf' (which also lists the current
+    accounts of the customer) and 'requestOverdraft'.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8090
+tags:
+  - name: loan-approval
+    description: Operating the workflow module 'loan-approval'
+paths:
+  /loan-approval/api/status:
+    get:
+      tags:
+        - loan-approval
+      operationId: status
+      summary: Tells that the module is up and who it is
+      responses:
+        '200':
+          description: The module answers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModuleStatus'
+  /loan-approval/api/customers/{customerNumber}:
+    get:
+      tags:
+        - loan-approval
+      operationId: customerOf
+      summary: Reads a customer from core banking, so the start form can show the name
+      parameters:
+        - name: customerNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The customer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerName'
+        '404':
+          description: There is no customer with this number
+  /loan-approval/api/overdraft-requests:
+    post:
+      tags:
+        - loan-approval
+      operationId: requestOverdraft
+      summary: Starts an overdraft request with what an advisor typed into the start form
+      description: >
+        The module reads the customer, checks that the current account is one of the customer's,
+        creates the overdraft request with a new number and starts the process. The cockpit learns
+        about the case from the module. Only advisors.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OverdraftRequestInput'
+      responses:
+        '201':
+          description: The overdraft request exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestedOverdraft'
+        '400':
+          description: A value is wrong. No overdraft request was created. The answer names each wrong field.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refusal'
+        '403':
+          description: The user is not an advisor
+  /loan-approval/api/overdraft-requests/{overdraftRequestNumber}:
+    get:
+      tags:
+        - loan-approval
+      operationId: getOverdraftRequestCase
+      summary: What the case page shows about an overdraft request
+      description: >
+        The data of the overdraft request. The page has no action. Advisors, team leads and the risk
+        team see overdraft requests in the cockpit.
+      parameters:
+        - name: overdraftRequestNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The case
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OverdraftRequestCase'
+        '403':
+          description: The user does not see overdraft requests in the cockpit
+        '404':
+          description: There is no such overdraft request
+  /loan-approval/api/loan-requests:
+    post:
+      tags:
+        - loan-approval
+      operationId: requestLoan
+      summary: Starts a loan request with what an advisor typed into the start form
+      description: >
+        The module reads the customer, creates the loan request with a new number, promises an
+        answer date and starts the process. The cockpit learns about the case from the module.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoanRequest'
+      responses:
+        '201':
+          description: The loan request exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestedLoan'
+        '400':
+          description: A value is wrong. No loan request was created. The answer names each wrong field.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refusal'
+  /loan-approval/api/loan-requests/{loanRequestNumber}:
+    parameters:
+      - name: loanRequestNumber
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The number of the loan request, which is the business id of the case
+    get:
+      tags:
+        - loan-approval
+      operationId: getLoanRequestCase
+      summary: What the case page shows about a loan request
+      description: >
+        The data of the loan request and the actions the user may do on the whole case. The case page
+        shows an action only if the answer lists it.
+      responses:
+        '200':
+          description: The case
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanRequestCase'
+        '403':
+          description: The user does not see loan requests in the cockpit
+        '404':
+          description: There is no such loan request
+  /loan-approval/api/loan-requests/{loanRequestNumber}/definitions:
+    parameters:
+      - name: loanRequestNumber
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The number of the loan request, which is the business id of the case
+    get:
+      tags:
+        - loan-approval
+      operationId: getProcessDefinitions
+      summary: The process models the case uses
+      description: >
+        The page starts here, because it needs the id of a model before it can ask for its diagram.
+        The id is a string nobody parses: it is handed back unchanged.
+      parameters:
+        - $ref: '#/components/parameters/HistoryContext'
+      responses:
+        '200':
+          description: The models
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProcessDefinition'
+        '403':
+          description: The user does not see loan requests in the cockpit
+        '404':
+          description: There is no such loan request
+  /loan-approval/api/loan-requests/{loanRequestNumber}/diagram:
+    parameters:
+      - name: loanRequestNumber
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The number of the loan request, which is the business id of the case
+    get:
+      tags:
+        - loan-approval
+      operationId: getProcessDiagram
+      summary: The BPMN XML of the process the case runs on, or of one of its definitions
+      parameters:
+        - name: processDefinitionId
+          in: query
+          required: false
+          description: The model to show. Without it, the one the case runs on
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The BPMN XML
+          content:
+            application/xml:
+              schema:
+                type: string
+                format: binary
+        '403':
+          description: The user does not see loan requests in the cockpit
+        '404':
+          description: There is no such loan request
+  /loan-approval/api/loan-requests/{loanRequestNumber}/history:
+    parameters:
+      - name: loanRequestNumber
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The number of the loan request, which is the business id of the case
+    get:
+      tags:
+        - loan-approval
+      operationId: getProcessHistory
+      summary: The steps the case went through, with start and end time
+      description: >
+        What the process engine recorded: the steps in the order they ran. A step which has started and
+        not ended is where the case stands. The page looks at it, the module decides nothing by it.
+      parameters:
+        - $ref: '#/components/parameters/HistoryContext'
+      responses:
+        '200':
+          description: The history
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessHistory'
+        '403':
+          description: The user does not see loan requests in the cockpit
+        '404':
+          description: There is no such loan request
+  /loan-approval/api/loan-requests/{loanRequestNumber}/changes:
+    parameters:
+      - name: loanRequestNumber
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The number of the loan request, which is the business id of the case
+    get:
+      tags:
+        - loan-approval
+      operationId: getLoanRequestChanges
+      summary: Every change of the loan request, with who caused it and when
+      description: >
+        The part "Changes" of the case page. Every state the loan request had, as what differed from the state
+        before, the oldest first. The person is the user the Business Cockpit said was logged in when the change was
+        made; a change which no person caused, such as the score of the credit check, is a change of the system.
+        Open to everybody who sees a loan request in the cockpit.
+      responses:
+        '200':
+          description: The changes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Change'
+        '403':
+          description: The user does not see loan requests in the cockpit
+        '404':
+          description: There is no such loan request
+  /loan-approval/api/loan-requests/{loanRequestNumber}/advisor:
+    parameters:
+      - name: loanRequestNumber
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The number of the loan request, which is the business id of the case
+    put:
+      tags:
+        - loan-approval
+      operationId: changeAdvisor
+      summary: Hands the case to another advisor
+      description: >
+        Only team leads. The case gets the new advisor and the team lead is recorded as the person who
+        caused it. If the user task 'Call customer' is open, it moves to the new advisor.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeAdvisorInput'
+      responses:
+        '204':
+          description: The case has the new advisor
+        '400':
+          description: There is no new advisor, or it is the advisor of the case
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refusal'
+        '403':
+          description: The user is no team lead
+        '404':
+          description: There is no such loan request
+        '409':
+          description: The case has ended
+  /loan-approval/api/loan-requests/{loanRequestNumber}/withdrawal:
+    parameters:
+      - name: loanRequestNumber
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The number of the loan request, which is the business id of the case
+    post:
+      tags:
+        - loan-approval
+      operationId: withdrawLoanRequest
+      summary: The customer withdraws the loan request
+      description: >
+        Advisors and team leads, at any time until the loan is paid out. Whatever the case was doing
+        ends: open tasks are closed, waiting stops, an open envelope is voided. The status becomes
+        Withdrawn with the reason and the user who withdrew, the customer gets the letter
+        WITHDRAWAL_CONFIRMED, and so does the partner bank if one was chosen. The form of the user task
+        'Call customer' and the case page call this operation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WithdrawInput'
+      responses:
+        '204':
+          description: The withdrawal is taken, the process ends the case
+        '400':
+          description: The reason is missing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refusal'
+        '403':
+          description: The user is neither an advisor nor a team lead
+        '404':
+          description: There is no such loan request
+        '409':
+          description: This loan request can no longer be withdrawn, because it is paid out or has ended
+  /loan-approval/api/loan-requests/{loanRequestNumber}/documents:
+    parameters:
+      - name: loanRequestNumber
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The number of the loan request, which is the business id of the case
+    post:
+      tags:
+        - loan-approval
+      operationId: registerMissingDocuments
+      summary: Registers the documents the customer handed in after the request for missing documents
+      description: >
+        Advisors and the back office. Only while the loan request has the status 'Waiting for documents'.
+        The rows are added to the documents of the loan request, the process goes on with the document
+        check, and only the new documents get a task 'Check document'.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterDocumentsInput'
+      responses:
+        '204':
+          description: The documents are registered and the check starts again
+        '400':
+          description: No rows, a row without type or archive reference, or an archive reference the case has already
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refusal'
+        '403':
+          description: The user is neither an advisor nor in the back office
+        '404':
+          description: There is no such loan request
+        '409':
+          description: The loan request does not wait for documents (any more)
+  /loan-approval/api/loan-requests/{loanRequestNumber}/call-customer:
+    get:
+      tags:
+        - loan-approval
+      operationId: openCallCustomer
+      summary: Names the open user task 'Call customer' of a loan request
+      description: >
+        The form of the task needs its id, which the BPMS gave it. The process driver asks for it,
+        and so does a link from a case page which has no task id at hand.
+      parameters:
+        - name: loanRequestNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The open task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenTask'
+        '403':
+          description: The user is no advisor
+        '404':
+          description: The loan request has no open task 'Call customer'
+  /loan-approval/api/loan-requests/{loanRequestNumber}/call-customer/{taskId}:
+    parameters:
+      - name: loanRequestNumber
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The number of the loan request, which is the business id of the user task
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The id of the user task, as the cockpit knows it
+    get:
+      tags:
+        - loan-approval
+      operationId: getCallCustomerForm
+      summary: What the form of the user task 'Call customer' shows
+      description: The case data to read, and the draft somebody saved before.
+      responses:
+        '200':
+          description: The form
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CallCustomerForm'
+        '403':
+          description: The user is no advisor
+        '404':
+          description: The task is not open on this loan request
+    put:
+      tags:
+        - loan-approval
+      operationId: saveCallCustomerDraft
+      summary: Keeps what the form holds, without completing the task
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CallCustomerInput'
+      responses:
+        '204':
+          description: The draft is kept with the task
+        '403':
+          description: The user is no advisor
+        '404':
+          description: The task is not open on this loan request
+    post:
+      tags:
+        - loan-approval
+      operationId: completeCallCustomer
+      summary: The customer confirmed. Completes the task.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CallCustomerInput'
+      responses:
+        '204':
+          description: The task is completed
+        '400':
+          description: The customer did not agree to the credit check, so the task stays open
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refusal'
+        '403':
+          description: The user is no advisor
+        '404':
+          description: The task is not open on this loan request
+  /loan-approval/api/loan-requests/{loanRequestNumber}/call-customer/{taskId}/not-reached:
+    parameters:
+      - name: loanRequestNumber
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The number of the loan request, which is the business id of the user task
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The id of the user task, as the cockpit knows it
+    post:
+      tags:
+        - loan-approval
+      operationId: customerNotReached
+      summary: The advisor did not reach the customer. The task stays open.
+      description: >
+        The attempt is counted and the task gets a follow-up date, the next working day at 09:00.
+        After the third attempt the customer gets the letter PLEASE_CALL_US, once.
+      responses:
+        '200':
+          description: The task stays open, and this is what it looks like now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CallAgain'
+        '403':
+          description: The user is no advisor
+        '404':
+          description: The task is not open on this loan request
+  /loan-approval/api/loan-requests/{loanRequestNumber}/check-documents:
+    get:
+      tags:
+        - loan-approval
+      operationId: openCheckDocuments
+      summary: Lists the user tasks 'Check document' of a loan request
+      description: >
+        There is one task per document which was not accepted yet, all open at the same time. The
+        answer holds the tasks of the latest check which are still open, and the process driver and a
+        link from a case page use it to find the id the BPMS gave each task. Everybody who sees the loan
+        request in the cockpit may ask, the forms of the tasks are for the back office.
+      parameters:
+        - name: loanRequestNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The open tasks, in no order
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OpenDocumentTask'
+        '403':
+          description: The user does not see loan requests in the cockpit
+        '404':
+          description: There is no such loan request
+  /loan-approval/api/loan-requests/{loanRequestNumber}/check-documents/{taskId}:
+    parameters:
+      - name: loanRequestNumber
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The number of the loan request, which is the business id of the user task
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The id of the user task, as the cockpit knows it
+    get:
+      tags:
+        - loan-approval
+      operationId: getCheckDocumentForm
+      summary: What the form of the user task 'Check document' shows
+      description: The case data to read, and the draft somebody saved before.
+      responses:
+        '200':
+          description: The form
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckDocumentForm'
+        '403':
+          description: The user is not in the back office
+        '404':
+          description: The task is not open on this loan request
+    put:
+      tags:
+        - loan-approval
+      operationId: saveCheckDocumentDraft
+      summary: Keeps what the form holds, without completing the task
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckDocumentInput'
+      responses:
+        '204':
+          description: The draft is kept with the task
+        '403':
+          description: The user is not in the back office
+        '404':
+          description: The task is not open on this loan request
+    post:
+      tags:
+        - loan-approval
+      operationId: completeCheckDocument
+      summary: The clerk accepts or rejects the document. Completes the task.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckDocumentInput'
+      responses:
+        '204':
+          description: The task is completed
+        '400':
+          description: The decision, the reason or the note is wrong, so the task stays open
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refusal'
+        '403':
+          description: The user is not in the back office
+        '404':
+          description: The task is not open on this loan request
+  /loan-approval/api/loan-requests/{loanRequestNumber}/check-contract:
+    get:
+      tags:
+        - loan-approval
+      operationId: openCheckContract
+      summary: Names the open user task 'Check contract' of a loan request
+      description: >
+        The form of the task needs its id, which the BPMS gave it. The process driver asks for it,
+        and so does a link from a case page which has no task id at hand.
+      parameters:
+        - name: loanRequestNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The open task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenTask'
+        '403':
+          description: The user is not in the back office
+        '404':
+          description: The loan request has no open task 'Check contract'
+  /loan-approval/api/loan-requests/{loanRequestNumber}/check-contract/{taskId}:
+    parameters:
+      - name: loanRequestNumber
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The number of the loan request, which is the business id of the user task
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The id of the user task, as the cockpit knows it
+    get:
+      tags:
+        - loan-approval
+      operationId: getCheckContractForm
+      summary: What the form of the user task 'Check contract' shows
+      description: The case data to read, and the draft somebody saved before.
+      responses:
+        '200':
+          description: The form
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckContractForm'
+        '403':
+          description: The user is not in the back office
+        '404':
+          description: The task is not open on this loan request
+    put:
+      tags:
+        - loan-approval
+      operationId: saveCheckContractDraft
+      summary: Keeps what the form holds, without completing the task
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckContractInput'
+      responses:
+        '204':
+          description: The draft is kept with the task
+        '403':
+          description: The user is not in the back office
+        '404':
+          description: The task is not open on this loan request
+    post:
+      tags:
+        - loan-approval
+      operationId: completeCheckContract
+      summary: The clerk checked the signed contract. Completes the task.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckContractInput'
+      responses:
+        '204':
+          description: The task is completed
+        '400':
+          description: A checkbox is not set, so the task stays open
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refusal'
+        '403':
+          description: The user is not in the back office
+        '404':
+          description: The task is not open on this loan request
+  /loan-approval/api/loan-requests/{loanRequestNumber}/assess-risk:
+    get:
+      tags:
+        - loan-approval
+      operationId: openAssessRisk
+      summary: Names the open user task 'Assess risk' of a loan request
+      description: >
+        The form of the task needs its id, which the BPMS gave it. The process driver asks for it,
+        and so does a link from a case page which has no task id at hand.
+      parameters:
+        - name: loanRequestNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The open task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenTask'
+        '403':
+          description: The user is not in the risk team
+        '404':
+          description: The loan request has no open task 'Assess risk'
+  /loan-approval/api/loan-requests/{loanRequestNumber}/assess-risk/{taskId}:
+    parameters:
+      - name: loanRequestNumber
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The number of the loan request, which is the business id of the user task
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The id of the user task, as the cockpit knows it
+    get:
+      tags:
+        - loan-approval
+      operationId: getAssessRiskForm
+      summary: What the form of the user task 'Assess risk' shows
+      description: The case data to read, and the draft somebody saved before.
+      responses:
+        '200':
+          description: The form
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssessRiskForm'
+        '403':
+          description: The user is not in the risk team
+        '404':
+          description: The task is not open on this loan request
+    put:
+      tags:
+        - loan-approval
+      operationId: saveAssessRiskDraft
+      summary: Keeps what the form holds, without completing the task
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssessRiskInput'
+      responses:
+        '204':
+          description: The draft is kept with the task
+        '403':
+          description: The user is not in the risk team
+        '404':
+          description: The task is not open on this loan request
+    post:
+      tags:
+        - loan-approval
+      operationId: completeAssessRisk
+      summary: The analyst assessed the risk. Completes the task.
+      description: >
+        The recommendation and the comment are required. A loan of the risk class HIGH needs
+        collateral as well. The answer 400 names every wrong field, and the task stays open.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssessRiskInput'
+      responses:
+        '204':
+          description: The task is completed
+        '400':
+          description: An entry is missing or too long, so the task stays open
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refusal'
+        '403':
+          description: The user is not in the risk team
+        '404':
+          description: The task is not open on this loan request
+  /loan-approval/api/loan-requests/{loanRequestNumber}/approve-loan:
+    get:
+      tags:
+        - loan-approval
+      operationId: openApproveLoan
+      summary: Names the open user task 'Approve loan' of a loan request
+      description: >
+        The form of the task needs its id, which the BPMS gave it. The process driver asks for it,
+        and so does a link from a case page which has no task id at hand.
+      parameters:
+        - name: loanRequestNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The open task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenTask'
+        '403':
+          description: The user is not an approver
+        '404':
+          description: The loan request has no open task 'Approve loan'
+  /loan-approval/api/loan-requests/{loanRequestNumber}/approve-loan/{taskId}:
+    parameters:
+      - name: loanRequestNumber
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The number of the loan request, which is the business id of the user task
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The id of the user task, as the cockpit knows it
+    get:
+      tags:
+        - loan-approval
+      operationId: getApproveLoanForm
+      summary: What the form of the user task 'Approve loan' shows
+      description: >
+        The case data, the risk assessment with who did it, and the draft somebody saved before. The
+        answer says whether the form is read only for this user: the person who assessed the risk of
+        the loan and the person who requested it may read the task and may not decide it.
+      responses:
+        '200':
+          description: The form
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApproveLoanForm'
+        '403':
+          description: The user is not an approver
+        '404':
+          description: The task is not open on this loan request
+    put:
+      tags:
+        - loan-approval
+      operationId: saveApproveLoanDraft
+      summary: Keeps what the form holds, without completing the task
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApproveLoanInput'
+      responses:
+        '204':
+          description: The draft is kept with the task
+        '403':
+          description: The user is not an approver, or assessed the risk of this loan, or requested it
+        '404':
+          description: The task is not open on this loan request
+    post:
+      tags:
+        - loan-approval
+      operationId: completeApproveLoan
+      summary: The approver decided. Completes the task.
+      description: >
+        The decision is required, and so is the reason for a rejection. The answer 400 names every
+        wrong field, and the task stays open. Four eyes: the answer 403 comes to the person who
+        assessed the risk of this loan and to the person who requested it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApproveLoanInput'
+      responses:
+        '204':
+          description: The task is completed
+        '400':
+          description: An entry is missing or too long, so the task stays open
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refusal'
+        '403':
+          description: The user is not an approver, or assessed the risk of this loan, or requested it
+        '404':
+          description: The task is not open on this loan request
+  /loan-approval/api/loan-requests/{loanRequestNumber}/credit-check:
+    parameters:
+      - name: loanRequestNumber
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The number of the loan request
+    get:
+      tags:
+        - loan-approval
+      operationId: getCreditCheckOfLoanRequest
+      summary: Names the credit check the loan request asked for
+      description: >
+        The credit check is a case of its own, with its own number. The process driver needs it to name
+        the case where the manual rating waits, and a link from the case page can use it.
+      responses:
+        '200':
+          description: The credit check
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditCheckReference'
+        '403':
+          description: The user does not see loan requests in the cockpit
+        '404':
+          description: There is no such loan request, or it has not asked for a credit check yet
+  /loan-approval/api/credit-checks/{creditCheckNumber}:
+    get:
+      tags:
+        - loan-approval
+      operationId: getCreditCheckCase
+      summary: What the case page shows about a credit check
+      description: >
+        The data of the credit check. The page has no action. Only the risk team and the risk
+        managers see credit checks in the cockpit.
+      parameters:
+        - name: creditCheckNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The case
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditCheckCase'
+        '403':
+          description: The user does not see credit checks in the cockpit
+        '404':
+          description: There is no such credit check
+  /loan-approval/api/credit-checks/{creditCheckNumber}/rate-manually:
+    get:
+      tags:
+        - loan-approval
+      operationId: openRateManually
+      summary: Names the open user task 'Rate customer manually' of a credit check
+      description: >
+        The form of the task needs its id, which the BPMS gave it. The process driver asks for it,
+        and so does a link from a case page which has no task id at hand.
+      parameters:
+        - name: creditCheckNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The open task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenTask'
+        '403':
+          description: The user is not in the risk team
+        '404':
+          description: The credit check has no open task 'Rate customer manually'
+  /loan-approval/api/credit-checks/{creditCheckNumber}/rate-manually/{taskId}:
+    parameters:
+      - name: creditCheckNumber
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The number of the credit check, which is the business id of the user task
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The id of the user task, as the cockpit knows it
+    get:
+      tags:
+        - loan-approval
+      operationId: getRateManuallyForm
+      summary: What the form of the user task 'Rate customer manually' shows
+      description: The case data to read, and the draft somebody saved before.
+      responses:
+        '200':
+          description: The form
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateManuallyForm'
+        '403':
+          description: The user is not in the risk team
+        '404':
+          description: The task is not open on this credit check
+    put:
+      tags:
+        - loan-approval
+      operationId: saveRateManuallyDraft
+      summary: Keeps what the form holds, without completing the task
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RateManuallyInput'
+      responses:
+        '204':
+          description: The draft is kept with the task
+        '403':
+          description: The user is not in the risk team
+        '404':
+          description: The task is not open on this credit check
+    post:
+      tags:
+        - loan-approval
+      operationId: completeRateManually
+      summary: The analyst found the score another way. Completes the task.
+      description: >
+        The score goes to the case which asked. The score must be a whole number from 0 to 1000
+        and the source must say where it comes from.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RateManuallyInput'
+      responses:
+        '204':
+          description: The task is completed
+        '400':
+          description: The score or the source is missing or wrong, so the task stays open
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refusal'
+        '403':
+          description: The user is not in the risk team
+        '404':
+          description: The task is not open on this credit check
+components:
+  parameters:
+    HistoryContext:
+      name: historyContext
+      in: query
+      required: false
+      description: The context of a call activity. Without it, the case itself
+      schema:
+        type: string
+  schemas:
+    CallCustomerForm:
+      type: object
+      required:
+        - loanRequestNumber
+        - customerName
+        - customerPreferredLanguage
+        - amount
+        - termMonths
+        - purpose
+        - promisedAnswerDate
+        - attempts
+        - creditCheckConsent
+        - readOnly
+      properties:
+        loanRequestNumber:
+          type: string
+        customerName:
+          type: string
+        customerPhone:
+          type: string
+        customerPreferredLanguage:
+          type: string
+          description: 'en or de'
+        amount:
+          type: number
+        termMonths:
+          type: integer
+        purpose:
+          type: string
+        promisedAnswerDate:
+          type: string
+          format: date
+        attempts:
+          type: integer
+          description: How often the advisor called before without reaching the customer
+        creditCheckConsent:
+          type: boolean
+          description: The draft of the checkbox 'Customer agrees to the credit check'
+        followUpDate:
+          type: string
+          format: date-time
+          description: When the task comes back into the list of open tasks. Empty until a call did not reach the customer
+        readOnly:
+          type: boolean
+          description: >
+            True if the task is done or the user only reads it, for example somebody who worked on the
+            task and then left the group. The form shows everything and no buttons.
+    CallAgain:
+      type: object
+      required:
+        - attempts
+        - followUpDate
+      properties:
+        attempts:
+          type: integer
+          description: How often the advisor called without reaching the customer, this call included
+        followUpDate:
+          type: string
+          format: date-time
+          description: When the task comes back into the list of open tasks
+    OpenTask:
+      type: object
+      required:
+        - taskId
+      properties:
+        taskId:
+          type: string
+          description: The id of the user task, as the cockpit knows it
+    CreditCheckReference:
+      type: object
+      required:
+        - creditCheckNumber
+      properties:
+        creditCheckNumber:
+          type: string
+          description: The business id of the credit check case
+    CallCustomerInput:
+      type: object
+      required:
+        - creditCheckConsent
+      properties:
+        creditCheckConsent:
+          type: boolean
+          description: Whether the customer agrees to the credit check
+    OpenDocumentTask:
+      type: object
+      required:
+        - taskId
+        - documentType
+        - archiveReference
+      properties:
+        taskId:
+          type: string
+          description: The id of the user task, as the cockpit knows it
+        documentType:
+          $ref: '#/components/schemas/DocumentType'
+        archiveReference:
+          type: string
+    DocumentDecision:
+      type: string
+      enum:
+        - ACCEPT
+        - REJECT
+    RejectionReason:
+      type: string
+      enum:
+        - UNREADABLE
+        - EXPIRED
+        - WRONG_PERSON
+        - INCOMPLETE
+        - OTHER
+    CheckDocumentForm:
+      type: object
+      required:
+        - loanRequestNumber
+        - customerName
+        - documentType
+        - archiveReference
+        - amount
+        - readOnly
+      properties:
+        loanRequestNumber:
+          type: string
+        customerName:
+          type: string
+        documentType:
+          $ref: '#/components/schemas/DocumentType'
+        archiveReference:
+          type: string
+        amount:
+          type: number
+        decision:
+          $ref: '#/components/schemas/DocumentDecision'
+        reason:
+          $ref: '#/components/schemas/RejectionReason'
+        note:
+          type: string
+          description: The draft of the note, at most 500 characters
+        readOnly:
+          type: boolean
+          description: >
+            True if the task is done or the user only reads it, for example somebody who worked on the
+            task and then left the group. The form shows everything and no buttons.
+    CheckContractForm:
+      type: object
+      required:
+        - loanRequestNumber
+        - customerName
+        - amount
+        - termMonths
+        - signingDate
+        - signatureMatches
+        - allPagesSigned
+        - readOnly
+      properties:
+        loanRequestNumber:
+          type: string
+        customerName:
+          type: string
+        amount:
+          type: number
+        termMonths:
+          type: integer
+        interestRatePercent:
+          type: number
+          description: The yearly rate of the offer in percent
+        monthlyInstalment:
+          type: number
+        partnerBankId:
+          type: string
+          description: The partner bank of the loan. Empty if no partner bank takes a share.
+        signingDate:
+          type: string
+          format: date
+        signatureMatches:
+          type: boolean
+          description: The draft of the checkbox 'Signature matches the identity document'
+        allPagesSigned:
+          type: boolean
+          description: The draft of the checkbox 'All pages are signed'
+        readOnly:
+          type: boolean
+          description: >
+            True if the task is done or the user only reads it, for example somebody who worked on the
+            task and then left the group. The form shows everything and no buttons.
+    Asker:
+      type: string
+      description: The kind of case which asked for a credit check
+      enum:
+        - LOAN_REQUEST
+        - OVERDRAFT_REQUEST
+        - PORTFOLIO_REVIEW
+    ScoreSource:
+      type: string
+      description: Where the score of a credit check comes from
+      enum:
+        - AGENCY
+        - MANUAL
+    CreditCheckCase:
+      type: object
+      required:
+        - creditCheckNumber
+        - customerName
+        - customerNumber
+        - askedBy
+        - askingCaseNumber
+        - status
+      properties:
+        creditCheckNumber:
+          type: string
+        customerName:
+          type: string
+        customerNumber:
+          type: string
+        askedBy:
+          $ref: '#/components/schemas/Asker'
+        askingCaseNumber:
+          type: string
+        askingCaseWorkflowId:
+          type: string
+          description: >
+            The id the cockpit gave the case which asked. Empty if the user may not see that case or
+            the cockpit does not know it, so the page shows the number without a link.
+        status:
+          $ref: '#/components/schemas/LocalizedText'
+        agencyReference:
+          type: string
+          description: The reference the agency gave the inquiry. Empty until the agency was asked.
+        score:
+          type: integer
+          description: The score from 0 to 1000. Empty until a score is known.
+        scoreSource:
+          $ref: '#/components/schemas/ScoreSource'
+        ratedBy:
+          type: string
+          description: The user who rated manually. Empty if the agency gave the score.
+    RateManuallyForm:
+      type: object
+      required:
+        - creditCheckNumber
+        - customerName
+        - askedBy
+        - askingCaseNumber
+        - readOnly
+      properties:
+        creditCheckNumber:
+          type: string
+        customerName:
+          type: string
+        askedBy:
+          $ref: '#/components/schemas/Asker'
+        askingCaseNumber:
+          type: string
+        agencyAskedAt:
+          type: string
+          format: date-time
+          description: When the bank asked the credit agency
+        score:
+          type: integer
+          description: The draft of the score
+        source:
+          type: string
+          description: The draft of the source
+        readOnly:
+          type: boolean
+          description: >
+            True if the task is done or the user only reads it, for example somebody who worked on the
+            task and then left the group. The form shows everything and no buttons.
+    RateManuallyInput:
+      type: object
+      properties:
+        score:
+          type: integer
+          description: Whole number from 0 to 1000
+        source:
+          type: string
+          description: Where the score comes from, for example "second agency, report of 19 Nov"
+    CheckContractInput:
+      type: object
+      properties:
+        signatureMatches:
+          type: boolean
+        allPagesSigned:
+          type: boolean
+    Recommendation:
+      type: string
+      enum:
+        - APPROVE
+        - REJECT
+    RiskClass:
+      type: string
+      description: The class the decision table gave
+      enum:
+        - LOW
+        - MEDIUM
+        - HIGH
+        - REJECT
+    AssessRiskForm:
+      type: object
+      required:
+        - loanRequestNumber
+        - customerName
+        - amount
+        - termMonths
+        - purpose
+        - score
+        - riskClass
+        - documents
+        - readOnly
+      properties:
+        loanRequestNumber:
+          type: string
+        customerName:
+          type: string
+        amount:
+          type: number
+        termMonths:
+          type: integer
+        purpose:
+          type: string
+        score:
+          type: integer
+          description: The credit score from 0 to 1000
+        riskClass:
+          $ref: '#/components/schemas/RiskClass'
+        documents:
+          type: array
+          description: The documents with the results of their checks
+          items:
+            $ref: '#/components/schemas/CaseDocument'
+        recommendation:
+          $ref: '#/components/schemas/Recommendation'
+        collateral:
+          type: string
+          description: The draft of the collateral, at most 500 characters
+        comment:
+          type: string
+          description: The draft of the comment, at most 1000 characters
+        readOnly:
+          type: boolean
+          description: >
+            True if the task is done or the user only reads it, for example somebody who worked on the
+            task and then left the group. The form shows everything and no buttons.
+    AssessRiskInput:
+      type: object
+      properties:
+        recommendation:
+          $ref: '#/components/schemas/Recommendation'
+        collateral:
+          type: string
+          description: Required for the risk class HIGH, at most 500 characters
+        comment:
+          type: string
+          description: Required, at most 1000 characters
+    ApprovalDecision:
+      type: string
+      enum:
+        - APPROVE
+        - REJECT
+    ApproveLoanForm:
+      type: object
+      required:
+        - loanRequestNumber
+        - customerName
+        - amount
+        - termMonths
+        - purpose
+        - score
+        - riskClass
+        - documents
+        - readOnly
+      properties:
+        loanRequestNumber:
+          type: string
+        customerName:
+          type: string
+        amount:
+          type: number
+        termMonths:
+          type: integer
+        purpose:
+          type: string
+        score:
+          type: integer
+          description: The credit score from 0 to 1000
+        riskClass:
+          $ref: '#/components/schemas/RiskClass'
+        documents:
+          type: array
+          description: The documents with the results of their checks
+          items:
+            $ref: '#/components/schemas/CaseDocument'
+        recommendation:
+          $ref: '#/components/schemas/Recommendation'
+        collateral:
+          type: string
+          description: The collateral of the risk assessment, read only
+        comment:
+          type: string
+          description: The comment of the risk assessment, read only
+        assessedBy:
+          type: string
+          description: The user who assessed the risk
+        readOnly:
+          type: boolean
+          description: >
+            True for the user who assessed the risk of this loan and for the user who requested it
+            (four eyes). The form shows everything and no buttons.
+        decision:
+          $ref: '#/components/schemas/ApprovalDecision'
+        reason:
+          type: string
+          description: The draft of the reason, at most 1000 characters
+    ApproveLoanInput:
+      type: object
+      properties:
+        decision:
+          $ref: '#/components/schemas/ApprovalDecision'
+        reason:
+          type: string
+          description: Optional for APPROVE, required for REJECT, at most 1000 characters
+    CheckDocumentInput:
+      type: object
+      properties:
+        decision:
+          $ref: '#/components/schemas/DocumentDecision'
+        reason:
+          $ref: '#/components/schemas/RejectionReason'
+        note:
+          type: string
+          description: Needed for the reason OTHER, at most 500 characters
+    CustomerName:
+      type: object
+      required:
+        - customerNumber
+        - name
+        - currentAccounts
+      properties:
+        customerNumber:
+          type: string
+        name:
+          type: string
+          description: First and last name
+        currentAccounts:
+          type: array
+          description: The IBANs of the current accounts of the customer. The form of the overdraft request offers them.
+          items:
+            type: string
+    OverdraftRequestInput:
+      type: object
+      required:
+        - requestedBy
+        - customerNumber
+        - currentAccount
+        - requestedLimit
+      properties:
+        requestedBy:
+          type: string
+          description: The user name of the advisor who presses the button
+        customerNumber:
+          type: string
+          description: 'C- and 6 digits'
+        currentAccount:
+          type: string
+          description: The IBAN of one of the current accounts of the customer
+        requestedLimit:
+          type: number
+          description: EUR, 500.00 to 10000.00 in steps of 100.00
+    RequestedOverdraft:
+      type: object
+      required:
+        - overdraftRequestNumber
+      properties:
+        overdraftRequestNumber:
+          type: string
+          description: 'OD-<year>-<6 digits>'
+    OverdraftRequestCase:
+      type: object
+      required:
+        - overdraftRequestNumber
+        - customerName
+        - customerNumber
+        - currentAccount
+        - requestedLimit
+        - status
+      properties:
+        overdraftRequestNumber:
+          type: string
+        customerName:
+          type: string
+        customerNumber:
+          type: string
+        currentAccount:
+          type: string
+          description: The IBAN of the current account the limit is for
+        requestedLimit:
+          type: number
+          description: EUR
+        creditScore:
+          type: integer
+          description: The score from 0 to 1000. Empty until the credit check reported it.
+        grantedLimit:
+          type: number
+          description: EUR. Empty until a limit is granted, and for a rejected request.
+        status:
+          $ref: '#/components/schemas/LocalizedText'
+    DocumentType:
+      type: string
+      enum:
+        - IDENTITY_DOCUMENT
+        - PROOF_OF_INCOME
+        - BANK_STATEMENTS
+        - COLLATERAL_DOCUMENT
+    DocumentHandedIn:
+      type: object
+      required:
+        - documentType
+        - archiveReference
+      properties:
+        documentType:
+          $ref: '#/components/schemas/DocumentType'
+        archiveReference:
+          type: string
+          description: The reference number in the bank's document archive
+    LoanRequest:
+      type: object
+      required:
+        - requestedBy
+        - customerNumber
+        - amount
+        - termMonths
+        - purpose
+        - documents
+      properties:
+        requestedBy:
+          type: string
+          description: The user name of the advisor who presses the button
+        customerNumber:
+          type: string
+          description: 'C- and 6 digits'
+        amount:
+          type: number
+          description: EUR, 1000.00 to 250000.00
+        termMonths:
+          type: integer
+          description: 12 to 120
+        purpose:
+          type: string
+          description: Free text, at most 200 characters
+        documents:
+          type: array
+          description: At least one row
+          items:
+            $ref: '#/components/schemas/DocumentHandedIn'
+    RequestedLoan:
+      type: object
+      required:
+        - loanRequestNumber
+      properties:
+        loanRequestNumber:
+          type: string
+          description: 'LR-<year>-<6 digits>'
+    Problem:
+      type: object
+      required:
+        - field
+        - code
+      properties:
+        field:
+          type: string
+          description: The field of the form, for example amount
+        code:
+          type: string
+          description: What is wrong, for example OUT_OF_RANGE
+    Refusal:
+      type: object
+      required:
+        - problems
+      properties:
+        problems:
+          type: array
+          items:
+            $ref: '#/components/schemas/Problem'
+    LocalizedText:
+      type: object
+      required:
+        - en
+        - de
+      properties:
+        en:
+          type: string
+        de:
+          type: string
+    CaseAction:
+      type: string
+      description: An action on the whole case which the page may offer
+      enum:
+        - CHANGE_ADVISOR
+        - REGISTER_MISSING_DOCUMENTS
+        - WITHDRAW_LOAN_REQUEST
+    RegisterDocumentsInput:
+      type: object
+      required:
+        - documents
+      properties:
+        documents:
+          type: array
+          description: The documents the customer handed in, one row per document
+          items:
+            $ref: '#/components/schemas/DocumentHandedIn'
+    CaseDocument:
+      type: object
+      required:
+        - documentType
+        - archiveReference
+      properties:
+        documentType:
+          $ref: '#/components/schemas/DocumentType'
+        archiveReference:
+          type: string
+        decision:
+          $ref: '#/components/schemas/DocumentDecision'
+        reason:
+          $ref: '#/components/schemas/RejectionReason'
+        note:
+          type: string
+          description: What the clerk wrote to the reason
+    WithdrawInput:
+      type: object
+      properties:
+        reason:
+          type: string
+          description: Why the customer withdraws, free text. Required, a blank text is refused.
+    ChangeAdvisorInput:
+      type: object
+      required:
+        - advisor
+      properties:
+        advisor:
+          type: string
+          description: The user name of the new advisor, a member of the group ADVISORS
+    LoanRequestCase:
+      type: object
+      required:
+        - loanRequestNumber
+        - customerName
+        - customerNumber
+        - customerPhone
+        - advisor
+        - amount
+        - termMonths
+        - purpose
+        - status
+        - promisedAnswerDate
+        - documents
+        - partnerAnswers
+        - allowedActions
+      properties:
+        loanRequestNumber:
+          type: string
+        customerName:
+          type: string
+          description: First and last name
+        customerNumber:
+          type: string
+        customerPhone:
+          type: string
+        advisor:
+          type: string
+          description: The user name of the advisor of the case
+        amount:
+          type: number
+          description: In EUR
+        termMonths:
+          type: integer
+        purpose:
+          type: string
+        status:
+          $ref: '#/components/schemas/LocalizedText'
+        promisedAnswerDate:
+          type: string
+          format: date
+        creditScore:
+          type: integer
+          description: 0 to 1000, there once the credit check reported it
+        riskClass:
+          $ref: '#/components/schemas/LocalizedText'
+        documents:
+          type: array
+          description: The documents of the loan request with the result of their check, once there is one
+          items:
+            $ref: '#/components/schemas/CaseDocument'
+        interestRatePercent:
+          type: number
+          description: The yearly rate in percent of the offer, there once the offer is prepared
+        monthlyInstalment:
+          type: number
+          description: In EUR, there once the offer is prepared
+        signedOn:
+          type: string
+          format: date
+          description: The day the customer signed the contract, there once signed
+        withdrawalPeriodEndsAt:
+          type: string
+          format: date-time
+          description: When the withdrawal period is over, there once the loan waits for it
+        loanAccountNumber:
+          type: string
+          description: There once the loan is paid out
+        paidOutAt:
+          type: string
+          format: date-time
+          description: There once the loan is paid out
+        riskAssessment:
+          $ref: '#/components/schemas/RiskAssessmentResult'
+        approval:
+          $ref: '#/components/schemas/ApprovalResult'
+        partnerAnswers:
+          type: array
+          description: What each partner bank answered, once a partner bank was asked
+          items:
+            $ref: '#/components/schemas/PartnerAnswerRow'
+        allowedActions:
+          type: array
+          description: What the user may do now, in the order the page shows it
+          items:
+            $ref: '#/components/schemas/CaseAction'
+    RiskAssessmentResult:
+      type: object
+      description: The result of the risk assessment, there once an analyst completed it
+      required:
+        - assessedBy
+        - recommendation
+      properties:
+        assessedBy:
+          type: string
+        assessedAt:
+          type: string
+          format: date-time
+        recommendation:
+          $ref: '#/components/schemas/Recommendation'
+        collateral:
+          type: string
+        comment:
+          type: string
+    ApprovalResult:
+      type: object
+      description: The decision of the approver, there once an approver completed it
+      required:
+        - decidedBy
+        - decision
+      properties:
+        decidedBy:
+          type: string
+        decidedAt:
+          type: string
+          format: date-time
+        decision:
+          $ref: '#/components/schemas/ApprovalDecision'
+        reason:
+          type: string
+    PartnerAnswerStatus:
+      type: string
+      description: What a partner bank did with the request
+      enum:
+        - ASKED
+        - OFFERED
+        - REFUSED
+        - MISSING
+    PartnerAnswerRow:
+      type: object
+      required:
+        - partnerBankId
+        - status
+        - chosen
+      properties:
+        partnerBankId:
+          type: string
+        status:
+          $ref: '#/components/schemas/PartnerAnswerStatus'
+        askedAt:
+          type: string
+          format: date-time
+        answeredAt:
+          type: string
+          format: date-time
+        shareAmount:
+          type: number
+          description: In EUR, the share the partner bank takes, there for an offer
+        fundingMarginPercent:
+          type: number
+        validUntil:
+          type: string
+          format: date
+        refusalReason:
+          type: string
+        chosen:
+          type: boolean
+          description: True for the partner bank whose offer the loan takes
+    ProcessDefinition:
+      type: object
+      required:
+        - id
+        - bpmnProcessId
+      properties:
+        id:
+          type: string
+          description: The id of the model, a string nobody parses
+        bpmnProcessId:
+          type: string
+          description: The id of the process in the BPMN file
+        version:
+          type: string
+          description: The version of the model, a string nobody parses
+        usedByElements:
+          type: array
+          description: Empty for the model the case runs on. For any other, the ids of the call activities which use it
+          items:
+            type: string
+    Change:
+      type: object
+      required:
+        - revision
+        - at
+        - bySystem
+        - changes
+      properties:
+        revision:
+          type: integer
+          format: int64
+          description: The number of the change, growing with every change of the application
+        at:
+          type: string
+          format: date-time
+        by:
+          type: string
+          description: The user name of the person who caused the change, empty if the system did
+        bySystem:
+          type: boolean
+          description: True if no person caused the change
+        changes:
+          type: array
+          description: What differs from the state before, in the order of the case page
+          items:
+            $ref: '#/components/schemas/FieldChange'
+    FieldChange:
+      type: object
+      required:
+        - field
+      properties:
+        field:
+          type: string
+          description: The name of the value, for example status, advisor or amount
+        from:
+          $ref: '#/components/schemas/ChangedValue'
+        to:
+          $ref: '#/components/schemas/ChangedValue'
+    ChangedValue:
+      type: object
+      description: A value in both languages. Empty if the value did not exist before or was taken away.
+      required:
+        - en
+        - de
+      properties:
+        en:
+          type: string
+        de:
+          type: string
+    ProcessHistory:
+      type: object
+      required:
+        - elements
+      properties:
+        processDefinitionId:
+          type: string
+        startTime:
+          type: string
+          format: date-time
+        endTime:
+          type: string
+          format: date-time
+          description: Empty while the case runs
+        elements:
+          type: array
+          description: The steps in the order they ran
+          items:
+            $ref: '#/components/schemas/ProcessElement'
+    ProcessElement:
+      type: object
+      required:
+        - elementId
+      properties:
+        elementId:
+          type: string
+          description: The id of the element in the BPMN file, which the diagram is marked by
+        elementType:
+          type: string
+          description: The kind of element, for example SERVICE_TASK or USER_TASK
+        startTime:
+          type: string
+          format: date-time
+        endTime:
+          type: string
+          format: date-time
+          description: Empty for the step where the case stands
+        canceled:
+          type: boolean
+        error:
+          type: string
+        secondaryHistoryContext:
+          type: string
+          description: The history context of the process a call activity started
+    ModuleStatus:
+      type: object
+      required:
+        - moduleId
+      properties:
+        moduleId:
+          type: string
+          description: The id of the workflow module, as the cockpit knows it

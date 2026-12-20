@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.acme.bank</groupId>
+    <artifactId>simulator</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>simulator-application</artifactId>
+  <name>The simulator: the application</name>
+  <description>A Spring Boot application of its own which plays every system the workflow modules talk to, and the Business Cockpit.</description>
+
+  <dependencies>
+    <!--
+      The Business Cockpit is one of the systems around the workflow module, so the simulator
+      plays it as well. It does not write that part itself: it extends the dev shell simulator
+      of the cockpit, which takes the reports of a cockpit adapter and serves them back on the
+      official API of the cockpit. The cockpit adapter of the application cannot tell the
+      difference.
+    -->
+    <dependency>
+      <groupId>io.vanillabp.businesscockpit</groupId>
+      <artifactId>dev-shell-simulator</artifactId>
+      <version>${businesscockpit.version}</version>
+    </dependency>
+    <!--
+      The APIs the simulator plays, generated from their OpenAPI files: the interfaces its
+      controllers implement, and the client of the e-signature callback. These are the 'server'
+      modules. The application uses the 'client' modules of the same files.
+    -->
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>core-banking-api-server</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>credit-agency-api-server</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>partner-bank-api-server</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>e-signature-api-server</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>correspondence-api-server</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>treasury-api-server</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!-- The client of the treasury API: the simulated treasury publishes with it. -->
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>treasury-api-client</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!-- The interfaces of the test API, which the test controllers implement. -->
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>simulator-api-server</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <!-- For the callback of the simulated e-signature service. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-restclient</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <!--
+        The simulator is an application, so it is packaged as a runnable JAR. It carries the
+        classifier 'runnable', so the plain JAR stays what Maven expects of an artifact. The
+        integration tests of the workflow module start the runnable one.
+      -->
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+        <configuration>
+          <classifier>runnable</classifier>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

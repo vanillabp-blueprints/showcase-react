@@ -1,0 +1,42 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "jsx": "preserve",
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "paths": {
+      "@loan-approval": ["./src/loan-approval.ts"],
+      "@shared": ["./src/shared/index.ts"],
+      "@shared/*": ["./src/shared/*"],
+      "@data/*": ["./src/data/*"],
+      "@case-page/*": ["./src/case-page/*"],
+      "@start-form/*": ["./src/start-form/*"],
+      "@overdraft-form/*": ["./src/overdraft-form/*"],
+      "@call-customer/*": ["./src/call-customer/*"],
+      "@check-document/*": ["./src/check-document/*"],
+      "@check-contract/*": ["./src/check-contract/*"],
+      "@approve-loan/*": ["./src/approve-loan/*"],
+      "@assess-risk/*": ["./src/assess-risk/*"],
+      "@rate-manually/*": ["./src/rate-manually/*"],
+      "@credit-check-page/*": ["./src/credit-check-page/*"],
+      "@overdraft-page/*": ["./src/overdraft-page/*"],
+      "@gui-client": ["./src/shared/api.ts"],
+      "@loan-approval-client": ["./src/generated/loan-approval/index.ts"],
+      "@generated": ["./src/generated/process-driver/index.ts"]
+    }
+  },
+  "vueCompilerOptions": {
+    "checkUnknownComponents": true,
+    "checkUnknownDirectives": true,
+    "checkUnknownEvents": true
+  },
+  "include": ["src/**/*.ts", "src/**/*.vue", "test/**/*.ts", "vite.config.ts"]
+}

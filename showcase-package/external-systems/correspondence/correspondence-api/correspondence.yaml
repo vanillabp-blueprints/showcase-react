@@ -1,0 +1,207 @@
+openapi: 3.1.0
+info:
+  title: Correspondence service
+  version: 1.0.0
+  description: |
+    The bank's own service for letters and e-mails. It fills a template with the data it gets and
+    sends the result to a customer (by post or e-mail, as the customer prefers), to a partner bank,
+    or to an internal mailbox of the bank. The service only names the template and gives the
+    data. Wording and layout belong to the correspondence service.
+servers:
+  - url: https://correspondence.bank.example/api/v1
+security:
+  - oauth2: [correspondence.send]
+paths:
+  /letters:
+    post:
+      operationId: sendLetter
+      summary: Send a letter or e-mail from a template
+      description: |
+        A second call with the same `reference` sends nothing again. It answers 200 with the
+        letter of the first call.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LetterRequest'
+            examples:
+              rejection:
+                summary: Rejection letter to a customer
+                value:
+                  reference: LR-2026-000123-LOAN_REJECTED
+                  template: LOAN_REJECTED
+                  recipient:
+                    kind: CUSTOMER
+                    id: C-100006
+                  language: en
+                  data:
+                    loanRequestNumber: LR-2026-000123
+                    amount: '25000.00 EUR'
+                    reason: CREDIT_SCORE_TOO_LOW
+              riskTeam:
+                summary: Notice to the shared mailbox of the risk team
+                value:
+                  reference: LR-2026-000124-RISK_TEAM_NEW_ASSESSMENT
+                  template: RISK_TEAM_NEW_ASSESSMENT
+                  recipient:
+                    kind: INTERNAL_MAILBOX
+                    id: RISK_TEAM
+                  language: en
+                  data:
+                    loanRequestNumber: LR-2026-000124
+                    customerName: Mark Medium
+                    amount: '40000.00 EUR'
+                    riskClass: HIGH
+                    dueOn: '2026-11-21'
+              contractCopy:
+                summary: Contract copy to a partner bank
+                value:
+                  reference: LR-2026-000125-CONTRACT_COPY-2
+                  template: CONTRACT_COPY
+                  recipient:
+                    kind: PARTNER_BANK
+                    id: PB-SOUTH
+                  language: en
+                  data:
+                    loanRequestNumber: LR-2026-000125
+                  attachments:
+                    - name: contract.pdf
+                      contentType: application/pdf
+                      contentBase64: JVBERi0xLjcKJcfsj6IK
+      responses:
+        '202':
+          description: The letter is accepted and will be sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Letter'
+              example:
+                letterId: LT-20261119-000881
+                reference: LR-2026-000123-LOAN_REJECTED
+        '200':
+          description: A letter with this reference was accepted before. Nothing is sent again.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Letter'
+              example:
+                letterId: LT-20261119-000881
+                reference: LR-2026-000123-LOAN_REJECTED
+        '400':
+          description: The request is not valid, for example data the template needs is missing.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Invalid request
+                status: 400
+                detail: Template LOAN_REJECTED needs data.reason.
+        '404':
+          description: The recipient is not known.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Unknown recipient
+                status: 404
+                detail: Customer C-100099 does not exist.
+        '503':
+          description: The service is not available. Try again later.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Service unavailable
+                status: 503
+                detail: Try again in 5 minutes.
+components:
+  securitySchemes:
+    oauth2:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: https://login.bank.example/oauth2/token
+          scopes:
+            correspondence.send: send letters and e-mails
+  schemas:
+    LetterRequest:
+      type: object
+      required: [reference, template, recipient, language, data]
+      properties:
+        reference:
+          type: string
+          description: A reference unique per letter. Used to send each letter only once.
+        template:
+          type: string
+          enum:
+            - MISSING_DOCUMENTS_REQUESTED
+            - LOAN_REQUEST_CLOSED_INCOMPLETE
+            - PLEASE_CALL_US
+            - LOAN_REJECTED
+            - OFFER_EXPIRED
+            - CONTRACT_COPY
+            - WITHDRAWAL_CONFIRMED
+            - OVERDRAFT_CONFIRMED
+            - OVERDRAFT_REJECTED
+            - RISK_TEAM_NEW_ASSESSMENT
+            - HEAD_OF_LENDING_VERY_LARGE_LOAN
+            - PORTFOLIO_REVIEW_REPORT
+        recipient:
+          type: object
+          required: [kind, id]
+          properties:
+            kind:
+              type: string
+              enum: [CUSTOMER, PARTNER_BANK, INTERNAL_MAILBOX]
+            id:
+              type: string
+              description: |
+                A customer number, a partner bank id (PB-NORTH, PB-SOUTH, PB-EAST) or a mailbox
+                (RISK_TEAM, HEAD_OF_LENDING, RISK_MANAGERS).
+        language:
+          type: string
+          enum: [en, de]
+        data:
+          type: object
+          additionalProperties: true
+          description: The values the template needs.
+        attachments:
+          type: array
+          items:
+            type: object
+            required: [name, contentType, contentBase64]
+            properties:
+              name:
+                type: string
+              contentType:
+                type: string
+              contentBase64:
+                type: string
+                contentEncoding: base64
+    Letter:
+      type: object
+      required: [letterId, reference]
+      properties:
+        letterId:
+          type: string
+        reference:
+          type: string
+    Problem:
+      type: object
+      description: Problem details as in RFC 9457.
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string

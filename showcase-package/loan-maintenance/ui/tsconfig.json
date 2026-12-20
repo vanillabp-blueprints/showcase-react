@@ -1,0 +1,34 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "jsx": "preserve",
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "paths": {
+      "@loan-maintenance": ["./src/loan-maintenance.ts"],
+      "@shared": ["./src/shared/index.ts"],
+      "@shared/*": ["./src/shared/*"],
+      "@data/*": ["./src/data/*"],
+      "@assess-loan-at-risk/*": ["./src/assess-loan-at-risk/*"],
+      "@portfolio-review-start/*": ["./src/portfolio-review-start/*"],
+      "@portfolio-review-page/*": ["./src/portfolio-review-page/*"],
+      "@gui-client": ["./src/shared/api.ts"],
+      "@loan-maintenance-client": ["./src/generated/loan-maintenance/index.ts"],
+      "@generated": ["./src/generated/process-driver/index.ts"]
+    }
+  },
+  "vueCompilerOptions": {
+    "checkUnknownComponents": true,
+    "checkUnknownDirectives": true,
+    "checkUnknownEvents": true
+  },
+  "include": ["src/**/*.ts", "src/**/*.vue", "test/**/*.ts", "vite.config.ts"]
+}
