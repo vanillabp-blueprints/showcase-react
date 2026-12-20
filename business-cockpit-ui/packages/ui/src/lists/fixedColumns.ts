@@ -15,6 +15,9 @@ export interface FixedColumn<Name extends string> {
   // merged by it, and sorting and filtering start from it.
   path: string;
   type: ColumnType;
+  // What the user may do with the column, as for a column of a module.
+  sortable: boolean;
+  filterable: boolean;
   // A column without this rule shows for every primary filter.
   showsFor?: (primaryFilter: UserTaskRetrieveMode) => boolean;
 }
@@ -40,17 +43,29 @@ const onlyClosedTasks = (primaryFilter: UserTaskRetrieveMode) => primaryFilter =
 
 // The fixed columns of the task lists, in the order of the interview (`Q-TASK-COLUMNS`). The kind of
 // a case is its title (`Q-CASE-KIND`), so its path is `workflowTitle`.
+//
+// The checkbox of `id` and the icon of `candidateUsers` leave no room for a sort mark or a filter
+// button. A date column sorts but has no filter: a filter searches text, and the server stores a
+// date as a date.
 export const fixedTaskColumns: Array<FixedColumn<FixedTaskColumnName>> = [
-  { name: 'id', heading: 'columns.select', path: 'id', type: 'value' },
-  { name: 'businessId', heading: 'columns.businessId', path: 'businessId', type: 'value' },
-  { name: 'caseKind', heading: 'columns.caseKind', path: 'workflowTitle', type: 'i18n' },
-  { name: 'title', heading: 'columns.title', path: 'title', type: 'i18n' },
-  { name: 'due', heading: 'columns.due', path: 'dueDate', type: 'date-time' },
-  { name: 'assignee', heading: 'columns.assignee', path: 'assignee', type: 'person' },
-  { name: 'candidateUsers', heading: 'columns.candidateUsers', path: 'candidateUsers', type: 'person' },
-  { name: 'notes', heading: 'columns.notes', path: 'note', type: 'value' },
-  { name: 'followUp', heading: 'columns.followUp', path: 'followUpDate', type: 'date-time', showsFor: onlyOpenTasksWithAFollowUp },
-  { name: 'ended', heading: 'columns.ended', path: 'endedAt', type: 'date-time', showsFor: onlyClosedTasks },
+  { name: 'id', heading: 'columns.select', path: 'id', type: 'value', sortable: false, filterable: false },
+  { name: 'businessId', heading: 'columns.businessId', path: 'businessId', type: 'value', sortable: true, filterable: true },
+  { name: 'caseKind', heading: 'columns.caseKind', path: 'workflowTitle', type: 'i18n', sortable: true, filterable: true },
+  { name: 'title', heading: 'columns.title', path: 'title', type: 'i18n', sortable: true, filterable: true },
+  { name: 'due', heading: 'columns.due', path: 'dueDate', type: 'date-time', sortable: true, filterable: false },
+  { name: 'assignee', heading: 'columns.assignee', path: 'assignee', type: 'person', sortable: true, filterable: true },
+  { name: 'candidateUsers', heading: 'columns.candidateUsers', path: 'candidateUsers', type: 'person', sortable: false, filterable: false },
+  { name: 'notes', heading: 'columns.notes', path: 'note', type: 'value', sortable: true, filterable: true },
+  {
+    name: 'followUp',
+    heading: 'columns.followUp',
+    path: 'followUpDate',
+    type: 'date-time',
+    sortable: true,
+    filterable: false,
+    showsFor: onlyOpenTasksWithAFollowUp,
+  },
+  { name: 'ended', heading: 'columns.ended', path: 'endedAt', type: 'date-time', sortable: true, filterable: false, showsFor: onlyClosedTasks },
 ];
 
 export function fixedTaskColumnsShownFor(primaryFilter: UserTaskRetrieveMode) {

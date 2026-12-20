@@ -1,8 +1,8 @@
-import { Checkbox, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material';
+import { Box, Checkbox, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material';
 import { useCallback, useState } from 'react';
 import type { UserTask } from '../api/generated/official-gui-api';
 import { textInLanguage, useLanguage, useTexts } from '../i18n/i18n';
-import { fixedTaskColumnsShownFor, type FixedTaskColumnName } from '../lists/fixedColumns';
+import { filterPathOf, fixedTaskColumnsShownFor, type FixedColumn, type FixedTaskColumnName } from '../lists/fixedColumns';
 import { AssigneeCell } from '../lists/cells/AssigneeCell';
 import { CandidatesCell, CandidatesHeading, widthOfTheCandidatesColumn } from '../lists/cells/CandidatesCell';
 import { DateCell } from '../lists/cells/DateCell';
@@ -13,6 +13,10 @@ import { stateOf } from '../lists/rowLook';
 import { ListSurface } from '../lists/ListSurface';
 import { defaultPrimaryFilter, PrimaryFilter } from '../lists/PrimaryFilter';
 import { useSelection, type Selection } from '../lists/selection';
+import { ColumnFilter } from '../lists/search/ColumnFilter';
+import { FullTextSearch } from '../lists/search/FullTextSearch';
+import { ResetSearchesTool } from '../lists/search/ResetSearchesTool';
+import { useListSearch, type ListSearch } from '../lists/search/searchState';
 import { StatusLine } from '../lists/StatusLine';
 import { ActionToast } from './ActionToast';
 import { mayActOn } from './actionAvailability';
@@ -23,7 +27,7 @@ import { useRowsKeptUpToDate } from './useRowsKeptUpToDate';
 import { useChosenPrimaryFilter } from './useChosenPrimaryFilter';
 import { usePrimaryFilterCounts } from './usePrimaryFilterCounts';
 import { TaskTitleLink } from './TaskTitleLink';
-import { useTaskPage, type TaskListName } from './useTaskPage';
+import { tasklistOf, useTaskPage, type TaskListName } from './useTaskPage';
 
 interface TaskCellProps {
   column: FixedTaskColumnName;
@@ -93,13 +97,50 @@ function widthOf(column: FixedTaskColumnName) {
   return column === 'candidateUsers' ? { width: widthOfTheCandidatesColumn, textAlign: 'center' } : undefined;
 }
 
+function ColumnHeading({ column, search }: { column: FixedColumn<FixedTaskColumnName>; search: ListSearch }) {
+  const texts = useTexts();
+  const { language } = useLanguage();
+  if (column.name === 'candidateUsers') {
+    return <CandidatesHeading />;
+  }
+  if (!column.filterable) {
+    return texts(column.heading);
+  }
+  const filterPath = filterPathOf(column, language);
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+      {texts(column.heading)}
+      <ColumnFilter
+        heading={texts(column.heading)}
+        term={search.termOfColumn[filterPath]}
+        filter={(term) => search.filterColumn(filterPath, term)}
+      />
+    </Box>
+  );
+}
+
+// The words the server suggests for the full-text search of a task list. They keep to the filters
+// of the columns, but not to the full-text search, which the new search replaces.
+function useSuggestionsOfTheList(list: TaskListName, columnSearchQueries: ListSearch['columnSearchQueries']) {
+  const searchesAsText = JSON.stringify(columnSearchQueries);
+  return useCallback(
+    (query: string) =>
+      tasklistOf[list]
+        .getUserTaskKwicResults({ query, kwicRequest: { searchQueries: JSON.parse(searchesAsText) } })
+        .then((answer) => answer.result.map(({ item }) => item)),
+    [list, searchesAsText],
+  );
+}
+
 // A task list: one row per user task the backend gives this list, with the fixed columns of the
 // interview.
 export function TaskList({ list }: { list: TaskListName }) {
   const texts = useTexts();
   const [primaryFilter, choosePrimaryFilter] = useChosenPrimaryFilter(list);
   const columns = fixedTaskColumnsShownFor(primaryFilter ?? defaultPrimaryFilter);
-  const rows = useTaskPage(list, primaryFilter);
+  const search = useListSearch();
+  const suggest = useSuggestionsOfTheList(list, search.columnSearchQueries);
+  const rows = useTaskPage(list, primaryFilter, search.searchQueries);
   const { userTasks, totalElements, failedLoads } = rows;
   useRowsKeptUpToDate(userTasks, rows.changeRows);
   const selection = useSelection();
@@ -108,11 +149,26 @@ export function TaskList({ list }: { list: TaskListName }) {
   const closeToast = useCallback(() => setToast(undefined), []);
   const actions = useTaskActions(rows, setToast);
   const { claim, dialog: questionBeforeClaim } = useClaimThatAsksFirst(actions.claim);
-  const { counts, mouseOverClosed } = usePrimaryFilterCounts(list, primaryFilter ?? defaultPrimaryFilter, totalElements);
+  const { counts, mouseOverClosed } = usePrimaryFilterCounts(
+    list,
+    primaryFilter ?? defaultPrimaryFilter,
+    search.searchQueries,
+    totalElements,
+  );
 
   return (
     <ListSurface>
-      <TaskTools selectedTasks={selectedTasks} actions={actions} claim={claim} />
+      <TaskTools
+        selectedTasks={selectedTasks}
+        actions={actions}
+        claim={claim}
+        searchTools={
+          <>
+            <ResetSearchesTool search={search} />
+            <FullTextSearch searchedText={search.fullText} search={search.searchFullText} suggest={suggest} />
+          </>
+        }
+      />
       <ListGrid>
         <Table
           size="small"
@@ -122,9 +178,9 @@ export function TaskList({ list }: { list: TaskListName }) {
         >
           <TableHead>
             <TableRow>
-              {columns.map(({ name, heading }) => (
-                <TableCell key={name} data-column={name} sx={widthOf(name)}>
-                  {name === 'candidateUsers' ? <CandidatesHeading /> : texts(heading)}
+              {columns.map((column) => (
+                <TableCell key={column.name} data-column={column.name} sx={widthOf(column.name)}>
+                  <ColumnHeading column={column} search={search} />
                 </TableCell>
               ))}
             </TableRow>

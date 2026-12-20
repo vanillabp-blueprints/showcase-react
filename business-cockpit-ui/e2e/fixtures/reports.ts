@@ -19,6 +19,9 @@ export interface UserTaskReport {
   workflowTitle?: Record<string, string>;
   dueDate?: string;
   followUpDate?: string;
+  // The full text the module puts together itself, for the full-text search of the lists.
+  detailsFulltextSearch?: string;
+  details?: Record<string, unknown>;
 }
 
 // A test that reads a list starts from an empty list. Otherwise the rows of earlier tests fill the

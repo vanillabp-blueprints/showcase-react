@@ -31,7 +31,7 @@ Started: 2026-12-20
 | S23 | A clerk claims, proposes, marks and puts aside a task in the list (2 of 4)  | done   | ACT-001, ACT-003, ACT-004, ACT-005, ACT-006, ACT-007       | `sh plan/checks/S23.sh` |
 | S24 | A clerk claims, proposes, marks and puts aside a task in the list (3 of 4)  | done   | ACT-008, ACT-009, ACT-010, ACT-012, ACT-013, ACT-015       | `sh plan/checks/S24.sh` |
 | S25 | A clerk claims, proposes, marks and puts aside a task in the list (4 of 4)  | done   | ACT-016, ACT-017                                           | `sh plan/checks/S25.sh` |
-| S26 | A clerk searches, filters and sorts a list (1 of 3)                         | open   | SRCH-001, SRCH-002, SRCH-003, SRCH-004, SRCH-005, SRCH-006 | `sh plan/checks/S26.sh` |
+| S26 | A clerk searches, filters and sorts a list (1 of 3)                         | done   | SRCH-001, SRCH-002, SRCH-003, SRCH-004, SRCH-005, SRCH-006 | `sh plan/checks/S26.sh` |
 | S27 | A clerk searches, filters and sorts a list (2 of 3)                         | open   | SRCH-007, SRCH-008, SRCH-009, SRCH-026, SRCH-027, SRCH-033 | `sh plan/checks/S27.sh` |
 | S28 | A clerk searches, filters and sorts a list (3 of 3)                         | open   | SRCH-034                                                   | `sh plan/checks/S28.sh` |
 | S29 | A clerk scrolls through very many tasks (1 of 4)                            | open   | I18N-007, SRCH-010, SRCH-011, SRCH-012, SRCH-013, SRCH-014 | `sh plan/checks/S29.sh` |

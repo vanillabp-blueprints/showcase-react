@@ -5,6 +5,7 @@ import type { AppInformation } from './generated/cockpit-gui-api/types.gen.ts';
 import type {
   Counts,
   Person,
+  SearchQuery,
   User,
   UserTask,
   UserTasks,
@@ -14,7 +15,7 @@ import type {
   WorkflowModule,
   WorkflowRetrieveMode,
 } from './generated/official-gui-api/types.gen.ts';
-import { inTheOrderOfTheCockpit, matchesAllSearchQueries, whyThePathsAreRefused, type PathsOfAQuery } from './list-query.ts';
+import { inTheOrderOfTheCockpit, matchesAllSearchQueries, suggestedWords, whyThePathsAreRefused, type PathsOfAQuery } from './list-query.ts';
 import type { RegisteredWorkflowModule, SimulatorStore, StoredUserTask, StoredWorkflow } from './store.ts';
 import { testUserById, testUsers, type TestUser } from './users.ts';
 
@@ -141,20 +142,26 @@ function hasFilters(body: unknown): body is { filters: Array<{ key: string; mode
   return Array.isArray(filters) && filters.every((filter) => typeof filter?.key === 'string');
 }
 
-// The count endpoints answer one number per filter. Search queries and module ids are not
-// simulated yet; a test which needs them adds them here.
+// The count endpoints answer one number per filter, with the search queries of each filter. Module
+// ids are not simulated yet; a test which needs them adds them here.
 function countUserTasks(store: SimulatorStore, user: TestUser, list: UserTaskList, body: unknown): GuiApiAnswer {
   if (!hasFilters(body) || body.filters.some(({ mode }) => mode && !userTaskModes.includes(mode as UserTaskRetrieveMode))) {
     return badRequest;
+  }
+  const filters = (body as UserTaskCountsRequest).filters;
+  const refusal = filters.map(whyThePathsAreRefused).find((reason) => reason !== undefined);
+  if (refusal) {
+    return { status: 400, json: { message: refusal } };
   }
   const now = new Date().toISOString();
   const groups = new Set(store.groupsWithHierarchy(user.groups));
   const visibleUserTasks = [...store.userTasks.values()].filter((userTask) => userTaskIsVisible(userTask, user.id, groups, list));
   const counts: Counts = {
     serverTimestamp: now,
-    counts: (body as UserTaskCountsRequest).filters.map(({ key, mode = 'OpenTasksWithFollowUp' }) => ({
+    counts: filters.map(({ key, mode = 'OpenTasksWithFollowUp', searchQueries }) => ({
       key,
-      count: visibleUserTasks.filter((userTask) => userTaskMatchesMode(userTask, mode, now)).length,
+      count: visibleUserTasks
+        .filter((userTask) => userTaskMatchesMode(userTask, mode, now) && matchesAllSearchQueries(userTask, searchQueries)).length,
     })),
   };
   return { status: 200, json: counts };
@@ -235,6 +242,27 @@ function pageOfUserTasks(store: SimulatorStore, user: TestUser, list: UserTaskLi
       .map((userTask) => userTaskAsTheCockpitAnswersIt(store, userTask, user.id)),
   };
   return { status: 200, json: page };
+}
+
+// The suggestions for a search field over user tasks. They keep to the visibility of the user and
+// to the search queries set, but not to the primary filter: they look at open user tasks only.
+function suggestionsForUserTasks(store: SimulatorStore, user: TestUser, list: UserTaskList, body: unknown, query: URLSearchParams): GuiApiAnswer {
+  const searchQueries = (body as { searchQueries?: SearchQuery[] } | undefined)?.searchQueries;
+  const path = query.get('path') ?? undefined;
+  const refusal = whyThePathsAreRefused({ searchQueries });
+  if (refusal) {
+    return { status: 400, json: { message: refusal } };
+  }
+  if (path !== undefined && whyThePathsAreRefused({ searchQueries: [{ path, query: '' }] })) {
+    return { status: 400, json: { message: "The request is not valid: 'path' may only name fields of the list or keys below 'details.'." } };
+  }
+  const groups = new Set(store.groupsWithHierarchy(user.groups));
+  const now = new Date().toISOString();
+  const openUserTasks = [...store.userTasks.values()].filter((userTask) =>
+    userTaskIsVisible(userTask, user.id, groups, list)
+    && userTaskMatchesMode(userTask, 'OpenTasksWithFollowUp', now)
+    && matchesAllSearchQueries(userTask, searchQueries));
+  return { status: 200, json: { result: suggestedWords(openUserTasks, query.get('query') ?? '', path) } };
 }
 
 export function userAsTheCockpitAnswersIt(store: SimulatorStore, user: TestUser): User {
@@ -424,6 +452,12 @@ export function answerGuiApiRequest(
   }
   if (method === 'POST' && path === '/current-user/usertask') {
     return pageOfUserTasks(store, currentUser, 'own', body, query.get('initialTimestamp'));
+  }
+  if (method === 'OPTIONS' && path === '/usertask') {
+    return suggestionsForUserTasks(store, currentUser, 'everything', body, query);
+  }
+  if (method === 'OPTIONS' && path === '/current-user/usertask') {
+    return suggestionsForUserTasks(store, currentUser, 'own', body, query);
   }
   const userTaskToMark = /^\/usertask\/([^/]+)\/mark-as-read$/.exec(path)?.[1];
   if (method === 'PATCH' && (userTaskToMark || path === '/usertask/mark-as-read')) {

@@ -128,3 +128,32 @@ export function inTheOrderOfTheCockpit(sort: string | undefined, sortAscending =
     return 0;
   };
 }
+
+// The suggestions of a search field, keyword in context: the whole words at `path`, or in the full
+// text the module reported, that contain the query. Like the cockpit, the search ignores upper and
+// lower case, and below three characters nothing comes. A word counts each time it occurs, and the
+// 21 most frequent come first. For the same count the words stand in alphabetical order, upper case
+// before lower case.
+const shortestQueryToSuggest = 3;
+const mostSuggestions = 21;
+
+export function suggestedWords(userTasks: StoredUserTask[], query: string, path: string | undefined) {
+  if (query.length < shortestQueryToSuggest) {
+    return [];
+  }
+  const wanted = query.toLowerCase();
+  const occurrences = new Map<string, number>();
+  for (const userTask of userTasks) {
+    const texts = textsOf(valuesAt(storedDocument(userTask), path ?? 'detailsFulltextSearch'));
+    for (const word of texts.flatMap((text) => text.split(/\s+/))) {
+      if (word.toLowerCase().includes(wanted)) {
+        occurrences.set(word, (occurrences.get(word) ?? 0) + 1);
+      }
+    }
+  }
+  return [...occurrences]
+    .sort(([firstWord, firstCount], [secondWord, secondCount]) =>
+      secondCount - firstCount || (firstWord < secondWord ? -1 : firstWord > secondWord ? 1 : 0))
+    .slice(0, mostSuggestions)
+    .map(([item, count]) => ({ item, count }));
+}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { OfficialTasklistApi, usersOwnTasksClient } from '../api/clients';
-import type { UserTask, UserTaskRetrieveMode, UserTasks, UserTasksRequest } from '../api/generated/official-gui-api';
+import type { SearchQuery, UserTask, UserTaskRetrieveMode, UserTasks, UserTasksRequest } from '../api/generated/official-gui-api';
 
 export type TaskListName = 'allTasks' | 'myTasks';
 
@@ -42,18 +42,23 @@ export interface TaskPage extends LoadedPage {
   changeRows: (userTaskIds: string[], change: (userTask: UserTask) => UserTask) => void;
 }
 
-// The first page of a task list for the primary filter the user chose, once that is known. It loads again when the user
-// opens another list or chooses another primary filter, also after a load failed. A failed load
-// shows no rows. A lost login is no failure: the client loads the page again for the login.
-export function useTaskPage(list: TaskListName, primaryFilter: UserTaskRetrieveMode | undefined): TaskPage {
+// The first page of a task list for the primary filter the user chose, once that is known, and for
+// the searches of the list. It loads again when the user opens another list, chooses another
+// primary filter or searches for something else, also after a load failed. A failed load shows no
+// rows. A lost login is no failure: the client loads the page again for the login.
+export function useTaskPage(list: TaskListName, primaryFilter: UserTaskRetrieveMode | undefined, searchQueries: SearchQuery[]): TaskPage {
   const [page, setPage] = useState<LoadedPage>({ userTasks: [], failedLoads: 0 });
+  // A new array with the same searches must not load the list again.
+  const searchesAsText = JSON.stringify(searchQueries);
 
   useEffect(() => {
     if (!primaryFilter) {
       return;
     }
     let isStillWanted = true;
-    askForThePage(list, { pageNumber: 0, pageSize, mode: primaryFilter }).then(
+    const searches: SearchQuery[] = JSON.parse(searchesAsText);
+    const request: UserTasksRequest = { pageNumber: 0, pageSize, mode: primaryFilter, ...(searches.length > 0 && { searchQueries: searches }) };
+    askForThePage(list, request).then(
       (answer) => {
         if (isStillWanted) {
           setPage((earlier) => ({ ...earlier, userTasks: answer.userTasks, totalElements: answer.page.totalElements }));
@@ -69,7 +74,7 @@ export function useTaskPage(list: TaskListName, primaryFilter: UserTaskRetrieveM
     return () => {
       isStillWanted = false;
     };
-  }, [list, primaryFilter]);
+  }, [list, primaryFilter, searchesAsText]);
 
   const changeRows = useCallback((userTaskIds: string[], change: (userTask: UserTask) => UserTask) => {
     setPage((earlier) => ({

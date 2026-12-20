@@ -2,6 +2,7 @@ import AssignmentIndIcon from '@mui/icons-material/AssignmentInd';
 import EditNoteIcon from '@mui/icons-material/EditNote';
 import EventIcon from '@mui/icons-material/Event';
 import PersonAddIcon from '@mui/icons-material/PersonAdd';
+import type { ReactNode } from 'react';
 import type { UserTask } from '../api/generated/official-gui-api';
 import { useTexts } from '../i18n/i18n';
 import { ListToolbar, Tool, ToolWithDetails } from '../lists/ListToolbar';
@@ -14,14 +15,16 @@ import type { TaskActions } from './taskActions';
 
 // The tools of a task list, the bulk actions of the interview (`Q-BULK-ACTIONS`). Each acts on the
 // selected rows, also when only one row is selected. A tool is disabled while no selected row
-// allows its action, for example while no row is selected, or only ended tasks for a claim.
+// allows its action, for example while no row is selected, or only ended tasks for a claim. The
+// tools of the search come after them.
 interface TaskToolsProps {
   selectedTasks: UserTask[];
   actions: TaskActions;
   claim: (userTasks: UserTask[]) => void;
+  searchTools: ReactNode;
 }
 
-export function TaskTools({ selectedTasks, actions, claim }: TaskToolsProps) {
+export function TaskTools({ selectedTasks, actions, claim, searchTools }: TaskToolsProps) {
   const texts = useTexts();
   const nothingAllows = (action: TaskAction) => tasksThatAllow(selectedTasks, action).length === 0;
 
@@ -69,6 +72,7 @@ export function TaskTools({ selectedTasks, actions, claim }: TaskToolsProps) {
           />
         )}
       />
+      {searchTools}
     </ListToolbar>
   );
 }
