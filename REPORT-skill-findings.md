@@ -430,3 +430,39 @@ sendTo and receiveMessage at all.
 The fix: The section now says that each test module on its own brings what the tests of its dev
 shell try, and that it may add such parts for a process of its own so the cockpit tests stay as
 they are.
+
+
+## F-55 Angular 20 does not write component styles into the shadow root
+
+Where: `references/rough-edges.md`, section "Angular in a shadow root"
+Found while: comparing the shadow root of an Angular part in the cockpit and in the Angular dev shell (DS-018)
+The problem: The text says Angular writes the styles of a component into the shadow root that holds its host element, measured with Angular 22.2. Angular 20, the Angular of the dev shell from the interview, writes them into the `<head>` only. So the Angular part showed without its styles in the dev shell, and nothing in the skill said so.
+The fix: Added a paragraph: Angular 20 does not do this; code on Angular 20 starts an application of its own for the parts, removes `document.head` from its `ɵSharedStylesHost` and adds each shadow root with `addHost`, and why the application must be its own.
+
+## F-56 The root element of a dev shell is part of the chain
+
+Where: `references/dev-shell.md`, section "What surrounds a part in the cockpit"
+Found while: writing the chain test DS-018 for the Angular dev shell
+The problem: The chain of elements is compared up to `<html>`, but the text did not say that the dev shell's own root element counts. The Angular dev shell started in a custom element `<bc-dev-shell>`, where the cockpit has a `<div>`.
+The fix: Added that the dev shell starts in a `<div>` like the cockpit, and that an Angular dev shell gives its root component an attribute selector such as `div[bc-dev-shell]`.
+
+## F-57 The compare test needs to make two harmless differences equal
+
+Where: `references/dev-shell.md`, section "A browser test for it"
+Found while: writing DS-019 for the Angular dev shell
+The problem: The text says to compare the custom properties of the theme and the module's style in the shadow root. The Angular CLI writes the theme stylesheet again with other spaces and quotes, and the dev shell compiles the module's source while the cockpit runs its production build, with another number in Angular's `_ngcontent-ng-c…` attributes. A plain text compare fails although nothing is wrong.
+The fix: Added a paragraph that names both differences and how the test makes them equal.
+
+## F-58 Where an answered entry of the draft of questions goes
+
+Where: `references/working-in-stories.md`, section "Questions never block"
+Found while: writing the answer to a question of the draft
+The problem: The text says to write the answer into the entry, and moves entries to `plan/QUESTIONS.md` only at the end of the plan. It did not say whether an answered entry stays in the draft, where step 7 of every story reads and deletes entries.
+The fix: Added that an answered entry moves to `plan/QUESTIONS.md` under its topic, with its answer, so the draft holds only open questions.
+
+## F-59 What the choice of the workflow module in the dev shell changes
+
+Where: `references/dev-shell.md`, section "What it shows"
+Found while: building the choice of the workflow module on the start page of the dev shells (DS-024)
+The problem: The start page offers the choice of the workflow module, and the page of the columns uses "the workflow module chosen". The text did not say what else the choice changes, nor which module is chosen at the start.
+The fix: Added that the module chosen decides whose user tasks and cases the drop-down and the page of the columns show, and that the choice starts with the module id the dev shell was handed.
