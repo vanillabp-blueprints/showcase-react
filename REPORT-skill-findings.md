@@ -340,3 +340,14 @@ Where: `references/behaviour.md`, section "Back to the list"
 Found while: generating the question before the task tab goes back to the list (TF-017)
 The problem: The text says the cockpit asks only while the task is active and the user is its assignee. The code below it had `return userTask.assignee === currentUser.id;`: it did not check the end, so a completed task of the user would ask. It also compared the `assignee` of the GUI API, an object with an `id`, with a string, so it would never ask.
 The fix: The code now reads `return !userTask.endedAt && userTask.assignee?.id === currentUser.id;`.
+
+
+## F-44 The toast about a change by others on the case page names no persons for the name
+
+Where: `references/behaviour.md`, section "Changes by others"
+Found while: generating the toast of the case page (`WP-014`)
+The problem: The toast takes the short name from "the assignee or a candidate user of the task",
+and the text then says "The same holds for the open page of a case". A case has neither field, so
+the text gave no source for the name on the case page.
+The fix: Added that on the case page the persons are the `initiator` of the case and the persons
+in its `accessibleToUsers`, of the case before and after the event.
