@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Box, CircularProgress } from '@mui/material';
 import { LoginApi } from '../api/clients';
 import type { AppInformation } from '../api/generated/cockpit-gui-api';
 import type { User } from '../api/generated/official-gui-api';
 import { loadTheUserOrGoToTheLogin } from '../auth/currentUser';
 import { AppHeader } from '../header/AppHeader';
+import { createTheModuleHost, ModuleHostContext } from '../modules/moduleHost';
 import { languagesOffered, useLanguage, useTexts } from '../i18n/i18n';
 import { ScreenRoutes } from '../routes';
 import { AppInformationContext } from './appInformation';
@@ -19,7 +20,7 @@ export function App() {
   const [appInformation, setAppInformation] = useState<AppInformation>();
   const [user, setUser] = useState<User>();
   const [isLanguageKnown, setLanguageKnown] = useState(false);
-  const { takeTheStoredLanguage } = useLanguage();
+  const { language, takeTheStoredLanguage } = useLanguage();
 
   useEffect(() => {
     loginApi.appInformation().then(setAppInformation);
@@ -36,7 +37,15 @@ export function App() {
     }
   }, [appInformation, user, takeTheStoredLanguage]);
 
-  if (!appInformation || !user || !isLanguageKnown) {
+  // One module host for the whole session of the user. It starts with the language the user works
+  // in. A later change of the language must not create a new host, so the language is left out of
+  // the dependencies.
+  const moduleHost = useMemo(
+    () => (user && isLanguageKnown ? createTheModuleHost(user, language) : undefined),
+    [user, isLanguageKnown],
+  );
+
+  if (!appInformation || !user || !isLanguageKnown || !moduleHost) {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', marginTop: 8 }}>
         <CircularProgress aria-label={texts('app.loading')} />
@@ -46,14 +55,16 @@ export function App() {
   return (
     <AppInformationContext.Provider value={appInformation}>
       <CurrentUserContext.Provider value={user}>
-        {/* The frame fills the window. A list keeps its header and its footer in sight and scrolls
-            only its rows; any other screen scrolls as a whole below the header. */}
-        <Box sx={{ display: 'flex', flexDirection: 'column', height: '100dvh' }}>
-          <AppHeader appInformation={appInformation} user={user} />
-          <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column' }}>
-            <ScreenRoutes />
+        <ModuleHostContext.Provider value={moduleHost}>
+          {/* The frame fills the window. A list keeps its header and its footer in sight and scrolls
+              only its rows; any other screen scrolls as a whole below the header. */}
+          <Box sx={{ display: 'flex', flexDirection: 'column', height: '100dvh' }}>
+            <AppHeader appInformation={appInformation} user={user} />
+            <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column' }}>
+              <ScreenRoutes />
+            </Box>
           </Box>
-        </Box>
+        </ModuleHostContext.Provider>
       </CurrentUserContext.Provider>
     </AppInformationContext.Provider>
   );

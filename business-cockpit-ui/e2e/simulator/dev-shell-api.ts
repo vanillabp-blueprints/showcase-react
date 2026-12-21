@@ -65,6 +65,10 @@ export function answerDevShellRequest(
     }
     return { status: 200, json: { modules: store.workflowModulesVisibleTo(user.groups).map(workflowModuleAsTheCockpitAnswersIt) } };
   }
+  const registeredModuleId = /^\/simulator-api\/workflow-module\/([^/]+)$/.exec(path)?.[1];
+  if (method === 'DELETE' && registeredModuleId) {
+    return { status: store.forgetWorkflowModule(decodeURIComponent(registeredModuleId)) ? 204 : 404 };
+  }
   if (method === 'DELETE' && path === '/simulator-api/data') {
     store.forgetAllUserTasksAndCases();
     return { status: 204 };

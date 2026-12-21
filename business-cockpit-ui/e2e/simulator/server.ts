@@ -8,6 +8,7 @@ import { createServer, request as forwardRequest, type IncomingMessage, type Ser
 import { answerBpmsApiRequest, bpmsApiBasePath } from './bpms-api.ts';
 import { answerDevShellRequest, type DevShellAnswer } from './dev-shell-api.ts';
 import { answerGuiApiRequest, guiApiBasePath, officialGuiApiBasePath } from './gui-api.ts';
+import { answerModuleFileRequest, modulePathPrefix } from './module-files.ts';
 import { SimulatorStore } from './store.ts';
 import { openUpdateStream, sendUserTaskChange } from './update-stream.ts';
 import { testUserById, testUsers } from './users.ts';
@@ -244,6 +245,11 @@ async function answer(request: IncomingMessage, response: ServerResponse) {
   // The files of the user interface below /assets/ are open, as in the backend.
   if (!currentUser && !path.startsWith('/assets/')) {
     askForTheLogin(request, response);
+    return;
+  }
+
+  if (path.startsWith(modulePathPrefix)) {
+    answerModuleFileRequest(path, response);
     return;
   }
 

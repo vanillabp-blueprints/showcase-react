@@ -80,6 +80,10 @@ test('PKG-071 the simulator offers the shared test users', async ({ page, reques
   expect(nobody.status()).toBe(200);
   expect(await nobody.text()).toBe('');
   expect((await page.request.get('/gui/api/v1/workflow-module')).status()).toBe(401);
+
+  // The module has no web server, so its manifest answers 404. The header of every later test of
+  // these users would ask it, and Chromium logs that answer as a console error.
+  expect((await request.delete('/simulator-api/workflow-module/loan-approval')).status()).toBe(204);
 });
 
 // The counts the header toggle should show, asked straight from the simulator with the same

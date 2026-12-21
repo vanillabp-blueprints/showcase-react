@@ -14,6 +14,8 @@ export interface UserTaskReport {
   excludedCandidateUsers?: string[];
   admittedUsers?: string[];
   workflowModuleId?: string;
+  bpmnProcessId?: string;
+  taskDefinition?: string;
   businessId?: string;
   title?: Record<string, string>;
   workflowTitle?: Record<string, string>;

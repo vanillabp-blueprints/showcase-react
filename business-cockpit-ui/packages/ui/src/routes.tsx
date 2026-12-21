@@ -1,7 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router';
 import { ListScreen } from './lists/ListScreen';
 import { NotificationsScreen } from './notifications/NotificationsScreen';
-import { pathOf, startPage } from './screens';
+import { pathOf, routeOf, startPage } from './screens';
 import { NotFoundScreen } from './shell/NotFoundScreen';
 import { TaskScreen } from './tasks/TaskScreen';
 
@@ -13,7 +13,7 @@ export function ScreenRoutes() {
       <Route path="/" element={<Navigate to={startPage} replace />} />
       <Route path={pathOf.myTasks} element={<ListScreen name="lists.myTasks" />} />
       <Route path={pathOf.allTasks} element={<ListScreen name="lists.allTasks" />} />
-      <Route path={pathOf.task(':userTaskId')} element={<TaskScreen />} />
+      <Route path={routeOf.task} element={<TaskScreen />} />
       <Route path={pathOf.cases} element={<ListScreen name="lists.cases" />} />
       <Route path={pathOf.notifications} element={<NotificationsScreen />} />
       <Route path="*" element={<NotFoundScreen />} />

@@ -7,5 +7,11 @@ export const pathOf = {
   notifications: '/notifications',
 } as const;
 
+// The patterns of the router for the screens with a parameter. `pathOf.task(':userTaskId')` would
+// encode the colon, and the route would match no address.
+export const routeOf = {
+  task: `${pathOf.allTasks}/:userTaskId`,
+} as const;
+
 // Without a dashboard the start page is the list of the user's own tasks.
 export const startPage = pathOf.myTasks;

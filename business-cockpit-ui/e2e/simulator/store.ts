@@ -119,6 +119,11 @@ export class SimulatorStore {
     this.workflowModules.set(workflowModuleId, { ...registration, workflowModuleId, version });
   }
 
+  // A test that registered a module takes it back, so later tests see the modules they expect.
+  forgetWorkflowModule(workflowModuleId: string) {
+    return this.workflowModules.delete(workflowModuleId);
+  }
+
   // The groups of a user, completed by the group hierarchies of all registered modules, as the
   // cockpit does it: a member of `group` gets each of its `targets` as well.
   groupsWithHierarchy(groups: string[]) {
