@@ -19,6 +19,7 @@ const sourceOfEntry = {
   RidePage: 'src/visual/ride-page.ts',
   HeaderButton: 'src/visual/header-button.ts',
   SecondOpinionDialog: 'src/visual/second-opinion-dialog.ts',
+  InvoicePage: 'src/visual/invoice-page.ts',
 };
 
 process.chdir(moduleFolder);

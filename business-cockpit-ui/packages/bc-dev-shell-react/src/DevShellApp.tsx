@@ -2,7 +2,7 @@
 // buttons of the module, and the page of the address.
 import { useMemo, useSyncExternalStore, type ComponentType } from 'react';
 import { Alert, AppBar, Box, CircularProgress, CssBaseline, Dialog, DialogContent, Link, List, ListItem, Snackbar, ThemeProvider, Toolbar, Typography } from '@mui/material';
-import { textOf, translated, type DevShell, type DevShellState, type PageOfAnEntry } from './generated/shared';
+import { extensionPointsOf, textOf, translated, type DevShell, type DevShellState, type PageOfAnEntry } from './generated/shared';
 import { ChoiceOfLanguage, ChoiceOfUser, EntryPicker } from './DevShellControls';
 import { PartBox } from './PartBox';
 import { devShellTheme } from './theme';
@@ -76,6 +76,16 @@ function StartPage({ shell, state }: { shell: ReactDevShell; state: DevShellStat
       <List data-testid="parts-of-the-module">
         {Object.keys(shell.options.componentsByName).map((name) => (
           <ListItem key={name}>{name}</ListItem>
+        ))}
+      </List>
+      <Typography variant="h6" component="h2">
+        {textOf('extensionPoints', state.language)}
+      </Typography>
+      <List data-testid="extension-points">
+        {extensionPointsOf(shell.options).map((point) => (
+          <ListItem key={point} data-extension-point={point}>
+            {textOf(point, state.language)}
+          </ListItem>
         ))}
       </List>
     </Box>

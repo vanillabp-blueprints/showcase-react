@@ -10,6 +10,7 @@ import { secondOpinionDialog } from '../element-names';
   template: `<form data-testid="form" [attr.data-area]="props().area">
     <h2 data-testid="task-title">{{ props().userTask?.title?.['en'] }}</h2>
     <output data-testid="language">{{ props().language }}</output>
+    <output data-testid="current-user">{{ currentUser() }}</output>
     <button type="button" data-testid="notify-sticky" (click)="warnAndStay()">Warn and stay</button>
     <button type="button" data-testid="notify-briefly" (click)="tellBriefly()">Tell briefly</button>
     <button type="button" data-testid="claim" (click)="props().userTask?.claim()">Claim</button>
@@ -24,6 +25,11 @@ export class ConfirmRideForm {
   readonly props = input.required<BcElementProps>();
   readonly opinion = signal<string | undefined>(undefined);
   readonly refusal = signal<string | undefined>(undefined);
+
+  currentUser() {
+    const user = this.props().currentUser;
+    return user ? `${user.id}: ${user.groups?.join(', ')}` : '';
+  }
 
   warnAndStay() {
     void this.props().showNotification({ level: 'warning', text: 'Check the pick-up address.', sticky: true });

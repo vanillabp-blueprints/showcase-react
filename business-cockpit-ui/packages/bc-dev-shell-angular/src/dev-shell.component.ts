@@ -7,7 +7,7 @@ import { MatList, MatListItem } from '@angular/material/list';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { MAT_SNACK_BAR_DATA, MatSnackBar, MatSnackBarAction, MatSnackBarActions, MatSnackBarLabel, MatSnackBarRef } from '@angular/material/snack-bar';
 import { MatToolbar } from '@angular/material/toolbar';
-import { DevShell, textOf, translated, type DevShellState, type PartsOfThePage, type DevShellToast, type PartPlace, type PartProperties } from './generated/shared';
+import { DevShell, extensionPointsOf, textOf, translated, type DevShellState, type ExtensionPoint, type PartsOfThePage, type DevShellToast, type PartPlace, type PartProperties } from './generated/shared';
 import { createAngularRenderer } from './angularRenderer';
 import { DEV_SHELL_OPTIONS } from './options';
 import { ChoiceOfLanguageComponent, ChoiceOfUserComponent, EntryPickerComponent } from './dev-shell-controls.component';
@@ -89,6 +89,12 @@ class DialogOfAPartComponent {
                     <mat-list-item>{{ name }}</mat-list-item>
                   }
                 </mat-list>
+                <h2>{{ text('extensionPoints') }}</h2>
+                <mat-list data-testid="extension-points">
+                  @for (point of extensionPoints; track point) {
+                    <mat-list-item [attr.data-extension-point]="point">{{ text(point) }}</mat-list-item>
+                  }
+                </mat-list>
               </div>
             }
             @case ('userTask') {
@@ -133,6 +139,7 @@ export class DevShellComponent {
   readonly shell: AngularDevShell;
   readonly state = signal<DevShellState>(undefined as unknown as DevShellState);
   readonly namesOfTheParts: string[];
+  readonly extensionPoints: ExtensionPoint[];
   readonly headerPlace: PartPlace = { area: 'all' };
   private readonly language = computed(() => this.state().language);
   readonly currentUser = computed(() => this.state().currentUser);
@@ -160,6 +167,7 @@ export class DevShellComponent {
     const options = inject(DEV_SHELL_OPTIONS);
     this.shell = new DevShell(options, createAngularRenderer(inject(ApplicationRef)));
     this.namesOfTheParts = Object.keys(options.componentsByName);
+    this.extensionPoints = extensionPointsOf(options);
     this.state.set(this.shell.state);
     const stopListening = this.shell.subscribe(() => this.state.set(this.shell.state));
     inject(DestroyRef).onDestroy(stopListening);

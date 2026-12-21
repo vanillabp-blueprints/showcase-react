@@ -5,9 +5,12 @@ import { expect, test, type Page } from '@playwright/test';
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { forgetModule, registerModule } from './fixtures/modules.ts';
+import { reportEndedUserTask, reportUserTask } from './fixtures/reports.ts';
 import {
+  chooseNoUser,
   chooseTheLanguage,
   chooseTheUser,
+  claimsOfTheLoginCookie,
   collectConsoleErrors,
   devShells,
   devShellTester,
@@ -260,6 +263,168 @@ for (const devShell of devShells) {
       await expect(tasks).toHaveAttribute('aria-busy', 'false');
       const ids = await tasks.locator('li').evaluateAll((items) => items.map((item) => item.getAttribute('data-user-task-id')));
       expect(ids.sort()).toEqual([firstUserTaskId, secondUserTaskId].sort());
+      expect(errors).toEqual([]);
+    });
+  });
+}
+
+for (const devShell of devShells) {
+  test.describe(`the ${devShell.framework} dev shell and the simulator`, () => {
+    test('DS-010 the dev server forwards official-api, dev-shell and wm', async ({ page }) => {
+      await openTheDevShell(page, devShell);
+      await chooseTheUser(page, devShellTester);
+      const fromTheDevServer = (path: string, accept = 'application/json') => page.request.get(`${devShell.address}${path}`, { headers: { accept } });
+
+      const currentUser = await fromTheDevServer('/official-api/gui/api/v1/app/current-user');
+      expect(currentUser.status(), 'the GUI API of the simulator answers through the dev server').toBe(200);
+      expect(((await currentUser.json()) as { id: string }).id).toBe(devShellTester);
+      const users = await fromTheDevServer('/dev-shell/user/all/id');
+      expect(users.status(), 'the dev shell API of the simulator answers through the dev server').toBe(200);
+      expect(await users.json()).toContain(devShellTester);
+      const manifest = await fromTheDevServer(`/wm/${devShell.module.id}/bc-manifest.json`);
+      expect(manifest.status(), 'the files of the workflow module come through the dev server').toBe(200);
+      expect(((await manifest.json()) as { entries: Record<string, string> }).entries).toHaveProperty('UserTaskForm');
+
+      // The dev shell is a single-page application: an unknown path gets the start page.
+      const unknownPath = await fromTheDevServer('/a/path/nobody/knows', 'text/html');
+      expect(unknownPath.status()).toBe(200);
+      await page.goto(`${devShell.address}/a/path/nobody/knows`);
+      await expect(page.getByTestId('dev-shell-page')).toHaveAttribute('data-page', 'start');
+      await expect(page.getByTestId('parts-of-the-module')).toBeVisible();
+    });
+
+    test('DS-011 the dev shell has no lists and hands the chosen user', async ({ page }) => {
+      const errors = collectConsoleErrors(page);
+      const askedFor: string[] = [];
+      page.on('request', (request) => askedFor.push(new URL(request.url()).pathname));
+      const title = `Chosen user ${devShell.framework} ${Date.now()}`;
+      const userTaskId = await reportUserTaskOfTheModule(page, devShell, title);
+      await openTheDevShell(page, devShell, `/tasks/${userTaskId}`);
+      // No login: no redirect and no login form, only the dev shell's own choice of the user.
+      await expect(page).toHaveURL(`${devShell.address}/tasks/${userTaskId}`);
+      await expect(page.getByRole('textbox', { name: /password/i })).toHaveCount(0);
+
+      const currentUserAnswered = page.waitForResponse((response) => response.url().endsWith('/official-api/gui/api/v1/app/current-user'));
+      await chooseTheUser(page, devShellTester);
+      const currentUser = (await (await currentUserAnswered).json()) as { id: string; groups: string[] };
+      expect(currentUser.groups.length).toBeGreaterThan(0);
+      await expect(page.getByTestId('dev-shell-page').getByTestId('current-user'), 'the part gets the user with the groups of the simulator').toHaveText(
+        `${devShellTester}: ${currentUser.groups.join(', ')}`,
+      );
+
+      // The paths of the cockpit's lists are no pages of the dev shell, and nothing asks for updates.
+      for (const listPath of ['/my-tasks', '/all-tasks', '/workflows']) {
+        await page.goto(`${devShell.address}${listPath}`);
+        await expect(page.getByTestId('dev-shell-page')).toHaveAttribute('data-page', 'start');
+      }
+      await expect(page.getByRole('grid')).toHaveCount(0);
+      expect(askedFor.filter((path) => path.includes('/updates') || path.includes('/stream')), 'no live updates').toEqual([]);
+      expect(errors).toEqual([]);
+    });
+
+    test('DS-012 the users of the simulator can be picked and set a JWT cookie', async ({ page }) => {
+      const errors = collectConsoleErrors(page);
+      // Both users of the test may see the task, so the form shows each of them.
+      const userTaskId = await reportUserTask(page.request, {
+        workflowModuleId: devShell.module.id,
+        bpmnProcessId: devShell.module.process,
+        taskDefinition: devShell.module.task,
+        candidateGroups: ['CUSTOMER_SERVICE', 'LOAN_OFFICERS'],
+        title: { en: `Pick a user ${devShell.framework} ${Date.now()}` },
+      });
+      await openTheDevShell(page, devShell, `/tasks/${userTaskId}`);
+      const idsOfTheUsers = (await (await page.request.get('/dev-shell/user/all/id')).json()) as string[];
+
+      await page.getByTestId('user-choice').getByRole('combobox').first().click();
+      const offered = await page.getByRole('option').allTextContents();
+      expect(offered.map((text) => text.trim())).toEqual(['No user', ...idsOfTheUsers]);
+      await page.keyboard.press('Escape');
+
+      await chooseTheUser(page, devShellTester);
+      const picked = await claimsOfTheLoginCookie(page, devShell.address);
+      expect(picked?.claims.sub, 'picking sets a JWT of the user').toBe(devShellTester);
+      expect(picked?.cookie.httpOnly).toBe(true);
+      expect(picked?.cookie.path).toBe('/');
+      await expect(page.getByTestId('dev-shell-page').getByTestId('current-user')).toContainText(`${devShellTester}:`);
+
+      await chooseTheUser(page, 'jane');
+      expect((await claimsOfTheLoginCookie(page, devShell.address))?.claims.sub, 'switching writes a new token').toBe('jane');
+      await expect(page.getByTestId('dev-shell-page').getByTestId('current-user')).toContainText('jane:');
+
+      await chooseNoUser(page);
+      expect(await claimsOfTheLoginCookie(page, devShell.address), 'deselecting deletes the cookie').toBeUndefined();
+      await expect(page.getByTestId('dev-shell-page')).toContainText('Choose a user');
+      expect(errors).toEqual([]);
+    });
+
+    test('DS-013 every extension point can be tried', async ({ page }) => {
+      const errors = collectConsoleErrors(page);
+      await registerModule(page.request, devShell.module.id);
+      try {
+        await openTheDevShell(page, devShell);
+        await chooseTheUser(page, devShellTester);
+        // Q-EXTENSION-POINTS: the header, besides the pages of a user task and a case. Dialogs are
+        // opened by the parts.
+        const points = await page.getByTestId('extension-points').locator('[data-extension-point]').evaluateAll((items) => items.map((item) => item.getAttribute('data-extension-point')));
+        expect(points).toEqual(['userTaskPage', 'workflowPage', 'header', 'dialog']);
+        const header = page.getByTestId('cockpit-header');
+        await expect(header.locator('section[data-bc-area="all"]').getByTestId('header-button'), 'the button of the module is in the header').toBeVisible();
+        await expect(header.getByTestId('header-button')).toHaveAttribute('title', new RegExp(devShell.module.id));
+        await header.getByTestId('header-button').click();
+      } finally {
+        await forgetModule(page.request, devShell.module.id);
+      }
+      expect(errors).toEqual([]);
+    });
+
+    test('DS-014 sendTo and receiveMessage work in the dev shell', async ({ page }) => {
+      const errors = collectConsoleErrors(page);
+      const title = `Messages ${devShell.framework} ${Date.now()}`;
+      const { kind, process } = devShell.pageWithMessages;
+      const path =
+        kind === 'userTask'
+          ? `/tasks/${await reportUserTaskOfTheModule(page, devShell, title)}`
+          : `/workflows/${await reportWorkflowOfTheModule(page, devShell, title, process)}`;
+      await openTheDevShell(page, devShell, path);
+      await chooseTheUser(page, devShellTester);
+
+      const areas = page.getByTestId('dev-shell-areas');
+      await expect(areas.locator('section[data-bc-area="actions"]').getByTestId('approve')).toBeDisabled();
+      await areas.locator('section[data-bc-area="body"]').getByTestId('complete').click();
+      await expect(areas.locator('section[data-bc-area="actions"]').getByTestId('approve'), 'the actions got the message of the body').toBeEnabled();
+      expect(errors).toEqual([]);
+    });
+
+    test('DS-015 the drop-down asks with the primary filter All', async ({ page }) => {
+      const errors = collectConsoleErrors(page);
+      const now = Date.now();
+      const endedTitle = `Ended task ${devShell.framework} ${now}`;
+      await reportEndedUserTask(
+        page.request,
+        { workflowModuleId: devShell.module.id, bpmnProcessId: devShell.module.process, taskDefinition: devShell.module.task, candidateGroups: ['CUSTOMER_SERVICE'], title: { en: endedTitle } },
+        'completed',
+      );
+      const caseTitle = `Case of the filter ${devShell.framework} ${now}`;
+      await reportWorkflowOfTheModule(page, devShell, caseTitle);
+      const modes: string[] = [];
+      page.on('request', (request) => {
+        const path = new URL(request.url()).pathname;
+        if (request.method() === 'POST' && (path.endsWith('/official-api/gui/api/v1/usertask') || path.endsWith('/official-api/gui/api/v1/workflow'))) {
+          modes.push((request.postDataJSON() as { mode: string }).mode);
+        }
+      });
+      await openTheDevShell(page, devShell);
+      await chooseTheUser(page, devShellTester);
+
+      // A closed user task is offered too, because the filter is All.
+      await pickTheEntry(page, 'User tasks', endedTitle);
+      await expect(page.getByTestId('dev-shell-page').getByText(endedTitle)).toBeVisible();
+      await pickTheEntry(page, 'Cases', caseTitle);
+      await expect(page.getByTestId('dev-shell-page').getByText(caseTitle).first()).toBeVisible();
+      expect(modes.length).toBeGreaterThan(0);
+      expect(new Set(modes), 'every list is asked with All').toEqual(new Set(['All']));
+      // No other filter is offered.
+      await expect(page.getByTestId('dev-shell-bar').getByText(/OpenTasks|InProgress|Open user tasks/)).toHaveCount(0);
       expect(errors).toEqual([]);
     });
   });

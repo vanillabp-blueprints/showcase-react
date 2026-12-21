@@ -24,6 +24,7 @@ export const CheckLicenceForm = defineComponent({
       h('form', { 'data-testid': 'form', 'data-area': attrs.area }, [
         h('h2', { 'data-testid': 'task-title' }, attrs.userTask?.title?.en),
         h('output', { 'data-testid': 'language' }, attrs.language),
+        h('output', { 'data-testid': 'current-user' }, attrs.currentUser ? `${attrs.currentUser.id}: ${attrs.currentUser.groups?.join(', ')}` : ''),
         button('notify-sticky', () => attrs.showNotification({ level: 'warning', text: 'Check the licence.', sticky: true }), 'Warn and stay'),
         button('notify-briefly', () => attrs.showNotification({ level: 'success', text: 'Saved.' }), 'Tell briefly'),
         button('claim', () => attrs.userTask.claim(), 'Claim'),

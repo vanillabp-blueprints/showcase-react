@@ -10,4 +10,5 @@ export const entries = {
   RidePage: () => import('./visual/ride-page'),
   HeaderButton: () => import('./visual/header-button'),
   SecondOpinionDialog: () => import('./visual/second-opinion-dialog'),
+  InvoicePage: () => import('./visual/invoice-page'),
 };

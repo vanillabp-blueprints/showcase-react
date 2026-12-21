@@ -45,6 +45,31 @@ const texts = {
     es: 'El simulador no responde a esta función:',
   },
   close: { en: 'Close', de: 'Schließen', fr: 'Fermer', es: 'Cerrar' },
+  extensionPoints: { en: 'Extension points', de: 'Erweiterungspunkte', fr: 'Points d’extension', es: 'Puntos de extensión' },
+  userTaskPage: {
+    en: 'Page of a user task: pick a user task above.',
+    de: 'Seite einer Aufgabe: wähle oben eine Aufgabe.',
+    fr: 'Page d’une tâche : choisis une tâche en haut.',
+    es: 'Página de una tarea: elige una tarea arriba.',
+  },
+  workflowPage: {
+    en: 'Page of a case: pick a case above.',
+    de: 'Seite eines Vorgangs: wähle oben einen Vorgang.',
+    fr: 'Page d’un dossier : choisis un dossier en haut.',
+    es: 'Página de un caso: elige un caso arriba.',
+  },
+  header: {
+    en: 'Header: the buttons of the module are in the header above.',
+    de: 'Kopfzeile: die Schaltflächen des Moduls stehen oben in der Kopfzeile.',
+    fr: 'En-tête : les boutons du module sont dans l’en-tête en haut.',
+    es: 'Cabecera: los botones del módulo están arriba en la cabecera.',
+  },
+  dialog: {
+    en: 'Dialogs: a part opens them with openDialog.',
+    de: 'Dialoge: ein Teil öffnet sie mit openDialog.',
+    fr: 'Dialogues : une partie les ouvre avec openDialog.',
+    es: 'Diálogos: una parte los abre con openDialog.',
+  },
 } satisfies Record<string, Record<(typeof languagesOfTheCockpit)[number], string>>;
 
 export type DevShellText = keyof typeof texts;

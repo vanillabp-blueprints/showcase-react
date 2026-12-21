@@ -10,5 +10,5 @@ export { partsOfThePage, type PartsOfThePage } from './pageParts';
 export type { DevShellOptions, DevShellEntries, DevShellPage, PartRenderer } from './options';
 export type { DrawnPart, PartPlace, PartProperties } from './parts';
 export type { PageMessages } from './messages';
-export type { EntryKind, PageOfAnEntry } from './devShell';
+export { extensionPointsOf, type EntryKind, type ExtensionPoint, type PageOfAnEntry } from './devShell';
 export { putTheLayoutIntoThePage } from './layout';

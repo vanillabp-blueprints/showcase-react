@@ -2,7 +2,7 @@
 // buttons of the module, and the page of the address.
 import { computed, defineComponent, h, onBeforeUnmount, shallowRef, type Component, type PropType } from 'vue';
 import { VAlert, VDialog, VList, VListItem, VProgressCircular, VSnackbar, VCard, VCardText, VToolbar, VBtn } from 'vuetify/components';
-import { DevShell, textOf, translated, type DevShellOptions, type DevShellState, type PageOfAnEntry, type PartPlace } from './generated/shared';
+import { DevShell, extensionPointsOf, textOf, translated, type DevShellOptions, type DevShellState, type PageOfAnEntry, type PartPlace } from './generated/shared';
 import { ChoiceOfLanguage, ChoiceOfUser, EntryPicker } from './DevShellControls';
 import { PartBox } from './PartBox';
 import { vueRenderer } from './vueRenderer';
@@ -53,6 +53,10 @@ const StartPage = defineComponent({
         props.state.chosenUserId === undefined ? h(VAlert, { type: 'info' }, () => textOf('chooseAUser', props.state.language)) : null,
         h('h2', textOf('partsOfTheModule', props.state.language)),
         h(VList, { 'data-testid': 'parts-of-the-module' }, () => Object.keys(props.shell.options.componentsByName).map((name) => h(VListItem, { key: name }, () => name))),
+        h('h2', textOf('extensionPoints', props.state.language)),
+        h(VList, { 'data-testid': 'extension-points' }, () =>
+          extensionPointsOf(props.shell.options).map((point) => h(VListItem, { key: point, 'data-extension-point': point }, () => textOf(point, props.state.language))),
+        ),
       ]);
   },
 });

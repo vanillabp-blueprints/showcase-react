@@ -66,6 +66,20 @@ export interface DevShellState {
 /** The drop-down loads its entries in blocks of this size. */
 export const entriesPerBlock = 20;
 
+/** An extension point the dev shell lets the developer try, named by its text. */
+export type ExtensionPoint = 'userTaskPage' | 'workflowPage' | 'header' | 'dialog';
+
+/** The extension points of the module, those its entries serve, and the dialogs its parts open. */
+export function extensionPointsOf(options: DevShellOptions<unknown>): ExtensionPoint[] {
+  const { userTaskForm, workflowPage, header } = options.entries;
+  const served: [ExtensionPoint, unknown][] = [
+    ['userTaskPage', userTaskForm],
+    ['workflowPage', workflowPage],
+    ['header', header],
+  ];
+  return [...served.filter(([, entry]) => entry !== undefined).map(([point]) => point), 'dialog'];
+}
+
 /** A toast that is not sticky goes away after this time. */
 const toastDuration = 6000;
 

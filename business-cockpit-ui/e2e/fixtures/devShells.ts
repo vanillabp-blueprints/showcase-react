@@ -21,6 +21,8 @@ export interface DevShellUnderTest {
   edit: { file: string; from: string; to: string; shows: string };
   // The CSS selectors of the toast and of the dialog of the dev shell's design library.
   library: { toast: string; dialog: string };
+  // The page of the test module whose body sends a message to its actions.
+  pageWithMessages: { kind: 'userTask' | 'workflow'; process: string };
 }
 
 export const devShells: DevShellUnderTest[] = [
@@ -30,6 +32,7 @@ export const devShells: DevShellUnderTest[] = [
     packageFolder: 'packages/bc-dev-shell-react',
     module: reactModule,
     library: { toast: '.MuiSnackbar-root', dialog: '.MuiDialog-root' },
+    pageWithMessages: { kind: 'userTask', process: reactModule.process },
     edit: { file: 'e2e/modules/react-module/src/components/assess-risk.jsx', from: 'Ask for a second opinion', to: 'Ask a colleague', shows: 'Ask a colleague' },
   },
   {
@@ -38,6 +41,7 @@ export const devShells: DevShellUnderTest[] = [
     packageFolder: 'packages/bc-dev-shell-vue',
     module: vueModule,
     library: { toast: '.v-snackbar', dialog: '.v-dialog' },
+    pageWithMessages: { kind: 'workflow', process: vueModule.process },
     edit: {
       file: 'e2e/modules/vue-module/src/components/check-licence.js',
       from: "'task-title' }, attrs.userTask?.title?.en)",
@@ -51,6 +55,7 @@ export const devShells: DevShellUnderTest[] = [
     packageFolder: 'packages/bc-dev-shell-angular',
     module: angularModule,
     library: { toast: 'mat-snack-bar-container', dialog: 'mat-dialog-container' },
+    pageWithMessages: { kind: 'workflow', process: 'TaxiInvoice' },
     edit: {
       file: 'e2e/modules/angular-module/src/components/confirm-ride-form.component.ts',
       from: "{{ props().userTask?.title?.['en'] }}</h2>",
@@ -84,19 +89,28 @@ export function reportUserTaskOfTheModule(page: Page, devShell: DevShellUnderTes
 }
 
 /** Reports a case of the dev shell's test module, which its case page answers. */
-export function reportWorkflowOfTheModule(page: Page, devShell: DevShellUnderTest, title: string) {
+export function reportWorkflowOfTheModule(page: Page, devShell: DevShellUnderTest, title: string, process = devShell.module.process) {
   return reportWorkflow(page.request, {
     workflowModuleId: devShell.module.id,
-    bpmnProcessId: devShell.module.process,
+    bpmnProcessId: process,
     accessibleToGroups: [groupOfTheDevShellTester],
     title: { en: title, de: `${title} (de)` },
   });
 }
 
-/** Collects the console errors of the page; a test expects none. */
+/**
+ * Collects the console errors of the page; a test expects none. A file of another origin which
+ * did not load, the web font of the theme for example, says something about the network of the
+ * test machine and not about the dev shell, so it does not count.
+ */
 export function collectConsoleErrors(page: Page) {
   const errors: string[] = [];
-  page.on('console', (message) => message.type() === 'error' && errors.push(`${message.text()} at ${message.location().url}`));
+  const isOfAnotherOrigin = (url: string) => url.startsWith('http') && !url.startsWith('http://127.0.0.1') && !url.startsWith('http://localhost');
+  page.on('console', (message) => {
+    if (message.type() !== 'error') return;
+    if (message.text().startsWith('Failed to load resource') && isOfAnotherOrigin(message.location().url)) return;
+    errors.push(`${message.text()} at ${message.location().url}`);
+  });
   page.on('pageerror', (error) => errors.push(error.message));
   return errors;
 }
@@ -115,6 +129,22 @@ export async function chooseTheUser(page: Page, userId: string) {
   const userAnswered = page.waitForResponse((response) => response.url().endsWith('/official-api/gui/api/v1/app/current-user'));
   await page.getByRole('option', { name: userId, exact: true }).click();
   await userAnswered;
+}
+
+/** Chooses "no user" in the dev shell's own choice of the user. */
+export async function chooseNoUser(page: Page) {
+  await page.getByTestId('user-choice').getByRole('combobox').first().click();
+  const signedOut = page.waitForResponse((response) => response.url().endsWith('/dev-shell/user/---'));
+  await page.getByRole('option', { name: 'No user', exact: true }).click();
+  await signedOut;
+}
+
+/** The claims of the JWT in the login cookie `bc`, or undefined without the cookie. */
+export async function claimsOfTheLoginCookie(page: Page, address: string) {
+  const cookie = (await page.context().cookies(address)).find(({ name }) => name === 'bc');
+  if (!cookie) return undefined;
+  const [, payload] = cookie.value.split('.');
+  return { cookie, claims: JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { sub: string; groups: string[] } };
 }
 
 /** Picks a user task or a case by its title in the drop-down of the dev shell. */

@@ -4,6 +4,7 @@
 // to the dev server of the user interface. So both share one origin, and the login cookie
 // travels along.
 
+import { createHmac } from 'node:crypto';
 import { createServer, request as forwardRequest, type IncomingMessage, type ServerResponse } from 'node:http';
 import { answerBpmsApiRequest, bpmsApiBasePath } from './bpms-api.ts';
 import { answerDevShellRequest, type DevShellAnswer } from './dev-shell-api.ts';
@@ -11,7 +12,7 @@ import { answerGuiApiRequest, guiApiBasePath, officialGuiApiBasePath } from './g
 import { answerModuleFileRequest, modulePathPrefix } from './module-files.ts';
 import { SimulatorStore } from './store.ts';
 import { openUpdateStream, sendFollowUp, sendUserTaskChange, sendWorkflowChange } from './update-stream.ts';
-import { testUserById, testUsers } from './users.ts';
+import { testUserById, testUsers, type TestUser } from './users.ts';
 
 export const simulatorPort = Number(process.env.BC_SIMULATOR_PORT ?? 8079);
 const devServer = { host: '127.0.0.1', port: Number(process.env.BC_DEV_SERVER_PORT ?? 5173) };
@@ -21,20 +22,43 @@ store.listenToUserTaskChanges(sendUserTaskChange);
 store.listenToWorkflowChanges(sendWorkflowChange);
 store.listenToFollowUps(sendFollowUp);
 
-// The login cookie names the user signed in. The tests and the dev shells set it with
-// `POST /dev-shell/user/{userId}`.
-const loginCookieName = 'bc-simulator-user';
+// The login cookie holds a JWT of the user signed in, in the cookie the cockpit uses. The tests and
+// the dev shells set it with `POST /dev-shell/user/{userId}`. The simulator signs the token with a
+// fixed key of its own: the shape of the token matters here, not its security.
+const loginCookieName = 'bc';
+const keyOfTheTokens = 'the fixed key of the UI simulator, not a secret';
+
+const base64Url = (text: string) => Buffer.from(text).toString('base64url');
+const signatureOf = (headerAndPayload: string) => createHmac('sha256', keyOfTheTokens).update(headerAndPayload).digest('base64url');
+
+function tokenOf(user: TestUser) {
+  const header = base64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const payload = base64Url(
+    JSON.stringify({ sub: user.id, email: user.email, given_name: user.firstName, family_name: user.lastName, groups: user.groups, iat: Math.floor(Date.now() / 1000) }),
+  );
+  return `${header}.${payload}.${signatureOf(`${header}.${payload}`)}`;
+}
+
+/** The user of a token the simulator signed itself, or undefined for any other token. */
+function userOfToken(token: string | undefined) {
+  const [header, payload, signature] = (token ?? '').split('.');
+  if (!header || !payload || signature !== signatureOf(`${header}.${payload}`)) {
+    return undefined;
+  }
+  const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { sub?: string };
+  return testUserById(claims.sub);
+}
 
 function signedInUser(request: IncomingMessage) {
   const cookies = (request.headers.cookie ?? '').split(';').map((cookie) => cookie.trim().split('='));
-  const userId = cookies.find(([name]) => name === loginCookieName)?.[1];
-  return testUserById(userId === undefined ? undefined : decodeURIComponent(userId));
+  return userOfToken(cookies.find(([name]) => name === loginCookieName)?.[1]);
 }
 
 function loginCookieHeader(userId: string | null) {
-  return userId === null
+  const user = userId === null ? undefined : testUserById(userId);
+  return user === undefined
     ? `${loginCookieName}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`
-    : `${loginCookieName}=${encodeURIComponent(userId)}; Path=/; HttpOnly; SameSite=Lax`;
+    : `${loginCookieName}=${tokenOf(user)}; Path=/; HttpOnly; SameSite=Lax`;
 }
 
 function answerDevShell(response: ServerResponse, devShellAnswer: DevShellAnswer) {

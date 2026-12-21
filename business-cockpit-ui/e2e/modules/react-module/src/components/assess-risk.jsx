@@ -6,7 +6,7 @@ import { secondOpinionDialog } from '../element-names.js';
 
 // The form asks a colleague for a second opinion in a dialog of the module, and tells the user
 // what the colleague answered with a toast of the cockpit.
-export function AssessRiskForm({ userTask, area, language, sendTo, openDialog, showNotification, request }) {
+export function AssessRiskForm({ userTask, area, language, currentUser, sendTo, openDialog, showNotification, request }) {
   const [opinion, setOpinion] = useState();
   const [refusal, setRefusal] = useState();
   const askForSomethingNobodyKnows = () => request('acme.unknown').then(() => setRefusal('none'), (error) => setRefusal(error.code));
@@ -26,6 +26,7 @@ export function AssessRiskForm({ userTask, area, language, sendTo, openDialog, s
       </button>
       <output data-testid="opinion">{opinion}</output>
       <output data-testid="language">{language}</output>
+      <output data-testid="current-user">{currentUser ? `${currentUser.id}: ${currentUser.groups?.join(', ')}` : ''}</output>
       <button type="button" data-testid="notify-sticky" onClick={() => showNotification({ level: 'warning', text: 'Check the income.', sticky: true })}>
         Warn and stay
       </button>
