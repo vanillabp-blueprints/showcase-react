@@ -6,7 +6,7 @@ import { expect, test } from './fixtures/login.ts';
 import { angularModule, fileOfEntry, forgetModule, moduleTester, reactModule, registerModule, testModules, vueModule, type TestModule } from './fixtures/modules.ts';
 import { forgetAllUserTasksAndCases, reportUserTask, suspendUserTask } from './fixtures/reports.ts';
 
-const extraModuleIds = ['plain-test-module', `${reactModule.id}-extra`];
+const extraModuleIds = ['plain-test-module', `${reactModule.id}-extra`, 'ReactTestModule'];
 
 test.beforeEach(async ({ request, loginAs }) => {
   for (const module of testModules) {
@@ -33,6 +33,13 @@ function errorsOf(page: Page) {
   });
   page.on('pageerror', (error) => errors.push(error.message));
   return errors;
+}
+
+/** Collects every console warning of the page. */
+function warningsOf(page: Page) {
+  const warnings: string[] = [];
+  page.on('console', (message) => message.type() === 'warning' && warnings.push(message.text()));
+  return warnings;
 }
 
 /** Collects the paths below /wm/ the page asks for. */
@@ -488,14 +495,14 @@ test('EXT-037 ask, load and draw have their own state and error', async ({ page 
 const prefixOfTheReactModule = reactModule.id;
 
 /**
- * Code of a visual entry that defines plain web components. Each shows its own name, and on the
- * page of a user task the id of the task as well.
+ * Code of a visual entry that defines plain web components. Each shows its own name and the label,
+ * and on the page of a user task the id of the task as well.
  */
-const definitionsOf = (names: string[]) =>
+const definitionsOf = (names: string[], label = '') =>
   names
     .map(
       (name) =>
-        `customElements.define(${JSON.stringify(name)}, class extends HTMLElement { connectedCallback() { this.textContent = ${JSON.stringify(name)} + (this.userTask ? ' for ' + this.userTask.id : ''); } });`,
+        `customElements.define(${JSON.stringify(name)}, class extends HTMLElement { connectedCallback() { this.textContent = ${JSON.stringify(name + label)} + (this.userTask ? ' for ' + this.userTask.id : ''); } });`,
     )
     .join('\n');
 
@@ -748,4 +755,218 @@ test('EXT-047 parts load from the manifest read with no-cache', async ({ page })
   expect(manifestReads).toHaveLength(3);
   // The aborted read is logged by the browser.
   expect(errors.filter((error) => !error.includes(manifestPath))).toEqual([]);
+});
+
+/** A build of the react module with a header button and a form, whose names carry the build. */
+function aBuildOfTheReactModule(build: string, buildTimestamp: string) {
+  const button = `${prefixOfTheReactModule}-${build}-new-loan`;
+  const form = `${prefixOfTheReactModule}-${build}-form`;
+  const codeOfEntries = {
+    Header: `export const header = () => [{ entry: 'Button', element: '${button}' }];`,
+    Button: definitionsOf([button]),
+    UserTaskForm: userTaskFormAnsweringBy({ [reactModule.task]: { entry: 'Form', element: form } }),
+    Form: definitionsOf([form]),
+  };
+  return { button, form, serve: (page: Page) => serveABuildOfTheReactModule(page, codeOfEntries, { buildVersion: '1.0.0-SNAPSHOT', buildTimestamp }, build) };
+}
+
+test('EXT-048 a new build is used for the next part without a reload', async ({ page }) => {
+  const errors = errorsOf(page);
+  const asked = moduleFilesAskedFor(page);
+  await page.clock.install();
+  const firstBuild = aBuildOfTheReactModule('b1', '2026-12-01T10:00:00Z');
+  const secondBuild = aBuildOfTheReactModule('b2', '2026-12-02T10:00:00Z');
+  const [taskA, taskB] = [await reportTaskOf(page, reactModule, 'Task A'), await reportTaskOf(page, reactModule, 'Task B')];
+  const header = page.locator('header');
+  const form = page.getByTestId('task-form');
+  await firstBuild.serve(page);
+
+  await page.goto('/tasks');
+  await expect(header.getByText(firstBuild.button, { exact: true })).toBeVisible();
+  await page.evaluate(() => ((window as unknown as { notReloaded: boolean }).notReloaded = true));
+  await moveWithoutReload(page, `/tasks/${taskA}`);
+  await expect(form.getByText(`${firstBuild.form} for ${taskA}`, { exact: true })).toBeVisible();
+  await form.locator(firstBuild.form).evaluate((element) => ((element as unknown as { mark: string }).mark = 'drawn before the new build'));
+
+  // The module is deployed again. The form on the page stays as it is until its page is left.
+  await secondBuild.serve(page);
+  await page.clock.fastForward('01:01');
+  await page.waitForTimeout(500);
+  expect(await form.locator(firstBuild.form).evaluate((element) => (element as unknown as { mark: string }).mark)).toBe('drawn before the new build');
+
+  // The next part comes from the new build, and the header asks its data entry again.
+  await moveWithoutReload(page, `/tasks/${taskB}`);
+  await expect(form.getByText(`${secondBuild.form} for ${taskB}`, { exact: true })).toBeVisible();
+  await expect(header.getByText(secondBuild.button, { exact: true })).toBeVisible();
+  await expect(header.getByText(firstBuild.button, { exact: true })).toHaveCount(0);
+  await moveWithoutReload(page, `/tasks/${taskA}`);
+  await expect(form.getByText(`${secondBuild.form} for ${taskA}`, { exact: true })).toBeVisible();
+
+  expect(await page.evaluate(() => (window as unknown as { notReloaded?: boolean }).notReloaded)).toBe(true);
+  const filesOfTheSecondBuild = asked.filter((path) => path.endsWith('-b2.js')).sort();
+  expect(filesOfTheSecondBuild).toEqual(['Button', 'Form', 'Header', 'UserTaskForm'].map((entry) => `/wm/${reactModule.id}/${entry}-b2.js`));
+  expect(errors).toEqual([]);
+});
+
+test('EXT-049 a new build with an old name shows a note', async ({ page }) => {
+  const errors = errorsOf(page);
+  const asked = moduleFilesAskedFor(page);
+  await page.clock.install();
+  // The module writes its names by hand, without the build id.
+  const nameWithoutBuild = `${prefixOfTheReactModule}-assess-risk-form`;
+  const newName = `${prefixOfTheReactModule}-check-income-form`;
+  await serveABuildOfTheReactModule(
+    page,
+    { UserTaskForm: userTaskFormAnsweringBy({ [reactModule.task]: { entry: 'Form', element: nameWithoutBuild } }), Form: definitionsOf([nameWithoutBuild], ' of build 1') },
+    { buildTimestamp: '2026-12-01T10:00:00Z' },
+    'b1',
+  );
+  const [taskA, taskB] = [await reportTaskOf(page, reactModule, 'Task A'), await reportTaskOf(page, reactModule, 'Task B')];
+  const taskC = await reportTaskOfTheReactModule(page, 'checkIncome');
+  const form = page.getByTestId('task-form');
+  const note = page.getByTestId('task-form-status');
+
+  await page.goto(`/tasks/${taskA}`);
+  await expect(form.getByText(`${nameWithoutBuild} of build 1 for ${taskA}`, { exact: true })).toBeVisible();
+
+  // The new build answers with the name its earlier build defined in this page.
+  await serveABuildOfTheReactModule(
+    page,
+    {
+      UserTaskForm: userTaskFormAnsweringBy({ [reactModule.task]: { entry: 'Form', element: nameWithoutBuild }, checkIncome: { entry: 'IncomeForm', element: newName } }),
+      Form: definitionsOf([nameWithoutBuild], ' of build 2'),
+      IncomeForm: definitionsOf([newName], ' of build 2'),
+    },
+    { buildTimestamp: '2026-12-02T10:00:00Z' },
+    'b2',
+  );
+  await page.clock.fastForward('01:01');
+  await moveWithoutReload(page, `/tasks/${taskB}`);
+  await expect(note).toHaveText(`The module ${reactModule.id} was updated. Reload the page to see the new version.Reload the page`);
+  await expect(form.locator('section[data-bc-area]')).toHaveCount(0);
+  expect(asked).not.toContain(`/wm/${reactModule.id}/Form-b2.js`);
+  const consoleError = errors.find((error) => error.includes('was updated'));
+  expect(consoleError).toContain(reactModule.id);
+  expect(consoleError).toContain(nameWithoutBuild);
+
+  // A name the earlier build never defined in this page loads as usual.
+  await moveWithoutReload(page, `/tasks/${taskC}`);
+  await expect(form.getByText(`${newName} of build 2 for ${taskC}`, { exact: true })).toBeVisible();
+
+  // The reload shows the new build.
+  await moveWithoutReload(page, `/tasks/${taskB}`);
+  await note.getByRole('button', { name: 'Reload the page' }).click();
+  await expect(form.getByText(`${nameWithoutBuild} of build 2 for ${taskB}`, { exact: true })).toBeVisible();
+  expect(errors.filter((error) => !error.includes('was updated') && !error.includes('could not be shown'))).toEqual([]);
+});
+
+test('EXT-050 a bad manifest is refused with a note', async ({ page }) => {
+  const errors = errorsOf(page);
+  const asked = moduleFilesAskedFor(page);
+  const form = `${prefixOfTheReactModule}-b1-form`;
+  const filesOfTheModule = /\/wm\/react-test-module\/(UserTaskForm|Form)\.js([?#].*)?$/;
+  await page.route(filesOfTheModule, (route) => {
+    const isTheDataEntry = new URL(route.request().url()).pathname.endsWith('/UserTaskForm.js');
+    return route.fulfill({
+      contentType: 'text/javascript',
+      body: isTheDataEntry ? userTaskFormAnsweringBy({ [reactModule.task]: { entry: 'Form', element: form } }) : definitionsOf([form]),
+    });
+  });
+  const serveTheManifest = (manifest: Record<string, unknown>) =>
+    page.route(`**/wm/${reactModule.id}/bc-manifest.json`, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(manifest) }));
+  const validEntries = { UserTaskForm: 'UserTaskForm.js', Form: 'Form.js' };
+  const badManifests = [
+    { manifestVersion: 2, entries: validEntries },
+    { manifestVersion: 1, entries: { ...validEntries, Form: 'https://other.example.com/Form.js' } },
+    { manifestVersion: 1, entries: { ...validEntries, Form: '//other.example.com/Form.js' } },
+    { manifestVersion: 1, entries: { ...validEntries, Form: '/Form.js' } },
+    { manifestVersion: 1, entries: { ...validEntries, Form: 'entries/../../other-module/Form.js' } },
+  ];
+
+  for (const manifest of badManifests) {
+    await serveTheManifest(manifest);
+    const askedBefore = asked.length;
+    await page.goto(`/tasks/${await reportTaskOf(page, reactModule)}`);
+    await expect(page.getByTestId('task-form-status'), JSON.stringify(manifest)).toHaveText(`The module ${reactModule.id} has a manifest this cockpit cannot use.`);
+    expect(asked.slice(askedBefore).filter((path) => path.startsWith(`/wm/${reactModule.id}/`))).toEqual([`/wm/${reactModule.id}/bc-manifest.json`]);
+  }
+
+  // A field the cockpit does not know is ignored, and ?v= or # at the end of a file is allowed.
+  await serveTheManifest({ manifestVersion: 1, builtBy: 'a newer kit', entries: { UserTaskForm: 'UserTaskForm.js?v=b1', Form: 'Form.js#b1' } });
+  const userTaskId = await reportTaskOf(page, reactModule);
+  await page.goto(`/tasks/${userTaskId}`);
+  await expect(page.getByTestId('task-form').getByText(`${form} for ${userTaskId}`, { exact: true })).toBeVisible();
+  await expect(page.getByTestId('task-form-status')).toHaveCount(0);
+  // The page logs each part that could not be shown, with the reason of the manifest.
+  expect(errors.filter((error) => !error.includes('could not be shown'))).toEqual([]);
+});
+
+test('EXT-051 each manifest is read on its own and a 404 means no parts', async ({ page, request }) => {
+  const errors = errorsOf(page);
+  const asked = moduleFilesAskedFor(page);
+  // The Vue module does not answer at all, and a fourth module has no manifest.
+  await page.route(`**/wm/${vueModule.id}/bc-manifest.json`, () => undefined);
+  await registerModule(request, 'plain-test-module');
+  const plainTask = await reportUserTask(page.request, {
+    workflowModuleId: 'plain-test-module',
+    candidateGroups: ['CUSTOMER_SERVICE'],
+    title: { en: 'Task of the plain module' },
+    bpmnProcessId: 'Plain',
+    taskDefinition: 'check',
+  });
+  const reactTask = await reportTaskOf(page, reactModule);
+
+  await page.goto('/tasks');
+  const header = page.locator('header');
+  await expect(header.getByRole('button', { name: 'Order a taxi' })).toBeVisible();
+  await expect(header.getByTestId('header-button')).toHaveCount(2);
+  for (const userTaskId of [plainTask, reactTask, plainTask]) {
+    await moveWithoutReload(page, `/tasks/${userTaskId}`);
+    await expect(page.getByTestId('task-title').or(page.getByText('The module plain-test-module has no form for this task.'))).toBeVisible();
+  }
+  await expect(page.getByText('The module plain-test-module has no form for this task.')).toBeVisible();
+  expect(asked.filter((path) => path === '/wm/plain-test-module/bc-manifest.json')).toHaveLength(1);
+  expect(asked).toContain(fileOfEntry(reactModule, 'AssessRiskForm'));
+  // Chromium logs the answer 404 of the manifest.
+  expect(errors.filter((error) => !error.includes('404'))).toEqual([]);
+});
+
+test('EXT-052 a missing export shows nothing and names the module in the console', async ({ page }) => {
+  const errors = errorsOf(page);
+  const warnings = warningsOf(page);
+  await serveABuildOfTheReactModule(page, {
+    Header: 'export const notTheHeader = () => [];',
+    UserTaskForm: 'export const somethingElse = () => undefined;',
+  });
+  const userTaskId = await reportTaskOf(page, reactModule);
+
+  await page.goto('/tasks');
+  const header = page.locator('header');
+  await expect(header.getByRole('button', { name: 'Order a taxi' })).toBeVisible();
+  await expect(header.getByTestId('header-button')).toHaveCount(2);
+  await expect(header.getByRole('alert')).toHaveCount(0);
+  await expect.poll(() => warnings.filter((warning) => warning.includes(`Module ${reactModule.id}`) && warning.includes('header'))).toHaveLength(1);
+
+  await moveWithoutReload(page, `/tasks/${userTaskId}`);
+  await expect(page.getByText(`The module ${reactModule.id} has no form for this task.`)).toBeVisible();
+  await expect(page.getByTestId('task-form').locator('section[data-bc-area]')).toHaveCount(0);
+  await expect.poll(() => warnings.filter((warning) => warning.includes(`Module ${reactModule.id}`) && warning.includes('userTaskForm'))).toHaveLength(1);
+  expect(errors).toEqual([]);
+});
+
+test('EXT-053 two modules with one prefix give a warning', async ({ page, request }) => {
+  const errors = errorsOf(page);
+  const warnings = warningsOf(page);
+  await registerModule(request, 'ReactTestModule');
+  await page.route('**/wm/ReactTestModule/bc-manifest.json', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ manifestVersion: 1, entries: {} }) }),
+  );
+  await page.goto('/tasks');
+  await expect(page.locator('header').getByTestId('header-button')).toHaveCount(3);
+  const aboutThePrefix = warnings.filter((warning) => warning.includes(`'${prefixOfTheReactModule}'`));
+  expect(aboutThePrefix).toHaveLength(1);
+  expect(aboutThePrefix[0]).toContain(reactModule.id);
+  expect(aboutThePrefix[0]).toContain('ReactTestModule');
+  expect(warnings.filter((warning) => warning.includes('the same prefix'))).toEqual(aboutThePrefix);
+  expect(errors).toEqual([]);
 });

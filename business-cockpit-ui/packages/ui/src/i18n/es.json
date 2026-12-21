@@ -63,6 +63,7 @@
   "notes.save": "Guardar nota",
   "notes.writeFor": "Escribir una nota para {title}",
   "parts.asking": "Se pregunta al módulo qué muestra aquí",
+  "parts.badManifest": "El módulo {module} tiene un manifiesto que este cockpit no puede usar.",
   "parts.createFailed": "No se pudo crear el componente web {element} del módulo {module}.",
   "parts.loadFailed": "No se pudo cargar la parte del módulo {module}.",
   "parts.loading": "Cargando la parte del módulo",

@@ -49,6 +49,8 @@ export function createParts(options: PartsOptions) {
     return `${moduleId} ${JSON.stringify([manifest?.buildVersion, manifest?.buildTimestamp, manifest?.entries])}`;
   };
 
+  const filesWithoutTheFunction = new WeakSet<object>();
+
   /** Step 1: calls the function of a data entry. undefined: the module has no answer. */
   async function ask(moduleId: string, entry: string, args: unknown[] = []): Promise<unknown> {
     const exportName = exportNameOf(entry);
@@ -61,6 +63,9 @@ export function createParts(options: PartsOptions) {
     }
     const theFunction = exports[exportName];
     if (typeof theFunction !== 'function') {
+      // Once for each loaded file, so asking again and again does not fill the console.
+      if (filesWithoutTheFunction.has(exports)) return undefined;
+      filesWithoutTheFunction.add(exports);
       logger.warn(`Module ${moduleId} names the entry ${entry}, but its file exports no function ${exportName}.`);
       return undefined;
     }

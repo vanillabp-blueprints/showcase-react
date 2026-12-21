@@ -1,5 +1,5 @@
 import { Alert, Box, Button, CircularProgress } from '@mui/material';
-import { ALREADY_DEFINED, CREATE_FAILED, LOAD_FAILED, NOT_DEFINED_IN_TIME, WRONG_ELEMENT_NAME, type PartState } from '@acme/bc-module-host';
+import { ALREADY_DEFINED, BAD_MANIFEST, CREATE_FAILED, LOAD_FAILED, NOT_DEFINED_IN_TIME, WRONG_ELEMENT_NAME, type PartState } from '@acme/bc-module-host';
 import { elementPrefix } from '@acme/bc-module-kit';
 import { useTexts, type TextKey } from '../i18n/i18n';
 
@@ -9,6 +9,7 @@ function noteOf(state: FailedState, texts: ReturnType<typeof useTexts>) {
   const values = { module: state.moduleId, element: state.element ?? '', entry: state.entry, prefix: elementPrefix(state.moduleId) };
   const keyOfTheProblem: Record<string, TextKey> = {
     [LOAD_FAILED]: 'parts.loadFailed',
+    [BAD_MANIFEST]: 'parts.badManifest',
     [WRONG_ELEMENT_NAME]: 'parts.wrongName',
     [NOT_DEFINED_IN_TIME]: 'parts.notDefinedInTime',
     [ALREADY_DEFINED]: 'parts.updated',

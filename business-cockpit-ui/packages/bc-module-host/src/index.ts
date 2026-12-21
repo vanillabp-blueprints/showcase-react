@@ -6,15 +6,17 @@ import { createLoader, MANIFEST_RECHECK_MS, type Loader } from './loader.js';
 import { createRegistry, registrySourcesOfTheGuiApi, type Registry, type WorkflowModule } from './registry.js';
 import type { ActionHandler } from './answers.js';
 import { DEFAULT_WHEN_DEFINED_TIMEOUT_MS } from './errors.js';
+import { createBuildListeners, type NewBuildListener } from './builds.js';
 import { createParts, DEFAULT_AREAS } from './parts.js';
 
 export { MANIFEST_RECHECK_MS } from './loader.js';
 export type { WorkflowModule } from './registry.js';
+export type { NewBuildListener } from './builds.js';
 export type { ActionContext, ActionHandler } from './answers.js';
 export type { DrawnPart } from './parts.js';
 export { problemOfTheName } from './elementNameCheck.js';
 export { exportNameOf } from './entryNames.js';
-export { ALREADY_DEFINED, BcHostError, BcRefusedError, CREATE_FAILED, DEFAULT_WHEN_DEFINED_TIMEOUT_MS, NOT_DEFINED_IN_TIME, WRONG_ELEMENT_NAME } from './errors.js';
+export { ALREADY_DEFINED, BAD_MANIFEST, BcHostError, BcRefusedError, CREATE_FAILED, DEFAULT_WHEN_DEFINED_TIMEOUT_MS, NOT_DEFINED_IN_TIME, WRONG_ELEMENT_NAME } from './errors.js';
 export { LOAD_FAILED, showStepByStep } from './loadState.js';
 export type { PartOnThePage, PartRequest, PartState, PartStep, PartToDraw } from './loadState.js';
 
@@ -45,6 +47,8 @@ export interface ModuleHostOptions {
 
 export interface ModuleHost extends Loader, ReturnType<typeof createParts> {
   registry: Registry;
+  /** Listens for new builds of the modules; the answer stops listening. */
+  whenANewBuildComes(listener: NewBuildListener): () => void;
 }
 
 // The address is known at run time only, so the bundler of the cockpit must leave it alone.
@@ -53,17 +57,22 @@ const importTheEntry = (url: string): Promise<unknown> => import(/* @vite-ignore
 export function createModuleHost(options: ModuleHostOptions = {}): ModuleHost {
   const fetchFunction = options.fetch ?? globalThis.fetch.bind(globalThis);
   const sourcesOfTheCockpit = registrySourcesOfTheGuiApi(options.guiApiBasePath ?? '/gui/api/v1', fetchFunction);
-  const registry = createRegistry({
-    loadModules: options.modules ? () => options.modules! : (options.loadModules ?? sourcesOfTheCockpit.loadModules),
-    loadModule: options.loadModule ?? (options.modules ? () => undefined : sourcesOfTheCockpit.loadModule),
-  });
+  const registry = createRegistry(
+    {
+      loadModules: options.modules ? () => options.modules! : (options.loadModules ?? sourcesOfTheCockpit.loadModules),
+      loadModule: options.loadModule ?? (options.modules ? () => undefined : sourcesOfTheCockpit.loadModule),
+    },
+    options.logger ?? console,
+  );
+  const builds = createBuildListeners();
+  if (options.onNewBuild) builds.whenANewBuildComes(options.onNewBuild);
   const loader = createLoader({
     registry,
     modulePath: options.modulePath ?? ((moduleId) => `/wm/${encodeURIComponent(moduleId)}/`),
     fetch: fetchFunction,
     importModule: options.importModule ?? importTheEntry,
     manifestRecheckMs: options.manifestRecheckMs ?? MANIFEST_RECHECK_MS,
-    onNewBuild: options.onNewBuild,
+    onNewBuild: builds.tell,
     logger: options.logger ?? console,
   });
   const parts = createParts({
@@ -75,5 +84,5 @@ export function createModuleHost(options: ModuleHostOptions = {}): ModuleHost {
     areas: options.areas ?? DEFAULT_AREAS,
     logger: options.logger ?? console,
   });
-  return { registry, ...loader, ...parts };
+  return { registry, ...loader, ...parts, whenANewBuildComes: builds.whenANewBuildComes };
 }

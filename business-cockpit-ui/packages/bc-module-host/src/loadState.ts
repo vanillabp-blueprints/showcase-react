@@ -1,7 +1,8 @@
 // Ask, load and draw, step by step, with a state the user interface shows for each step. The steps
 // stand alone: each one has its own loading state and its own error, on every page and extension
 // point. A framework of the user interface only draws the states this file reports.
-import { BcHostError } from './errors.js';
+import { BcManifestError } from '@acme/bc-module-kit';
+import { BAD_MANIFEST, BcHostError } from './errors.js';
 import type { ModuleHost } from './index.js';
 import type { DrawnPart } from './parts.js';
 
@@ -19,7 +20,7 @@ export type PartState =
   | {
       status: 'failed';
       step: PartStep;
-      /** LOAD_FAILED, or the code of a BcHostError, such as NOT_DEFINED_IN_TIME. */
+      /** LOAD_FAILED, BAD_MANIFEST, or the code of a BcHostError, such as NOT_DEFINED_IN_TIME. */
       problem: string;
       moduleId: string;
       /** The data entry when the ask failed, the visual entry when the load failed. */
@@ -58,7 +59,10 @@ export interface PartOnThePage {
 
 type StepsOfTheHost = Pick<ModuleHost, 'ask' | 'load' | 'draw' | 'readTheManifestAgain'>;
 
-const problemOf = (error: unknown) => (error instanceof BcHostError ? error.code : LOAD_FAILED);
+function problemOf(error: unknown) {
+  if (error instanceof BcHostError) return error.code;
+  return error instanceof BcManifestError ? BAD_MANIFEST : LOAD_FAILED;
+}
 
 export function showStepByStep(host: StepsOfTheHost, request: PartRequest): PartOnThePage {
   const { moduleId } = request;

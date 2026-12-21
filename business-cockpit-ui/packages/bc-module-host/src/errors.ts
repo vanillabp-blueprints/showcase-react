@@ -1,5 +1,7 @@
 /** An earlier build of the module defined the name already; the page has to be reloaded. */
 export const ALREADY_DEFINED = 'ALREADY_DEFINED';
+/** The manifest of the module breaks a rule, for example a file outside the module's web path. */
+export const BAD_MANIFEST = 'BAD_MANIFEST';
 /** The name does not start with the prefix of its module, or is no name of a custom element. */
 export const WRONG_ELEMENT_NAME = 'WRONG_ELEMENT_NAME';
 /** Creating the web component threw, for example in its constructor. */

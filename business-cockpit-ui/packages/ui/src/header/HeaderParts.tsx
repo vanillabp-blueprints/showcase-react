@@ -11,13 +11,23 @@ const buttonsOf = (answer: unknown) =>
   (answer as BcElementRef[]).map((button) => ({ entry: button.entry, areas: { [AREA_ALL]: button.element } }));
 
 // The buttons one module puts into the header. Each module has a place and a state of its own, so a
-// module that fails to load does not hold up the buttons of the others.
+// module that fails to load does not hold up the buttons of the others. When the loader notices a
+// new build of the module, the place asks the module again and draws the buttons of the new build.
 function ButtonsOfOneModule({ workflowModule, user }: { workflowModule: WorkflowModule; user: User }) {
   const texts = useTexts();
+  const moduleHost = useModuleHost();
+  const [buildsSeen, setBuildsSeen] = useState(0);
   const args = useMemo(() => [user], [user]);
   const properties = useMemo(() => ({ workflowModule, currentUser: user }), [workflowModule, user]);
+
+  useEffect(
+    () => moduleHost.whenANewBuildComes((moduleId) => moduleId === workflowModule.id && setBuildsSeen((seen) => seen + 1)),
+    [moduleHost, workflowModule.id],
+  );
+
   return (
     <ModulePart
+      key={buildsSeen}
       moduleId={workflowModule.id}
       dataEntry={HEADER}
       args={args}

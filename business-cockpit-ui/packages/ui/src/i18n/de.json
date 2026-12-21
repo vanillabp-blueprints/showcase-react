@@ -63,6 +63,7 @@
   "notes.save": "Notiz speichern",
   "notes.writeFor": "Notiz zu {title} schreiben",
   "parts.asking": "Das Modul wird gefragt, was es hier zeigt",
+  "parts.badManifest": "Das Modul {module} hat ein Manifest, das dieses Cockpit nicht verwenden kann.",
   "parts.createFailed": "Die Web-Komponente {element} des Moduls {module} ließ sich nicht erzeugen.",
   "parts.loadFailed": "Der Teil des Moduls {module} ließ sich nicht laden.",
   "parts.loading": "Der Teil des Moduls wird geladen",
