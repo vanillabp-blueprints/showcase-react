@@ -203,3 +203,25 @@ Where: `references/rough-edges.md`, new section "A style that changes while scro
 Found while: writing the measurement of the task list (`SRCH-031`)
 The problem: The skill warns about a component library that keeps destroyed rows, but not about the more common cause in a React or Vue cockpit with CSS-in-JS: the offset of the drawn rows given to `sx` creates a new CSS class for each scroll position, and the class stays. Scrolling once through 30,000 rows took the DOM from 3,100 to 22,000 nodes. The memory test (heap only) passed; only the DOM counters of the measurement caught it.
 The fix: A new section in rough-edges.md says to give values that change while scrolling to the `style` attribute.
+
+
+## F-28 The VanillaBP kit exports more than the skill lists, and has the element names
+
+Where: `references/types.md`, sections "The module kit" and "The event protocol"
+Found while: writing the types library and the module kit, which must cover every export of `@vanillabp/bc-module-kit` 1.0.0 (PKG-043)
+The problem: the text said the VanillaBP kit has no `elementPrefix` and `createElementNames`; 1.0.0 has both. It did not name `HOST_PROPERTIES`, `BcRequestError` or the subpath `./check` (`checkEntries`, `parseLimit`, `importsOf`, `findFrameworkCode`, `DEFAULT_LIMIT_BYTES`, `FRAMEWORK_PACKAGES`, `FRAMEWORK_MARKERS`), and it did not say which keys `ACTIONS` and `ERROR_CODES` have. A kit written from the text alone fails the comparison with the VanillaBP kit, and a module that uses `ACTIONS.USER_TASK_CLAIM` breaks.
+The fix: types.md now says the VanillaBP kit has the element names, names `HOST_PROPERTIES`, `BcRequestError` with its fields, the subpath `/check` with its names, what `checkEntries` returns, the lower case framework names and the form of a scope in `FRAMEWORK_PACKAGES`, and the rule for the keys of `ACTIONS` and `ERROR_CODES`.
+
+## F-29 The chunk pass of the Angular CLI pulls Angular into every data entry
+
+Where: `references/module-loading.md`, section "Angular entries with the Angular CLI"
+Found while: building the Angular test module with `ng build` as the section describes (Angular 22.3)
+The problem: the recipe gives the options of `angular.json` only. With more than three files loaded by `import()`, the CLI runs its chunk optimisation pass (`NG_BUILD_OPTIMIZE_CHUNKS`, threshold 3 by default). It moved the helpers for object spread into the entry point `main-*.js`, and the shared chunk with the kit and the element names imports `main`, which imports every entry. So every data entry that imports the element names imported all of Angular: 107 KB, and `bc-check-entries` failed. The text never mentions this.
+The fix: the section now says to run `ng build` with `NG_BUILD_OPTIMIZE_CHUNKS=false`, and why.
+
+## F-30 Both kits ship the bin bc-check-entries
+
+Where: `references/types.md`, section "The manifest and its check"
+Found while: building the three test modules after the comparison test of the kits had installed `@vanillabp/bc-module-kit` as a dev dependency of the UI repository
+The problem: both kits ship a `bin` named `bc-check-entries`. With both in one npm tree, npm linked the one of the VanillaBP kit, and the builds of the test modules ran it ("every entry is fine") instead of the cockpit's own check, which knows `Header`. Nothing failed, so the wrong check went unnoticed. The text does not warn about this, and blueprints-check.md asks for the exact version "in every package.json you write", which invites the dev dependency.
+The fix: types.md now says never to install both kits into one npm tree, and that a comparison test unpacks the VanillaBP kit with `npm pack` into a folder of its own.
