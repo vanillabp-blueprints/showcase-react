@@ -466,3 +466,32 @@ Where: `references/dev-shell.md`, section "What it shows"
 Found while: building the choice of the workflow module on the start page of the dev shells (DS-024)
 The problem: The start page offers the choice of the workflow module, and the page of the columns uses "the workflow module chosen". The text did not say what else the choice changes, nor which module is chosen at the start.
 The fix: Added that the module chosen decides whose user tasks and cases the drop-down and the page of the columns show, and that the choice starts with the module id the dev shell was handed.
+
+
+## F-60 The kit release at the npm tag latest has three conformance modules, not four
+
+Where: `references/conformance-test.md`, section "A module built against the kit loads in your cockpit"
+Found while: building the conformance modules and their test for the React cockpit (EXT-040)
+The problem: The page says the kit has four conformance modules, with `second-angular-module` and a part of the test with two Angular modules in one page, and tells to give the test all four pages. It also tells to take the kit at the npm tag `latest`. That tag is `1.0.0`, and its `dist/conformance` has only `react-module`, `vue-module` and `angular-module`. The fourth module is only on `main` of the kit, for the next release. The test of `1.0.0` refuses an unknown module id, so a setup that follows the page and passes four pages fails.
+The fix: The page now says that release `1.0.0` has three modules and the fourth comes with the next release. The setup script reads the modules from `dist/conformance/wm`, registers each, and `BC_USER_TASK_PAGES` names exactly these.
+
+## F-61 The example of the conformance run names the dev server as the cockpit address
+
+Where: `references/conformance-test.md`, section "A module built against the kit loads in your cockpit", step 5
+Found while: running the conformance test of the kit against the simulator (EXT-040)
+The problem: The example sets `BC_COCKPIT_URL=http://localhost:5173`, the port of the dev server. Against the simulator the browser must open the simulator, as project.md says, or the paths below `/wm/` and the GUI API do not answer and the login cookie is missing.
+The fix: Step 5 now says the address is the simulator's, and the example uses `http://127.0.0.1:8079` with the three pages of release `1.0.0`.
+
+## F-62 With hosting behind, the start warning about spa-default-file is not explained
+
+Where: `references/backend.md`, section "The configuration" (the list of keys of `application.yaml`)
+Found while: running the route tests of the backend without the profile `ui-dev-server` (PKG-024)
+The problem: The page says `application.spa-default-file` only matters for `embedded`. But cockpit 1.0.0 warns at every start of a `behind` backend that the key is missing, "the configuration is incomplete". An agent that treats every warning in a log as a fault would set the key to a file the application does not have.
+The fix: The page now says the warning comes with `behind` and stays, because the nginx answers an unknown path with `index.html`.
+
+## F-63 The three blueprint applications cannot run side by side
+
+Where: `references/blueprints-check.md`, section "Running the cockpit against the blueprints"
+Found while: running the user interface against a running backend with the blueprint applications (EXT-058)
+The problem: The page says to start the blueprint applications against the backend, as if together. All three listen on port 8080 and bring the same workflow module id `loan-approval`, and a cockpit keeps one address per module id. Nothing says how to move one to another port so the cockpit finds it, and nothing says that the cockpit keeps the rows of an earlier run while the application, with its in-memory database, forgets them. A test that took the first "Assess risk" row opened a task of a stopped run and got 404 from the module.
+The fix: The page now says to run them one after the other, names `--server.port` and the key `vanillabp.workflow-modules.loan-approval.cockpit.workflow-module-uri`, and says to look for the rows of the loan started in this run, by the id the start address answers.
