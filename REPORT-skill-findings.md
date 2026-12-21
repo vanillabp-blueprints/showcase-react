@@ -303,3 +303,18 @@ Where: `references/behaviour.md`, section "Fixed columns" (the bullet `assignee`
 Found while: drawing the `person` cells of the columns of the modules (COL-009)
 The problem: A `person` column of a module shows `displayShort`, else `email`, else `id`. The fixed column `assignee` says only "the short form of the person". The generated cockpit had taken `display` as the fallback there, so one list showed the same person in two forms when the short form was missing.
 The fix: The bullet `assignee` now names the same fallbacks as a `person` column.
+
+
+## F-39 TF-005 says nothing for a header without information
+
+Where: `references/reference-1.0.0.md`, item `TF-005`
+Found while: writing the test of TF-005 for a cockpit whose answer to `Q-TASK-HEADER-INFO` is "nothing", the default when the page has the area `information`
+The problem: TF-005 applies always, but it only describes the values of the header: their share of the width and their own ellipsis. With the answer "nothing" there is no value, so the item gave the test nothing to prove, and a generator could not tell whether the item is met or does not apply.
+The fix: TF-005 now also says what holds without information: the header shows no value of the task, and it stays as high as on a list.
+
+## F-40 The address of a task doubles the slash of its path
+
+Where: `references/gui-api.md`, section "What the cockpit serves", and `references/module-loading.md`, section "Which data finds the part"
+Found while: building the address of an `EXTERNAL` task from its `uiUri` (TF-020)
+The problem: both pages said to put `/wm/<workflowModuleId>/` in front of the path. A module usually reports a path with a leading slash, such as `/bc-manifest.json`, so taken word for word the address gets two slashes, `/wm/<id>//review/7`. The text did not say how the two parts join.
+The fix: both places now say that a path with a leading slash keeps only one, with the example `/review/7` and its address `/wm/<workflowModuleId>/review/7`.
