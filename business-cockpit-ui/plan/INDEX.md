@@ -48,7 +48,7 @@ Started: 2026-12-20
 | S40  | The cockpit loads the parts of the modules (4 of 6)                         | done        | EXT-041, EXT-043, EXT-044, EXT-045, EXT-046, EXT-047       | `sh plan/checks/S40.sh`  |
 | S41  | The cockpit loads the parts of the modules (5 of 6)                         | done        | EXT-048, EXT-049, EXT-050, EXT-051, EXT-052, EXT-053       | `sh plan/checks/S41.sh`  |
 | S42  | The cockpit loads the parts of the modules (6 of 6)                         | done        | EXT-054, EXT-055, EXT-056                                  | `sh plan/checks/S42.sh`  |
-| S42b | The cockpit loads the parts of the modules (6b of 6)                        | open        | EXT-057, EXT-059, EXT-061                                  | `sh plan/checks/S42b.sh` |
+| S42b | The cockpit loads the parts of the modules (6b of 6)                        | done        | EXT-057, EXT-059, EXT-061                                  | `sh plan/checks/S42b.sh` |
 | S43  | The lists show the columns of the modules (1 of 3)                          | open        | COL-001, COL-003, COL-004, COL-005, COL-006, COL-007       | `sh plan/checks/S43.sh`  |
 | S44  | The lists show the columns of the modules (2 of 3)                          | open        | COL-008, COL-009, COL-010, COL-011, COL-012, COL-013       | `sh plan/checks/S44.sh`  |
 | S45  | The lists show the columns of the modules (3 of 3)                          | open        | COL-016, COL-020, COL-022, COL-023                         | `sh plan/checks/S45.sh`  |

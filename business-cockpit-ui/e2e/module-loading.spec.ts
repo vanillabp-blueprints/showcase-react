@@ -1,6 +1,8 @@
 // The cockpit loads the parts of the workflow modules into its own pages: the forms of the user
 // tasks and the buttons of the header. The three test modules of e2e/modules, in React, Vue and
 // Angular, are registered with the simulator, which serves their built files below /wm/<id>/.
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Locator, Page, Request } from '@playwright/test';
 import { expect, test } from './fixtures/login.ts';
 import { angularModule, fileOfEntry, forgetModule, moduleTester, reactModule, registerModule, testModules, vueModule, type TestModule } from './fixtures/modules.ts';
@@ -1109,3 +1111,73 @@ test('EXT-056 each area gets its properties', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+/** The sources of the user interface, without the generated clients of the GUI API. */
+function sourcesOfTheUserInterface(folder = 'packages/ui/src'): string[] {
+  return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(folder, entry.name);
+    if (entry.isDirectory()) return entry.name === 'generated' ? [] : sourcesOfTheUserInterface(path);
+    return /\.tsx?$/.test(entry.name) ? [path] : [];
+  });
+}
+
+test('EXT-057 the user interface never calls a module itself', async ({ page }) => {
+  const errors = errorsOf(page);
+  const requests: Array<{ method: string; url: URL }> = [];
+  page.on('request', (request) => requests.push({ method: request.method(), url: new URL(request.url()) }));
+  await openTaskInACase(page, 'Never the module');
+  await page.getByTestId('complete').click();
+  await expect(page.getByTestId('approve')).toBeEnabled();
+  await page.goto('/tasks');
+  await expect(page.locator(`[data-row-id]`).first()).toBeVisible();
+
+  // Nothing went to the address the module registered with, and nothing completed a task or started a case.
+  expect(requests.filter(({ url }) => url.host.endsWith('.test'))).toEqual([]);
+  const toTheGuiApi = requests.filter(({ url }) => url.pathname.startsWith('/gui/api/') || url.pathname.startsWith('/official-api/'));
+  expect(toTheGuiApi.length).toBeGreaterThan(0);
+  expect(toTheGuiApi.filter(({ url }) => /complete|start/i.test(url.pathname))).toEqual([]);
+  // Below /wm/ the user interface reads only the manifest and the files of the parts.
+  const ofTheModules = requests.filter(({ url }) => url.pathname.startsWith('/wm/'));
+  expect(ofTheModules.length).toBeGreaterThan(0);
+  for (const { method, url } of ofTheModules) {
+    expect(method, url.pathname).toBe('GET');
+    expect(url.pathname).toMatch(/^\/wm\/[^/]+\/(bc-manifest\.json|[\w-]+\.js)$/);
+  }
+  // No code of the user interface names the path of the modules. Only the host knows it.
+  const sourcesNamingTheModulePath = sourcesOfTheUserInterface().filter((path) => readFileSync(path, 'utf8').includes('/wm/'));
+  expect(sourcesNamingTheModulePath).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('EXT-059 the proxy keeps the cache headers', async ({ page }) => {
+  const manifestPath = `/wm/${reactModule.id}/bc-manifest.json`;
+  const first = await page.request.get(manifestPath, { headers: { 'Accept-Encoding': 'gzip' } });
+  expect(first.status()).toBe(200);
+  const headers = first.headers();
+  expect(headers['cache-control']).toBe('no-cache');
+  expect(headers.etag).toMatch(/^".+"$/);
+  expect(Date.parse(headers['last-modified'])).not.toBeNaN();
+  expect(headers['content-encoding']).toBe('gzip');
+  expect(((await first.json()) as { manifestVersion: number }).manifestVersion).toBe(1);
+
+  // A manifest that did not change comes back as 304, asked with its ETag or with its date.
+  expect((await page.request.get(manifestPath, { headers: { 'If-None-Match': headers.etag } })).status()).toBe(304);
+  expect((await page.request.get(manifestPath, { headers: { 'If-Modified-Since': headers['last-modified'] } })).status()).toBe(304);
+  expect((await page.request.get(manifestPath, { headers: { 'If-None-Match': '"another-build"' } })).status()).toBe(200);
+
+  // A file with the hash of its content in its name may stay in the cache for good.
+  const entry = await page.request.get(fileOfEntry(reactModule, 'AssessRiskForm'), { headers: { 'Accept-Encoding': 'gzip' } });
+  expect(entry.headers()['cache-control']).toBe('public, max-age=31536000, immutable');
+  expect(entry.headers()['content-encoding']).toBe('gzip');
+});
+
+test('EXT-061 a module request without the login gets 401', async ({ page, playwright }) => {
+  const manifestPath = `/wm/${reactModule.id}/bc-manifest.json`;
+  const withoutLogin = await playwright.request.newContext({ baseURL: test.info().project.use.baseURL });
+  // A program gets 401, and so does a browser that asks for a page: never the login, which import() cannot follow.
+  expect((await withoutLogin.get(manifestPath)).status()).toBe(401);
+  expect((await withoutLogin.get(manifestPath, { headers: { Accept: 'text/html' }, maxRedirects: 0 })).status()).toBe(401);
+  expect((await withoutLogin.get(fileOfEntry(reactModule, 'AssessRiskForm'))).status()).toBe(401);
+  await withoutLogin.dispose();
+  // With the login of the cockpit the request reaches the module.
+  expect((await page.request.get(manifestPath)).status()).toBe(200);
+});

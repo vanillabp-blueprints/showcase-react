@@ -242,14 +242,22 @@ async function answer(request: IncomingMessage, response: ServerResponse) {
     return;
   }
 
-  // The files of the user interface below /assets/ are open, as in the backend.
-  if (!currentUser && !path.startsWith('/assets/')) {
-    askForTheLogin(request, response);
+  // The proxy to the workflow modules needs the login of the cockpit. Like the GUI API it answers
+  // 401 without one, never the login page, because the user interface loads the files of a module
+  // with fetch and import(), and neither can follow a redirect. The module checks the rights for
+  // its own endpoints itself.
+  if (path.startsWith(modulePathPrefix)) {
+    if (!currentUser) {
+      answerText(response, 401);
+      return;
+    }
+    answerModuleFileRequest(path, request, response);
     return;
   }
 
-  if (path.startsWith(modulePathPrefix)) {
-    answerModuleFileRequest(path, response);
+  // The files of the user interface below /assets/ are open, as in the backend.
+  if (!currentUser && !path.startsWith('/assets/')) {
+    askForTheLogin(request, response);
     return;
   }
 
