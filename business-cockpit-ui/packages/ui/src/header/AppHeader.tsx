@@ -1,4 +1,5 @@
 import { AppBar, Box, Link, Toolbar, Typography } from '@mui/material';
+import type { Ref } from 'react';
 import { Link as RouterLink } from 'react-router';
 import type { AppInformation } from '../api/generated/cockpit-gui-api';
 import type { User } from '../api/generated/official-gui-api';
@@ -8,9 +9,16 @@ import { startPage } from '../screens';
 import { HeaderParts } from './HeaderParts';
 import { ListToggle } from './ListToggle';
 
+interface AppHeaderProps {
+  appInformation: AppInformation;
+  user: User;
+  // The room for the actions of an open task, between the toggle and the buttons of the modules.
+  taskHeaderPlace: Ref<HTMLDivElement>;
+}
+
 // The one bar of the cockpit (`Q-HEADER`): the title as a link to the start page, the toggle of the
-// lists, the buttons of the workflow modules, the user and the menu.
-export function AppHeader({ appInformation, user }: { appInformation: AppInformation; user: User }) {
+// lists, the actions of an open task, the buttons of the workflow modules, the user and the menu.
+export function AppHeader({ appInformation, user, taskHeaderPlace }: AppHeaderProps) {
   const texts = useTexts();
   return (
     <AppBar position="static" component="header">
@@ -19,7 +27,7 @@ export function AppHeader({ appInformation, user }: { appInformation: AppInforma
           {appInformation.titleLong}
         </Link>
         <ListToggle />
-        <Box sx={{ flexGrow: 1 }} />
+        <Box ref={taskHeaderPlace} data-task-header-place sx={{ flexGrow: 1, minWidth: 0, display: 'flex', alignItems: 'center' }} />
         <HeaderParts user={user} />
         <Typography component="span" aria-label={texts('header.userLoggedIn')}>
           {user.displayShort ?? user.id}

@@ -19,7 +19,14 @@ async function chooseUser(page: Page, userId: string) {
 // The simulator keeps the settings of a user while it runs, also between tests. A test that
 // switches the language or the primary filter of a list would leave it for the next test. So every
 // test starts with the defaults.
-const settingsATestMayChange = ['bc:language', 'bc:all-tasks:primaryFilter', 'bc:my-tasks:primaryFilter'];
+const settingsATestMayChange = [
+  'bc:language',
+  'bc:all-tasks:primaryFilter',
+  'bc:my-tasks:primaryFilter',
+  // The widths of the columns COL-022 resizes.
+  'bc:columns:all-tasks:width:details:amount',
+  'bc:columns:all-tasks:width:businessId',
+];
 
 async function forgetTheSettings(page: Page) {
   for (const key of settingsATestMayChange) {

@@ -423,11 +423,16 @@ function findUsers(query: URLSearchParams): GuiApiAnswer {
   return { status: 200, json: { users } };
 }
 
-function oneUserTask(store: SimulatorStore, user: TestUser, userTaskId: string): GuiApiAnswer {
+// One user task. With `markAsRead` the cockpit marks it as read for the user in the same request,
+// as the page of a task does when it opens, also for an ended task.
+function oneUserTask(store: SimulatorStore, user: TestUser, userTaskId: string, markAsRead: boolean): GuiApiAnswer {
   const userTask = store.userTasks.get(userTaskId);
   const groups = new Set(store.groupsWithHierarchy(user.groups));
   if (!userTask || !userTaskIsVisible(userTask, user.id, groups, 'everything')) {
     return { status: 404 };
+  }
+  if (markAsRead) {
+    store.markUserTaskAsRead(userTaskId, user.id, true);
   }
   return { status: 200, json: userTaskAsTheCockpitAnswersIt(store, userTask, user.id) };
 }
@@ -518,7 +523,7 @@ export function answerGuiApiRequest(
   }
   const userTaskToRead = /^\/usertask\/([^/]+)$/.exec(path)?.[1];
   if (method === 'GET' && userTaskToRead) {
-    return oneUserTask(store, currentUser, decodeURIComponent(userTaskToRead));
+    return oneUserTask(store, currentUser, decodeURIComponent(userTaskToRead), query.get('markAsRead') === 'true');
   }
   const userTaskAction = /^\/usertask\/(?:([^/]+)\/)?(claim|assign|note|follow-up-date)$/.exec(path);
   if (method === 'PATCH' && userTaskAction) {

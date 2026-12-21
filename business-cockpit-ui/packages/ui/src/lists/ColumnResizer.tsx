@@ -36,7 +36,7 @@ export function useColumnWidths(list: ListOfSettings, pathsOfTheColumns: readonl
             setWidths((before) => (before.has(path) ? before : new Map(before).set(path, width)));
           }
         },
-        (error: unknown) => console.error(`The width of the column ${path} could not be read. The column keeps its own width.`, error),
+        (error: unknown) => console.warn(`The width of the column ${path} could not be read. The column keeps its own width.`, error),
       );
     }
     return () => {
