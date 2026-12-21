@@ -59,10 +59,19 @@ function watchWhetherThePageGoesAway() {
   });
 }
 
+// What has to happen before every ordinary request. The update stream registers here: a stream
+// that waits for its next try connects at once, or a change the request causes falls into the gap.
+const whatComesBeforeEveryRequest = new Set<() => void>();
+
+export function doBeforeEveryRequest(step: () => void) {
+  whatComesBeforeEveryRequest.add(step);
+}
+
 export function staySilentWhileThePageGoesAway(client: Pick<Client, 'setConfig'>) {
   watchWhetherThePageGoesAway();
   client.setConfig({
     fetch: async (...request: Parameters<typeof fetch>) => {
+      whatComesBeforeEveryRequest.forEach((step) => step());
       try {
         return await fetch(...request);
       } catch (error) {

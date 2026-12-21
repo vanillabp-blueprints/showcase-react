@@ -1,5 +1,5 @@
 import { guiApiBasePath } from '../api/basePath';
-import { loadThePageAgainForTheLogin, unauthorized } from '../api/client';
+import { doBeforeEveryRequest, loadThePageAgainForTheLogin, unauthorized } from '../api/client';
 import type { UserTaskUpdate, WorkflowUpdate } from '../api/generated/cockpit-gui-api';
 
 // A `RELOAD` of the stream, with the connection it came on. Every connection starts with one.
@@ -117,6 +117,17 @@ async function connect() {
     isConnecting = false;
   }
 }
+
+// Before every ordinary request, a stream that waits for its next try connects at once. Otherwise a
+// change the request causes could fall into the gap.
+function connectAtOnceIfWaiting() {
+  if (nextTry === undefined) return;
+  clearTimeout(nextTry);
+  nextTry = undefined;
+  void connect();
+}
+
+doBeforeEveryRequest(connectAtOnceIfWaiting);
 
 function listenTo<Listener>(listeners: Set<Listener>, listener: Listener) {
   listeners.add(listener);

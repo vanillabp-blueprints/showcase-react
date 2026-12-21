@@ -27,13 +27,30 @@ function userTaskUpdate(id: string, type: UserTaskUpdate['event']['type'], initi
   return { event: { id, name: 'UserTask', type, initiatorKind, initiator }, source: 'UserTask', timestamp: Date.now() };
 }
 
+// A test may hold the first `RELOAD` of new streams back for a while, so that a list surely sends
+// its first request on a stream that is open but has not sent its `RELOAD` yet.
+let delayOfTheFirstReload = 0;
+
+export function delayTheFirstReload(milliseconds: number) {
+  delayOfTheFirstReload = milliseconds;
+}
+
 export function openUpdateStream(response: ServerResponse) {
   response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+  response.flushHeaders();
   openStreams.add(response);
   response.on('close', () => openStreams.delete(response));
   // A new stream starts with a `RELOAD` for every kind.
-  send(response, 'UserTask', [userTaskUpdate('', 'RELOAD')]);
-  send(response, 'Workflow', [workflowReload()]);
+  const sendTheFirstReloads = () => {
+    if (!openStreams.has(response)) return;
+    send(response, 'UserTask', [userTaskUpdate('', 'RELOAD')]);
+    send(response, 'Workflow', [workflowReload()]);
+  };
+  if (delayOfTheFirstReload > 0) {
+    setTimeout(sendTheFirstReloads, delayOfTheFirstReload);
+  } else {
+    sendTheFirstReloads();
+  }
   setTimeout(() => {
     if (openStreams.has(response)) {
       send(response, 'ping', { id: 'ping', name: 'ping' });
@@ -67,6 +84,21 @@ export function breakAllStreams() {
     response.destroy();
   }
   openStreams.clear();
+}
+
+// An event a test made up: it names user tasks and who changed them, with nothing changed. All
+// entries go out as one delivery.
+export interface MadeUpEvent {
+  id: string;
+  initiatorKind?: InitiatorKind;
+  initiator?: string;
+}
+
+export function sendMadeUpEvents(events: MadeUpEvent[]) {
+  const updates = events.map(({ id, initiatorKind, initiator }) => userTaskUpdate(id, 'UPDATE', initiatorKind, initiator));
+  for (const response of openStreams) {
+    send(response, 'UserTask', updates);
+  }
 }
 
 export function holdTheEventsBack(holdBack: boolean) {

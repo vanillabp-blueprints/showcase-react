@@ -220,7 +220,7 @@ async function answer(request: IncomingMessage, response: ServerResponse) {
   }
 
   if (path.startsWith('/dev-shell/') || path.startsWith('/simulator-api/')) {
-    const devShellAnswer = answerDevShellRequest(store, currentUser, method, path, url.searchParams);
+    const devShellAnswer = answerDevShellRequest(store, currentUser, method, path, url.searchParams, method === 'POST' ? await readJsonBody(request) : undefined);
     if (devShellAnswer) {
       answerDevShell(response, devShellAnswer);
       return;

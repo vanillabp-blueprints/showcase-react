@@ -8,7 +8,7 @@
 import { reportBulkData } from './bulkData.ts';
 import { workflowModuleAsTheCockpitAnswersIt } from './gui-api.ts';
 import type { SimulatorStore } from './store.ts';
-import { breakAllStreams, endAllStreams, holdTheEventsBack, sendReload } from './update-stream.ts';
+import { breakAllStreams, delayTheFirstReload, endAllStreams, holdTheEventsBack, sendMadeUpEvents, sendReload, type MadeUpEvent } from './update-stream.ts';
 import { testUserById, testUsers, type TestUser } from './users.ts';
 
 export const signOutUserId = '---';
@@ -31,6 +31,7 @@ export function answerDevShellRequest(
   method: string,
   path: string,
   query: URLSearchParams,
+  body?: unknown,
 ): DevShellAnswer | undefined {
   if (method === 'GET' && path === '/dev-shell/user/all/id') {
     return { status: 200, json: testUsers.map((user) => user.id) };
@@ -97,6 +98,17 @@ export function answerDevShellRequest(
   }
   if (method === 'POST' && path === '/simulator-api/updates/break') {
     breakAllStreams();
+    return { status: 204 };
+  }
+  if (method === 'POST' && path === '/simulator-api/updates/send') {
+    if (!Array.isArray(body)) {
+      return { status: 400, text: 'The body is a list of events, each with an id and optionally initiatorKind and initiator.' };
+    }
+    sendMadeUpEvents(body as MadeUpEvent[]);
+    return { status: 204 };
+  }
+  if (method === 'POST' && path === '/simulator-api/updates/first-reload-delay') {
+    delayTheFirstReload(Number(query.get('milliseconds') ?? 0));
     return { status: 204 };
   }
   if (method === 'POST' && path === '/simulator-api/updates/hold-back') {

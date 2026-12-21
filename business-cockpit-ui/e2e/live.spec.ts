@@ -228,8 +228,10 @@ test('LIVE-005 scrolling works with ended and removed rows', async ({ page }) =>
   const rowsOfTheServer = orderOfTheServer.filter((id) => !removed.includes(id));
   const seen = new Set<string>();
   await listGrid(page).hover();
-  for (let step = 0; step < 30; step++) {
-    await page.mouse.wheel(0, 5 * rowHeight);
+  for (let step = 0; step < 45; step++) {
+    await page.mouse.wheel(0, 3 * rowHeight);
+    // The list draws a new scroll position in the next frame of the screen.
+    await listGrid(page).evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await waitUntilEveryRowHasItsData(page);
     const drawn = (await drawnIds(page)).filter((id) => !removed.includes(id));
     const start = rowsOfTheServer.indexOf(drawn[0]);
@@ -319,7 +321,7 @@ test('LIVE-007 acknowledge loads again with a new timestamp', async ({ page }) =
 });
 
 /** Steers the update stream of the simulator. */
-async function steerTheStream(page: Page, what: 'reload' | 'end' | 'break' | 'hold-back', query = '') {
+async function steerTheStream(page: Page, what: 'reload' | 'end' | 'break' | 'hold-back' | 'first-reload-delay', query = '') {
   const answer = await page.request.post(`/simulator-api/updates/${what}${query}`);
   expect(answer.status(), await answer.text()).toBe(204);
 }
@@ -606,6 +608,162 @@ test('LIVE-018 a filtered list shows only matching rows after an update', async 
   await expect(rowOf(page, newOther)).toHaveCount(0);
   await expect(rowOf(page, other)).toHaveCount(0);
   await expect(listGrid(page).locator('tbody tr[data-row-id]')).toHaveCount(2);
+  expect(errors).toEqual([]);
+});
+
+/** Sends made-up events in one delivery: they name the tasks and who changed them, and change nothing. */
+async function sendEvents(page: Page, events: Array<{ id: string; initiatorKind?: 'USER' | 'SYSTEM' | 'COCKPIT'; initiator?: string }>) {
+  const answer = await page.request.post('/simulator-api/updates/send', { data: events });
+  expect(answer.status(), await answer.text()).toBe(204);
+}
+
+test('LIVE-019 a change by SYSTEM or COCKPIT is highlighted', async ({ page }) => {
+  const errors = errorsOf(page);
+  const byTheModule = await reportTask(page, 'Changed by the module');
+  const byTheCockpit = await reportTask(page, 'Changed by the cockpit');
+  const byMe = await reportTask(page, 'Changed by me');
+  await openTheListWith(page, byTheModule);
+
+  // The workflow module reports a change (`SYSTEM`): read again and highlighted.
+  const answer = await page.request.post(`/bpms/api/v1_1/usertask/${byTheModule}/updated`, {
+    data: { id: `event-${randomUUID()}`, userTaskId: byTheModule, timestamp: new Date().toISOString(), uiUriPath: '/', uiUriType: 'ES_MODULES', ...taskReport('Changed by the module, new title') },
+  });
+  expect(answer.status(), await answer.text()).toBe(200);
+  await expect(rowOf(page, byTheModule)).toContainText('Changed by the module, new title');
+  await expect(rowOf(page, byTheModule)).toHaveAttribute('data-row-marker', 'UPDATED');
+
+  // A job of the cockpit (`COCKPIT`) is highlighted the same way.
+  await sendEvents(page, [{ id: byTheCockpit, initiatorKind: 'COCKPIT' }]);
+  await expect(rowOf(page, byTheCockpit)).toHaveAttribute('data-row-marker', 'UPDATED');
+
+  // Only the user's own change, `USER` with the id of the current user, is not highlighted.
+  await writeTheNote(page.request, byMe, 'My own note');
+  await expect(rowOf(page, byMe)).toContainText('My own note');
+  await expect(rowOf(page, byMe)).toHaveAttribute('data-row-marker', 'INITIAL');
+  expect(errors).toEqual([]);
+});
+
+test('LIVE-020 own changes are decided from the event', async ({ page }) => {
+  const errors = errorsOf(page);
+  const changedInSecret = await reportTask(page, 'Changed by Jane, named as mine');
+  const changedTwice = await reportTask(page, 'Changed by me and by Jane');
+  const onlyMine = await reportTask(page, 'Changed twice by me');
+  await openTheListWith(page, changedInSecret);
+
+  // Jane changes a task, but the event names the current user. The row shows Jane's change, and it
+  // is not highlighted: who made the change comes from the event, not from the row read again.
+  await steerTheStream(page, 'hold-back');
+  const jane = await anotherUser('jane');
+  await writeTheNote(jane, changedInSecret, 'Jane wrote this');
+  await jane.dispose();
+  await steerTheStream(page, 'hold-back', '?holdBack=false');
+  await sendEvents(page, [{ id: changedInSecret, initiatorKind: 'USER', initiator: moduleTester }]);
+  await expect(rowOf(page, changedInSecret)).toContainText('Jane wrote this');
+  await expect(rowOf(page, changedInSecret)).toHaveAttribute('data-row-marker', 'INITIAL');
+
+  // Several events for one row in one delivery: highlighted unless all of them were the user's own.
+  await sendEvents(page, [
+    { id: changedTwice, initiatorKind: 'USER', initiator: moduleTester },
+    { id: changedTwice, initiatorKind: 'USER', initiator: 'jane' },
+    { id: onlyMine, initiatorKind: 'USER', initiator: moduleTester },
+    { id: onlyMine, initiatorKind: 'USER', initiator: moduleTester },
+  ]);
+  await expect(rowOf(page, changedTwice)).toHaveAttribute('data-row-marker', 'UPDATED');
+  await page.waitForTimeout(500);
+  await expect(rowOf(page, onlyMine)).toHaveAttribute('data-row-marker', 'INITIAL');
+  expect(errors).toEqual([]);
+});
+
+test('LIVE-022 a waiting stream connects before a request', async ({ page }) => {
+  const errors = errorsOf(page);
+  await page.clock.install();
+  const known = await reportTask(page, 'Known before');
+  const streamsOpened = recordTheStreamsOpened(page);
+  await openTheListWith(page, known);
+  await page.clock.pauseAt(Date.now() + 1_000);
+
+  // The connection breaks off, and the first try fails too. Now the stream waits 2 seconds for its
+  // next try, and the clock of the page stands still, so that time never comes by itself.
+  await page.route('**/gui/api/v1/updates', (route) => route.abort());
+  await steerTheStream(page, 'break');
+  await page.waitForTimeout(300);
+  await page.clock.fastForward(1_100);
+  await expect.poll(() => streamsOpened.length).toBeGreaterThan(1);
+  await page.waitForTimeout(300);
+  await page.unroute('**/gui/api/v1/updates');
+  const triesBefore = streamsOpened.length;
+
+  // An ordinary request of the user: the waiting stream connects at once, before the request.
+  const listRequests = recordListRequests(page);
+  await page.getByRole('group', { name: 'Show tasks' }).getByRole('button', { name: /^All open/ }).click();
+  await expect.poll(() => listRequests.length).toBeGreaterThan(0);
+  await expect.poll(() => streamsOpened.length).toBe(triesBefore + 1);
+  expect(streamsOpened[triesBefore]).toBeLessThanOrEqual(listRequests[0].sentAt);
+
+  // The new stream carries the changes, without the clock moving on.
+  await page.waitForTimeout(500);
+  const created = await reportTask(page, 'Created after the request');
+  await expect(rowOf(page, created)).toHaveAttribute('data-row-marker', 'NEW');
+  expect(errors.filter((error) => !error.includes('/gui/api/v1/updates'))).toEqual([]);
+});
+
+test('LIVE-023 a tab opens one update stream', async ({ page }) => {
+  const errors = errorsOf(page);
+  const known = await reportTask(page, 'Known before');
+  const workflowId = await reportWorkflow(page.request, { workflowModuleId: reactModule.id, accessibleToUsers: [moduleTester], title: { en: 'A watched case' } });
+  const streamsOpened = recordTheStreamsOpened(page);
+  await openTheListWith(page, known);
+
+  // The user goes through the lists and opens the page of a case, all in one tab. Every list and
+  // the page use the one stream of the tab.
+  const header = page.getByRole('banner');
+  await header.getByRole('button', { name: /^My tasks/ }).click();
+  await expect(page).toHaveURL(/\/my-tasks$/);
+  await header.getByRole('button', { name: /^Cases/ }).click();
+  await listGrid(page).getByRole('link', { name: 'A watched case' }).click();
+  await expect(page).toHaveURL(`/workflows/${workflowId}`);
+  await page.waitForTimeout(500);
+  await page.goBack();
+  await header.getByRole('button', { name: /^All tasks/ }).click();
+  await expect(rowOf(page, known)).toBeVisible();
+
+  // The list still hears the changes, through the same stream.
+  await page.waitForTimeout(500);
+  const created = await reportTask(page, 'Created meanwhile');
+  await expect(rowOf(page, created)).toHaveAttribute('data-row-marker', 'NEW');
+  expect(streamsOpened).toHaveLength(1);
+  expect(errors).toEqual([]);
+});
+
+test('LIVE-024 a list skips the first RELOAD of an open stream', async ({ page }) => {
+  const errors = errorsOf(page);
+  const known = await reportTask(page, 'Known before');
+  await reportWorkflow(page.request, { workflowModuleId: reactModule.id, accessibleToUsers: [moduleTester] });
+  // The first `RELOAD` of a new stream comes 3 seconds late. So the task list surely sends its
+  // first request on a stream that is open but has not sent it yet.
+  await steerTheStream(page, 'first-reload-delay', '?milliseconds=3000');
+  try {
+    await page.goto('/workflows');
+    await expect(listGrid(page).locator('tbody tr[data-row-id]')).toHaveCount(1);
+    await page.waitForTimeout(500);
+    const listRequests = recordListRequests(page);
+    await page.getByRole('banner').getByRole('button', { name: /^All tasks/ }).click();
+    await expect(rowOf(page, known)).toBeVisible();
+    const requestsOfTheFirstLoad = listRequests.length;
+
+    // The first `RELOAD` comes. The list has seen every change since its first request, so it
+    // skips it and asks nothing.
+    await page.waitForTimeout(3_500);
+    expect(listRequests).toHaveLength(requestsOfTheFirstLoad);
+  } finally {
+    await steerTheStream(page, 'first-reload-delay', '?milliseconds=0');
+  }
+
+  // A stream that connects again starts with a `RELOAD` of its own, and the list takes it, because
+  // changes may have fallen into the gap.
+  const reloaded = page.waitForRequest((request) => request.method() === 'POST' && pathOfTheTaskLists.test(new URL(request.url()).pathname));
+  await steerTheStream(page, 'end');
+  await reloaded;
   expect(errors).toEqual([]);
 });
 
