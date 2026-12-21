@@ -359,3 +359,18 @@ Where: `references/behaviour.md`, section "How it looks (`Q-LIVE-MODE` is `live`
 Found while: generating the acknowledge button of the live lists (LIVE-007)
 The problem: the text said only "A button acknowledges the changes". It did not say where the button stands or when it can be used, so each generated cockpit would put it somewhere else.
 The fix: the button stands in the status line next to the legend, and it is active only while a row of the list has a marker.
+
+
+## F-46 The host is not told to set a new language on the parts already drawn
+
+Where: `references/module-loading.md`, section "A visual part is a web component" (the list "What a web component does")
+Found while: generating the test "EXT-014 a language change reaches every visible part"
+The problem: The text said a web component renders again when the host sets a property again, and named only the update stream as the reason. It did not say that the host must set the new `language` on every drawn web component, header buttons and dialogs included, when the user switches. The generated host took `language` once at creation, so every part stayed in the first language.
+The fix: Added that the host sets the new `language` on every web component it has drawn and not removed, that later parts start with it, and that this needs changeable host properties and a set of drawn parts.
+
+## F-47 The MUI Snackbar trap misses Escape and aria-hidden under a Dialog
+
+Where: `references/rough-edges.md`, section "A MUI Snackbar closes on a click elsewhere"
+Found while: generating the test "EXT-060 a toast lies above every dialog"
+The problem: The section named only the reason `clickaway`. A Snackbar also closes on `escapeKeyDown`, so the Escape that closes a dialog closes a sticky toast too. And a Snackbar is drawn inside the root of the page, which an open MUI Dialog marks `aria-hidden`: the toast shows above the dialog, but a screen reader and a test by role cannot reach its close button.
+The fix: Added both: close only on the reason `timeout`, and draw each Snackbar through a `Portal` into the body.
