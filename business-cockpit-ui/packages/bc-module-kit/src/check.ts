@@ -10,14 +10,14 @@ import { checkManifest } from './manifest.js';
 /** Q-DATA-ENTRY-LIMIT: 32 KB before compression, a kilobyte being 1024 bytes. */
 export const DEFAULT_LIMIT_BYTES = 32 * 1024;
 
-/** An input of the bundler from one of these packages is code of a framework. */
+/** An input of the bundler from one of these packages is code of a framework. A name ending in '/' is a whole scope. */
 export const FRAMEWORK_PACKAGES: readonly string[] = Object.freeze([
   'react',
   'react-dom',
   'scheduler',
   'vue',
-  '@vue/*',
-  '@angular/*',
+  '@vue/',
+  '@angular/',
   'zone.js',
   'preact',
   'svelte',
@@ -25,21 +25,21 @@ export const FRAMEWORK_PACKAGES: readonly string[] = Object.freeze([
   'lit',
   'lit-html',
   'lit-element',
-  '@lit/*',
+  '@lit/',
 ]);
 
 /** Text a framework leaves in a bundle, also in a minified one. */
 export const FRAMEWORK_MARKERS: ReadonlyArray<{ framework: string; marker: string }> = Object.freeze([
-  { framework: 'React', marker: '@license React' },
-  { framework: 'React', marker: 'react.transitional.element' },
-  { framework: 'React', marker: '__CLIENT_INTERNALS_' },
-  { framework: 'React', marker: '__SECRET_INTERNALS_' },
-  { framework: 'Vue', marker: '__vue_app__' },
-  { framework: 'Vue', marker: '__v_isRef' },
-  { framework: 'Angular', marker: '@license Angular' },
-  { framework: 'Angular', marker: 'ɵɵdefineComponent' },
+  { framework: 'react', marker: '@license React' },
+  { framework: 'react', marker: 'react.transitional.element' },
+  { framework: 'react', marker: '__CLIENT_INTERNALS_' },
+  { framework: 'react', marker: '__SECRET_INTERNALS_' },
+  { framework: 'vue', marker: '__vue_app__' },
+  { framework: 'vue', marker: '__v_isRef' },
+  { framework: 'angular', marker: '@license Angular' },
+  { framework: 'angular', marker: 'ɵɵdefineComponent' },
   { framework: 'zone.js', marker: '__zone_symbol__' },
-  { framework: 'Lit', marker: 'litHtmlVersions' },
+  { framework: 'lit', marker: 'litHtmlVersions' },
 ]);
 
 const unitsInBytes: Record<string, number> = { b: 1, kb: 1024, mb: 1024 * 1024 };
@@ -56,7 +56,7 @@ export function parseLimit(value: string | number): number {
   return Math.floor(Number(parts[1]) * unitsInBytes[(parts[2] ?? 'b').toLowerCase()]);
 }
 
-/** The names of the frameworks whose markers the source contains. */
+/** The names of the frameworks whose markers the source contains, in lower case, for example `react`. */
 export function findFrameworkCode(source: string): string[] {
   const frameworks = FRAMEWORK_MARKERS.filter(({ marker }) => source.includes(marker)).map(({ framework }) => framework);
   return [...new Set(frameworks)];
@@ -99,7 +99,7 @@ function packageOf(input: string): string | undefined {
 
 function isFrameworkPackage(name: string): boolean {
   return FRAMEWORK_PACKAGES.some((pattern) =>
-    pattern.endsWith('/*') ? name.startsWith(pattern.slice(0, -1)) : name === pattern,
+    pattern.endsWith('/') ? name.startsWith(pattern) : name === pattern,
   );
 }
 

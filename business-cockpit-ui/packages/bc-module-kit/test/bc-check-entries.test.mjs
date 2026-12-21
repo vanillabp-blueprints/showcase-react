@@ -55,7 +55,7 @@ test('PKG-039 a data entry with React code in a file it imports fails', () => {
       'dist/chunk-react.js': 'var e=Symbol.for("react.transitional.element");export{e};\n',
     },
   });
-  assert.match(checkEntries(manifest).problems.join('\n'), /data entry 'UserTaskForm' contains code of React in chunk-react.js/);
+  assert.match(checkEntries(manifest).problems.join('\n'), /data entry 'UserTaskForm' contains code of react in chunk-react.js/);
 });
 
 test('PKG-039 Header is a data entry of this cockpit and is checked without --data-entry', () => {
@@ -63,7 +63,7 @@ test('PKG-039 Header is a data entry of this cockpit and is checked without --da
     entries: { Header: 'header.js' },
     files: { 'dist/header.js': 'const v={__v_isRef:true};export const header=()=>undefined;\n' },
   });
-  assert.match(checkEntries(manifest).problems.join('\n'), /data entry 'Header' contains code of Vue/);
+  assert.match(checkEntries(manifest).problems.join('\n'), /data entry 'Header' contains code of vue/);
 });
 
 test('PKG-039 the limit is read as 32kb, 0.5mb or a number of bytes, with 1024 bytes to a kilobyte', () => {
@@ -89,4 +89,81 @@ test('PKG-039 the script passes a clean module with exit code 0', () => {
   const { exitCode, output } = runTheScript(['dist/bc-manifest.json'], folder);
   assert.equal(exitCode, 0, output);
   assert.match(output, /data entry UserTaskList: \d+ bytes in 2 file\(s\)/);
+});
+
+test('PKG-042 a data entry that imports a bare name fails', () => {
+  const { manifest } = aBuiltModule({
+    entries: { UserTaskList: 'user-task-list.js' },
+    files: { 'dist/user-task-list.js': "import{jsx}from\"react/jsx-runtime\";export const userTaskListColumns=()=>undefined;\n" },
+  });
+  assert.match(checkEntries(manifest).problems.join('\n'), /data entry 'UserTaskList' imports 'react\/jsx-runtime' in user-task-list.js; a data entry imports files of its own module only/);
+});
+
+test('PKG-042 a data entry that imports a file outside the folder of the manifest fails', () => {
+  const { manifest } = aBuiltModule({
+    entries: { WorkflowPage: 'workflow-page.js' },
+    files: {
+      'dist/workflow-page.js': "import { names } from '../src/names.js';\nexport const workflowPage = () => names;\n",
+      'src/names.js': 'export const names = {};\n',
+    },
+  });
+  assert.match(checkEntries(manifest).problems.join('\n'), /imports '..\/src\/names.js' in workflow-page.js, a file outside the folder of the manifest/);
+});
+
+test('PKG-042 a data entry that imports a file that does not exist fails', () => {
+  const { manifest } = aBuiltModule({
+    entries: { WorkflowList: 'workflow-list.js' },
+    files: { 'dist/workflow-list.js': "export { workflowListColumns } from './columns-gone.js';\n" },
+  });
+  assert.match(checkEntries(manifest).problems.join('\n'), /imports '.\/columns-gone.js' in workflow-list.js, a file that does not exist/);
+});
+
+for (const [kind, file] of [
+  ['a whole address', 'https://elsewhere.example/a.js'],
+  ['an address that starts with //', '//elsewhere.example/a.js'],
+  ['a path that starts with /', '/wm/other/a.js'],
+  ['a path with ..', 'entries/../../a.js'],
+]) {
+  test(`PKG-042 a file of the manifest that is ${kind} fails`, () => {
+    const { manifest } = aBuiltModule({ entries: { UserTaskList: file }, files: {} });
+    assert.notDeepEqual(checkEntries(manifest).problems, []);
+  });
+}
+
+test('PKG-042 ?v= and # at the end of a file of the manifest are allowed', () => {
+  const { manifest } = aBuiltModule({
+    entries: { UserTaskList: 'user-task-list.js?v=mvaro4w0#columns' },
+    files: { 'dist/user-task-list.js': 'export const userTaskListColumns = () => undefined;\n' },
+  });
+  assert.deepEqual(checkEntries(manifest).problems, []);
+});
+
+test('PKG-040 a data entry that carries a framework is found by the inputs of the metafile, without any marker', () => {
+  const { folder } = aBuiltModule({
+    entries: { UserTaskForm: 'user-task-form-1.js' },
+    files: {
+      'dist/user-task-form-1.js': "import './chunk-2.js';\nexport const userTaskForm = () => undefined;\n",
+      'dist/chunk-2.js': 'export const h = 1;\n',
+      'meta.json': JSON.stringify({
+        outputs: {
+          'dist/user-task-form-1.js': { inputs: { 'src/data/user-task-form.ts': {} } },
+          'dist/chunk-2.js': { inputs: { '../../node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js': {} } },
+        },
+      }),
+    },
+  });
+  const { exitCode, output } = runTheScript(['dist/bc-manifest.json', '--metafile', 'meta.json'], folder);
+  assert.equal(exitCode, 1);
+  assert.match(output, /data entry 'UserTaskForm' contains code of the package @vue\/runtime-core in chunk-2.js, says the metafile/);
+});
+
+test('PKG-041 an entry named with --data-entry is checked like the data entries of EXPORT_NAMES', () => {
+  const { folder } = aBuiltModule({
+    entries: { PriceChart: 'price-chart.js' },
+    files: { 'dist/price-chart.js': "import 'lit';\n" },
+  });
+  assert.equal(runTheScript(['dist/bc-manifest.json'], folder).exitCode, 0);
+  const withTheOption = runTheScript(['dist/bc-manifest.json', '--data-entry', 'PriceChart'], folder);
+  assert.equal(withTheOption.exitCode, 1);
+  assert.match(withTheOption.output, /data entry 'PriceChart' imports 'lit'/);
 });

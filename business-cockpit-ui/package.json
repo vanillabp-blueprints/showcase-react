@@ -33,6 +33,7 @@
     "@hey-api/openapi-ts": "0.99.0",
     "@playwright/test": "1.66.1",
     "@types/node": "24.19.5",
+    "@vanillabp/bc-module-kit": "1.0.0",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
     "fflate": "0.8.4",
