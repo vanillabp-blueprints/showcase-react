@@ -1,20 +1,58 @@
-import { useCallback } from 'react';
-import type { CurrentUser } from '@acme/bc-module-kit';
+import { Box } from '@mui/material';
+import { useEffect, useMemo, useState } from 'react';
+import { AREA_ALL, HEADER, type BcElementRef } from '@acme/bc-module-kit';
+import type { WorkflowModule } from '@acme/bc-module-host';
 import type { User } from '../api/generated/official-gui-api';
 import { useTexts } from '../i18n/i18n';
-import { ModulePart, type ShowParts } from '../modules/ModulePart';
+import { ModulePart } from '../modules/ModulePart';
+import { useModuleHost } from '../modules/moduleHost';
+
+const buttonsOf = (answer: unknown) =>
+  (answer as BcElementRef[]).map((button) => ({ entry: button.entry, areas: { [AREA_ALL]: button.element } }));
+
+// The buttons one module puts into the header. Each module has a place and a state of its own, so a
+// module that fails to load does not hold up the buttons of the others.
+function ButtonsOfOneModule({ workflowModule, user }: { workflowModule: WorkflowModule; user: User }) {
+  const texts = useTexts();
+  const args = useMemo(() => [user], [user]);
+  const properties = useMemo(() => ({ workflowModule, currentUser: user }), [workflowModule, user]);
+  return (
+    <ModulePart
+      moduleId={workflowModule.id}
+      dataEntry={HEADER}
+      args={args}
+      properties={properties}
+      partsOf={buttonsOf}
+      label={texts('header.partsOfTheModules')}
+      testId="header-parts"
+      size="small"
+      sx={{ display: 'flex', alignItems: 'center', gap: 1 }}
+    />
+  );
+}
 
 // The extension point `Header` (`Q-EXTENSION-POINTS`): every module the user may see is asked for
 // its buttons. A module that names no header, or answers with nothing, adds nothing.
 export function HeaderParts({ user }: { user: User }) {
-  const texts = useTexts();
-  const show = useCallback<ShowParts>((moduleHost, container) => moduleHost.showHeader(user as CurrentUser, container), [user]);
+  const moduleHost = useModuleHost();
+  const [workflowModules, setWorkflowModules] = useState<WorkflowModule[]>([]);
+
+  useEffect(() => {
+    let isLeft = false;
+    moduleHost.registry
+      .modules()
+      .then((modules) => !isLeft && setWorkflowModules(modules))
+      .catch((error: unknown) => console.error('The workflow modules of the user could not be read.', error));
+    return () => {
+      isLeft = true;
+    };
+  }, [moduleHost]);
+
   return (
-    <ModulePart
-      show={show}
-      label={texts('header.partsOfTheModules')}
-      testId="header-parts"
-      sx={{ display: 'flex', alignItems: 'center', gap: 1 }}
-    />
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+      {workflowModules.map((workflowModule) => (
+        <ButtonsOfOneModule key={workflowModule.id} workflowModule={workflowModule} user={user} />
+      ))}
+    </Box>
   );
 }

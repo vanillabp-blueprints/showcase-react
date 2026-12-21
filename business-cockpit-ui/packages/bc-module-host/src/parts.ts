@@ -15,7 +15,7 @@ import {
 import { answerRequestsOfAPage, type ActionHandler } from './answers.js';
 import { problemOfTheName } from './elementNameCheck.js';
 import { exportNameOf } from './entryNames.js';
-import { ALREADY_DEFINED, BcHostError, NOT_DEFINED_IN_TIME, WRONG_ELEMENT_NAME } from './errors.js';
+import { ALREADY_DEFINED, BcHostError, CREATE_FAILED, NOT_DEFINED_IN_TIME, WRONG_ELEMENT_NAME } from './errors.js';
 import type { Loader } from './loader.js';
 import type { Registry } from './registry.js';
 
@@ -120,12 +120,34 @@ export function createParts(options: PartsOptions) {
     return element[AREA_ALL] ? { [AREA_ALL]: element[AREA_ALL] } : {};
   }
 
+  /**
+   * Creates one web component. A constructor that throws does not reach the caller of
+   * createElement: the browser reports the error and returns a plain element instead. So the host
+   * checks the class of what it got. On a failure it removes what it created before for this part.
+   */
+  function createTheElement(moduleId: string, name: string, removeTheOthers: () => void): HTMLElement {
+    let element: HTMLElement | undefined;
+    try {
+      element = document.createElement(name);
+    } catch {
+      element = undefined;
+    }
+    const definition = customElements.get(name);
+    if (!element || !definition || !(element instanceof definition)) {
+      removeTheOthers();
+      const message = `Module ${moduleId}: the web component ${name} could not be created.`;
+      logger.error(message);
+      throw new BcHostError(CREATE_FAILED, moduleId, message, name);
+    }
+    return element;
+  }
+
   /** Step 3: creates the web components, one per area, sets their properties and answers them. */
   function draw(moduleId: string, areas: Record<string, string>, container: Element, properties: Record<string, unknown>): DrawnPart {
     const page = answerRequestsOfAPage(moduleId, options.actions);
     const elements = new Map<string, HTMLElement>();
     for (const [area, name] of Object.entries(areas)) {
-      const element = document.createElement(name);
+      const element = createTheElement(moduleId, name, () => elements.forEach((created) => created.parentElement?.remove()));
       Object.assign(element, options.properties, properties, { area });
       page.listenTo(element, area);
       const place = document.createElement('section');

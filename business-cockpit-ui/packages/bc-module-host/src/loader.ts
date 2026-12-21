@@ -24,6 +24,11 @@ export interface Loader {
   loadEntry(moduleId: string, entry: string): Promise<unknown>;
   /** The address of the manifest, for messages and for the entries' addresses. */
   manifestUrlOf(moduleId: string): string;
+  /**
+   * Before the user tries again: the next ask reads the manifest again. A failed load is never
+   * kept, so the entry is imported again as well.
+   */
+  readTheManifestAgain(moduleId: string): void;
 }
 
 interface StateOfAModule {
@@ -124,5 +129,9 @@ export function createLoader(options: LoaderOptions): Loader {
     return loading;
   }
 
-  return { readManifest: readTheManifest, loadEntry, manifestUrlOf };
+  const readTheManifestAgain = (moduleId: string) => {
+    stateOf(moduleId).readAt = 0;
+  };
+
+  return { readManifest: readTheManifest, loadEntry, manifestUrlOf, readTheManifestAgain };
 }

@@ -1,0 +1,118 @@
+// Ask, load and draw, step by step, with a state the user interface shows for each step. The steps
+// stand alone: each one has its own loading state and its own error, on every page and extension
+// point. A framework of the user interface only draws the states this file reports.
+import { BcHostError } from './errors.js';
+import type { ModuleHost } from './index.js';
+import type { DrawnPart } from './parts.js';
+
+/** The import of a data entry or a visual entry failed, or reading the manifest failed. */
+export const LOAD_FAILED = 'LOAD_FAILED';
+
+export type PartStep = 'ask' | 'load' | 'draw';
+
+export type PartState =
+  /** The data entry (ask) or the visual entry (load) is being loaded. */
+  | { status: 'loading'; step: PartStep }
+  | { status: 'shown' }
+  /** The function of the data entry answered undefined: the module has no part here. No error. */
+  | { status: 'notMine' }
+  | {
+      status: 'failed';
+      step: PartStep;
+      /** LOAD_FAILED, or the code of a BcHostError, such as NOT_DEFINED_IN_TIME. */
+      problem: string;
+      moduleId: string;
+      /** The data entry when the ask failed, the visual entry when the load failed. */
+      entry: string;
+      element?: string;
+      /** How often it failed so far. After the second failure, a reload of the page is offered. */
+      failures: number;
+      error: unknown;
+    };
+
+/** One visual entry and the web components it defines, by area. */
+export interface PartToDraw {
+  entry: string;
+  areas: Record<string, string>;
+}
+
+export interface PartRequest {
+  moduleId: string;
+  dataEntry: string;
+  /** The arguments of the function of the data entry, for example the user task. */
+  args: unknown[];
+  container: Element;
+  /** Set on every web component, together with the properties of the host. */
+  properties: Record<string, unknown>;
+  /** Turns the answer of the data entry into what is drawn; an empty list when nothing is. */
+  partsOf: (answer: unknown) => PartToDraw[];
+  onState: (state: PartState) => void;
+}
+
+export interface PartOnThePage {
+  /** Asks the loader again. It reads the manifest again and imports a failed entry again. */
+  retry(): void;
+  /** Removes what was drawn. A state that comes later is not reported any more. */
+  remove(): void;
+}
+
+type StepsOfTheHost = Pick<ModuleHost, 'ask' | 'load' | 'draw' | 'readTheManifestAgain'>;
+
+const problemOf = (error: unknown) => (error instanceof BcHostError ? error.code : LOAD_FAILED);
+
+export function showStepByStep(host: StepsOfTheHost, request: PartRequest): PartOnThePage {
+  const { moduleId } = request;
+  let drawn: DrawnPart[] = [];
+  let failures = 0;
+  let isRemoved = false;
+  const report = (state: PartState) => !isRemoved && request.onState(state);
+  const removeWhatWasDrawn = () => {
+    drawn.forEach((part) => part.remove());
+    drawn = [];
+  };
+
+  async function askLoadAndDraw() {
+    let step: PartStep = 'ask';
+    let entry = request.dataEntry;
+    try {
+      report({ status: 'loading', step });
+      const answer = await host.ask(moduleId, request.dataEntry, request.args);
+      const parts = answer === undefined ? [] : request.partsOf(answer);
+      if (parts.length === 0) {
+        report({ status: 'notMine' });
+        return;
+      }
+      for (const part of parts) {
+        step = 'load';
+        entry = part.entry;
+        const names = Object.values(part.areas);
+        // When the build the loader holds defined every name already, the part is drawn at once,
+        // without a loading state.
+        if (!names.every((name) => customElements.get(name))) report({ status: 'loading', step });
+        await host.load(moduleId, part.entry, names);
+        if (isRemoved) return;
+        step = 'draw';
+        drawn.push(host.draw(moduleId, part.areas, request.container, request.properties));
+      }
+      report({ status: 'shown' });
+    } catch (error) {
+      removeWhatWasDrawn();
+      failures += 1;
+      const element = error instanceof BcHostError ? error.element : undefined;
+      report({ status: 'failed', step, problem: problemOf(error), moduleId, entry, element, failures, error });
+    }
+  }
+
+  void askLoadAndDraw();
+  return {
+    retry: () => {
+      removeWhatWasDrawn();
+      host.readTheManifestAgain(moduleId);
+      void askLoadAndDraw();
+    },
+    remove: () => {
+      isRemoved = true;
+      removeWhatWasDrawn();
+    },
+  };
+}

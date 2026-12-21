@@ -14,7 +14,9 @@ export type { ActionContext, ActionHandler } from './answers.js';
 export type { DrawnPart } from './parts.js';
 export { problemOfTheName } from './elementNameCheck.js';
 export { exportNameOf } from './entryNames.js';
-export { ALREADY_DEFINED, BcHostError, BcRefusedError, DEFAULT_WHEN_DEFINED_TIMEOUT_MS, NOT_DEFINED_IN_TIME, WRONG_ELEMENT_NAME } from './errors.js';
+export { ALREADY_DEFINED, BcHostError, BcRefusedError, CREATE_FAILED, DEFAULT_WHEN_DEFINED_TIMEOUT_MS, NOT_DEFINED_IN_TIME, WRONG_ELEMENT_NAME } from './errors.js';
+export { LOAD_FAILED, showStepByStep } from './loadState.js';
+export type { PartOnThePage, PartRequest, PartState, PartStep, PartToDraw } from './loadState.js';
 
 export interface ModuleHostOptions {
   /** The base path of the GUI API, for the default registry. */

@@ -2,6 +2,8 @@
 export const ALREADY_DEFINED = 'ALREADY_DEFINED';
 /** The name does not start with the prefix of its module, or is no name of a custom element. */
 export const WRONG_ELEMENT_NAME = 'WRONG_ELEMENT_NAME';
+/** Creating the web component threw, for example in its constructor. */
+export const CREATE_FAILED = 'CREATE_FAILED';
 /** The visual entry did not define the web component in time. */
 export const NOT_DEFINED_IN_TIME = 'NOT_DEFINED_IN_TIME';
 

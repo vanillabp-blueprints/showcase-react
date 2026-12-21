@@ -1,35 +1,60 @@
 import { Box, type SxProps } from '@mui/material';
-import { useEffect, useRef } from 'react';
-import type { DrawnPart, ModuleHost } from '@acme/bc-module-host';
+import { useEffect, useRef, useState } from 'react';
+import { showStepByStep, type PartOnThePage, type PartState, type PartToDraw } from '@acme/bc-module-host';
 import { useModuleHost } from './moduleHost';
+import { PartStatus } from './PartStatus';
 
-/** Lets the module host draw parts into the container; undefined when no module has a part here. */
-export type ShowParts = (moduleHost: ModuleHost, container: HTMLElement) => Promise<DrawnPart | DrawnPart[] | undefined>;
+export interface ModulePartProps {
+  moduleId: string;
+  dataEntry: string;
+  /** The arguments of the function of the data entry. Keep the array the same while it does not change. */
+  args: unknown[];
+  /** Set on every web component, together with the properties of the host. */
+  properties?: Record<string, unknown>;
+  partsOf: (answer: unknown) => PartToDraw[];
+  label: string;
+  testId: string;
+  /** What the place says when the module has no part here; nothing when undefined. */
+  notMine?: string;
+  size?: 'large' | 'small';
+  sx?: SxProps;
+}
 
-const eachPartOf = (drawn: DrawnPart | DrawnPart[] | undefined) => (drawn === undefined ? [] : Array.isArray(drawn) ? drawn : [drawn]);
+const noProperties = {};
 
-// A place in a React screen where the module host draws the web components of a module. React
-// renders no children into it, so the elements of the host and the tree of React never mix.
-// When the place leaves the screen, or what it shows changes, the drawn parts are removed.
-export function ModulePart({ show, label, testId, sx }: { show: ShowParts; label: string; testId: string; sx?: SxProps }) {
+// A place in a React screen where the module host draws the web components of one module, step by
+// step: ask, load, draw. React renders no children into the container, so the elements of the host
+// and the tree of React never mix. The state of the steps shows next to it. When the place leaves
+// the screen, or what it shows changes, the drawn parts are removed.
+export function ModulePart({ moduleId, dataEntry, args, properties = noProperties, partsOf, label, testId, notMine, size, sx }: ModulePartProps) {
   const moduleHost = useModuleHost();
   const container = useRef<HTMLDivElement>(null);
+  const [state, setState] = useState<PartState>({ status: 'loading', step: 'ask' });
+  const [partOnThePage, setPartOnThePage] = useState<PartOnThePage>();
 
   useEffect(() => {
-    let isLeft = false;
-    let drawn: DrawnPart[] = [];
-    show(moduleHost, container.current!)
-      .then((parts) => {
-        drawn = eachPartOf(parts);
-        // The screen was left while the parts were still loading.
-        if (isLeft) drawn.forEach((part) => part.remove());
-      })
-      .catch((error: unknown) => console.error(`A part of a workflow module could not be shown in ${label}.`, error));
-    return () => {
-      isLeft = true;
-      drawn.forEach((part) => part.remove());
-    };
-  }, [moduleHost, show, label]);
+    const part = showStepByStep(moduleHost, {
+      moduleId,
+      dataEntry,
+      args,
+      properties,
+      partsOf,
+      container: container.current!,
+      onState: (newState) => {
+        if (newState.status === 'failed') {
+          console.error(`A part of the module ${moduleId} could not be shown in ${label}.`, newState.error);
+        }
+        setState(newState);
+      },
+    });
+    setPartOnThePage(part);
+    return () => part.remove();
+  }, [moduleHost, moduleId, dataEntry, args, properties, partsOf, label]);
 
-  return <Box ref={container} data-testid={testId} aria-label={label} sx={sx} />;
+  return (
+    <>
+      <Box ref={container} data-testid={testId} aria-label={label} sx={sx} />
+      <PartStatus state={state} notMine={notMine} retry={() => partOnThePage?.retry()} testId={`${testId}-status`} size={size} />
+    </>
+  );
 }
