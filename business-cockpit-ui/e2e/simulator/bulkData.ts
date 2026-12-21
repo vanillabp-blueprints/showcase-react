@@ -1,5 +1,5 @@
-// A lot of data for the tests of paging, memory and scrolling: user tasks of four simulated workflow
-// modules, open ones and closed ones. A test switches it on with `POST /simulator-api/bulk-data`.
+// A lot of data for the tests of paging, memory and scrolling: user tasks and cases of four
+// simulated workflow modules, open ones and closed ones. A test switches it on with `POST /simulator-api/bulk-data`.
 // Each report goes through the BPMS API of the simulator, with the same checks against `v1_1.yaml`
 // as a report of a real module, only without the way over HTTP. So 60,000 reports take seconds and
 // not minutes.
@@ -77,6 +77,26 @@ function userTaskReport(taskNumber: number, prefix: string, now: number) {
   };
 }
 
+// The cases of the same modules. `jane` sees them by her group.
+function caseReport(caseNumber: number, prefix: string, now: number) {
+  const module = simulatedModules[caseNumber % simulatedModules.length];
+  const details = module.detailsOfTask(caseNumber);
+  return {
+    id: `event-${prefix}-${caseNumber}`,
+    workflowId: `${prefix}-${caseNumber}`,
+    timestamp: new Date(now).toISOString(),
+    workflowModuleId: module.workflowModuleId,
+    bpmnProcessId: module.bpmnProcessId,
+    title: module.workflowTitle,
+    businessId: `${prefix.toUpperCase()}-${String(caseNumber).padStart(6, '0')}`,
+    uiUriPath: '/',
+    uiUriType: 'ES_MODULES',
+    accessibleToGroups: ['RISK_ASSESSMENT'],
+    details,
+    detailsFulltextSearch: Object.values(details).join(' '),
+  };
+}
+
 function reportOrFail(store: SimulatorStore, path: string, report: object) {
   const answer = answerBpmsApiRequest(store, 'POST', path, report);
   if (answer?.status !== 200) {
@@ -87,11 +107,14 @@ function reportOrFail(store: SimulatorStore, path: string, report: object) {
 export interface BulkData {
   openUserTasks: number;
   closedUserTasks: number;
+  openCases: number;
+  closedCases: number;
 }
 
-// Reports the open tasks as created, and the closed tasks with their end only, as a module reports
-// a task that ended at once. Every third closed task was cancelled, the others were completed.
-export function reportBulkData(store: SimulatorStore, { openUserTasks, closedUserTasks }: BulkData) {
+// Reports the open tasks and cases as created, and the closed ones with their end only, as a module
+// reports a task or a case that ended at once. Every third closed one was cancelled, the others
+// were completed.
+export function reportBulkData(store: SimulatorStore, { openUserTasks, closedUserTasks, openCases, closedCases }: BulkData) {
   const now = Date.now();
   for (let taskNumber = 0; taskNumber < openUserTasks; taskNumber += 1) {
     reportOrFail(store, '/usertask/created', userTaskReport(taskNumber, 'bulk-open', now));
@@ -100,5 +123,13 @@ export function reportBulkData(store: SimulatorStore, { openUserTasks, closedUse
     const report = userTaskReport(taskNumber, 'bulk-closed', now);
     const end = taskNumber % 3 === 0 ? 'cancelled' : 'completed';
     reportOrFail(store, `/usertask/${report.userTaskId}/${end}`, report);
+  }
+  for (let caseNumber = 0; caseNumber < openCases; caseNumber += 1) {
+    reportOrFail(store, '/workflow/created', caseReport(caseNumber, 'bulk-open-case', now));
+  }
+  for (let caseNumber = 0; caseNumber < closedCases; caseNumber += 1) {
+    const report = caseReport(caseNumber, 'bulk-closed-case', now);
+    const end = caseNumber % 3 === 0 ? 'cancelled' : 'completed';
+    reportOrFail(store, `/workflow/${report.workflowId}/${end}`, report);
   }
 }

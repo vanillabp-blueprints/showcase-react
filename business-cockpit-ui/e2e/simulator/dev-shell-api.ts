@@ -74,12 +74,12 @@ export function answerDevShellRequest(
     return { status: 204 };
   }
   if (method === 'POST' && path === '/simulator-api/bulk-data') {
-    const openUserTasks = Number(query.get('openUserTasks') ?? 0);
-    const closedUserTasks = Number(query.get('closedUserTasks') ?? 0);
-    if (!Number.isInteger(openUserTasks) || !Number.isInteger(closedUserTasks) || openUserTasks < 0 || closedUserTasks < 0) {
-      return { status: 400, text: "'openUserTasks' and 'closedUserTasks' are numbers of tasks, 0 or more." };
+    const numbers = ['openUserTasks', 'closedUserTasks', 'openCases', 'closedCases'].map((name) => Number(query.get(name) ?? 0));
+    if (numbers.some((number) => !Number.isInteger(number) || number < 0)) {
+      return { status: 400, text: "'openUserTasks', 'closedUserTasks', 'openCases' and 'closedCases' are numbers of rows, 0 or more." };
     }
-    reportBulkData(store, { openUserTasks, closedUserTasks });
+    const [openUserTasks, closedUserTasks, openCases, closedCases] = numbers;
+    reportBulkData(store, { openUserTasks, closedUserTasks, openCases, closedCases });
     return { status: 204 };
   }
   const reportedUserTaskId = /^\/simulator-api\/usertask\/([^/]+)\/report$/.exec(path)?.[1];

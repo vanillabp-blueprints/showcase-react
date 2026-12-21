@@ -18,15 +18,16 @@ export interface ListRequest {
   answeredAt?: number;
 }
 
-function isAListRequest(request: Request) {
-  return request.method() === 'POST' && /\/gui\/api\/v1(\/current-user)?\/usertask$/.test(new URL(request.url()).pathname);
-}
+// The paths of the pages of the task lists and of the case list.
+export const pathOfTheTaskLists = /\/gui\/api\/v1(\/current-user)?\/usertask$/;
+export const pathOfTheCaseList = /\/gui\/api\/v1\/workflow$/;
 
-// Writes down every request for a page of a task list, in the order the browser sent them.
-export function recordListRequests(page: Page) {
+// Writes down every request for a page of a list, in the order the browser sent them. Without a
+// path, the requests of the task lists.
+export function recordListRequests(page: Page, pathOfTheList = pathOfTheTaskLists) {
   const requests: ListRequest[] = [];
   page.on('request', (request) => {
-    if (!isAListRequest(request)) {
+    if (request.method() !== 'POST' || !pathOfTheList.test(new URL(request.url()).pathname)) {
       return;
     }
     const body = request.postDataJSON() as { pageNumber: number; pageSize: number; mode?: string };

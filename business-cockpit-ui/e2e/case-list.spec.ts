@@ -1,12 +1,24 @@
 // The case list, `/workflows`. It is the list component of the task lists, given the kind case, so
 // these tests look at what differs: the cases it shows, its primary filters, its fixed columns, the
 // columns of the modules for cases, and what it does not have.
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, Request } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { isANormal404 } from './fixtures/console.ts';
 import { expect, test } from './fixtures/login.ts';
 import { fileOfEntry, forgetModule, moduleTester, reactModule, registerModule } from './fixtures/modules.ts';
-import { forgetAllUserTasksAndCases, reportEndedWorkflow, reportWorkflow, suspendWorkflow } from './fixtures/reports.ts';
+import {
+  indexesOfTheDrawnRows,
+  listGrid,
+  pageSize,
+  pagesInTheWindow,
+  pathOfTheCaseList,
+  recordListRequests,
+  scrollToTheRow,
+  waitUntilEveryRowHasItsData,
+} from './fixtures/lists.ts';
+import { forgetAllUserTasksAndCases, reportBulkData, reportEndedWorkflow, reportWorkflow, suspendWorkflow } from './fixtures/reports.ts';
 
 // A business id no other row has, so a test finds its own rows by it.
 function newBusinessId() {
@@ -312,4 +324,147 @@ test('WL-012 the status line of the case list shows the legend', async ({ page, 
   const filtersBox = await primaryFilters(page).boundingBox();
   const legendBox = await legend.boundingBox();
   expect(legendBox!.x).toBeGreaterThan(filtersBox!.x + filtersBox!.width);
+});
+
+test('WL-013 the ended column shows only for Done', async ({ page, loginAs }) => {
+  await loginAs('jane');
+  await reportWorkflow(page.request, { businessId: newBusinessId(), accessibleToUsers: ['jane'] });
+  await reportEndedWorkflow(page.request, { businessId: newBusinessId(), accessibleToUsers: ['jane'] }, 'completed');
+
+  await page.goto('/workflows');
+
+  const headings = caseList(page).locator('thead th');
+  await expect(headings).toHaveText(['Select', 'Business id', 'Title', 'Notes', 'Created']);
+  await primaryFilters(page).getByRole('button', { name: /^Done/ }).click();
+  await expect(headings).toHaveText(['Select', 'Business id', 'Title', 'Notes', 'Created', 'Ended']);
+  await primaryFilters(page).getByRole('button', { name: /^In progress/ }).click();
+  await expect(headings).toHaveText(['Select', 'Business id', 'Title', 'Notes', 'Created']);
+});
+
+test('WL-014 the case list is the list component with the kind case', () => {
+  const sourceOf = (file: string) => readFileSync(join('packages', 'ui', 'src', file), 'utf8');
+  const caseList = sourceOf('workflows/WorkflowList.tsx');
+  const taskList = sourceOf('tasks/TaskList.tsx');
+
+  // Both lists draw the one list component, each with the kind of its rows.
+  expect(caseList).toMatch(/<RowList kind=\{caseKind\} \/>/);
+  expect(taskList).toMatch(/<RowList kind=\{userTaskKinds\[list\]\} \/>/);
+  // The case list brings no paging, window of rows, search, filter, sorting, selection, status line
+  // or updates of its own. It names only what differs.
+  const imports = [...caseList.matchAll(/from '([^']+)'/g)].map(([, path]) => path);
+  const partsOfTheListComponent =
+    /^\.\.\/(lists\/(window\/|search\/|selection|StatusLine|PrimaryFilter|ListGrid|useListPage|useChosenPrimaryFilter|usePrimaryFilterCounts|useRowsKeptUpToDate)|updates\/)/;
+  expect(imports.filter((path) => partsOfTheListComponent.test(path))).toEqual([]);
+  expect(imports).toContain('../lists/RowList');
+});
+
+test('TF-024 a case opens in the same tab', async ({ page, context, loginAs }) => {
+  await loginAs('jane');
+  const workflowId = await reportWorkflow(page.request, { accessibleToUsers: ['jane'], title: { en: 'Loan for Max' } });
+  await page.goto('/workflows');
+  const tabsBefore = context.pages().length;
+  // A value of this page that a reload would lose.
+  await page.evaluate(() => Object.assign(window, { stillTheSamePage: true }));
+  let opensATab = false;
+  context.on('page', () => {
+    opensATab = true;
+  });
+
+  await caseList(page).getByRole('link', { name: 'Loan for Max' }).click();
+
+  await expect(page).toHaveURL(`/workflows/${workflowId}`);
+  // Inside the application: no reload, and no tab of its own.
+  expect(await page.evaluate(() => (window as unknown as { stillTheSamePage?: boolean }).stillTheSamePage)).toBe(true);
+  expect(opensATab).toBe(false);
+  expect(context.pages()).toHaveLength(tabsBefore);
+});
+
+test.describe('WL-014 the tests of search and paging also run on the case list', () => {
+  const isAPageOfCases = (request: Request) => request.method() === 'POST' && pathOfTheCaseList.test(new URL(request.url()).pathname);
+  const searchQueriesOf = (request: Request) => (request.postDataJSON() as { searchQueries?: unknown[] }).searchQueries ?? [];
+  const searchField = (page: Page) => page.getByRole('toolbar', { name: 'Tools' }).getByRole('combobox', { name: 'Search' });
+
+  test('WL-014 SRCH-001 SRCH-005 SRCH-007 full-text search, filter and sort of the case list', async ({ page, loginAs }) => {
+    await loginAs('jane');
+    const anna = `C-b-${randomUUID().slice(0, 6)}`;
+    const bert = `C-c-${randomUUID().slice(0, 6)}`;
+    const carl = `C-a-${randomUUID().slice(0, 6)}`;
+    await reportWorkflow(page.request, { businessId: anna, accessibleToUsers: ['jane'], detailsFulltextSearch: 'Anna Meier loan' });
+    await reportWorkflow(page.request, { businessId: bert, accessibleToUsers: ['jane'], detailsFulltextSearch: 'Bert Huber loan' });
+    await reportWorkflow(page.request, { businessId: carl, accessibleToUsers: ['jane'], detailsFulltextSearch: 'Carl Huber lease' });
+    await page.goto('/workflows');
+    await expect(rowsOf(page)).toHaveCount(3);
+
+    // SRCH-001: the full-text search, and its x button.
+    await searchField(page).fill('Meier');
+    await searchField(page).press('Enter');
+    await expect(rowsOf(page)).toHaveText([new RegExp(anna)]);
+    await page.getByRole('button', { name: 'Clear the search' }).click();
+    await expect(rowsOf(page)).toHaveCount(3);
+
+    // SRCH-005: a filter on the column of the business id.
+    const filtered = page.waitForRequest(isAPageOfCases);
+    await page.getByRole('button', { name: 'Filter Business id' }).click();
+    const filterField = page.getByRole('dialog', { name: 'Filter Business id' }).getByRole('textbox');
+    await filterField.fill(bert);
+    await filterField.press('Enter');
+    expect(searchQueriesOf(await filtered)).toEqual([{ path: 'businessId', query: bert, caseInsensitive: true }]);
+    await expect(rowsOf(page)).toHaveText([new RegExp(bert)]);
+    await page.getByRole('button', { name: 'Reset searches and filters' }).click();
+    await expect(rowsOf(page)).toHaveCount(3);
+
+    // SRCH-007: a header sorts and turns.
+    const businessIds = rowsOf(page).locator('td[data-column="businessId"]');
+    const sortButton = caseList(page).locator('th[data-column="businessId"]').getByRole('button', { name: 'Business id', exact: true });
+    await sortButton.click();
+    await expect(businessIds).toHaveText([carl, anna, bert]);
+    await sortButton.click();
+    await expect(businessIds).toHaveText([bert, anna, carl]);
+  });
+
+  test.describe('with 30,000 cases in progress and 30,000 done', () => {
+    test.beforeEach(async ({ page }) => {
+      await reportBulkData(page.request, 0, 0, { open: 30_000, closed: 30_000 });
+    });
+
+    test.afterAll(async ({ request }) => {
+      // The next tests read short lists.
+      await forgetAllUserTasksAndCases(request);
+    });
+
+    test('WL-014 SRCH-010 SRCH-011 SRCH-012 the case list pages through a window with one timestamp', async ({ page, loginAs }) => {
+      await loginAs('jane');
+      const requests = recordListRequests(page, pathOfTheCaseList);
+      await page.goto('/workflows');
+      await waitUntilEveryRowHasItsData(page);
+      await expect(primaryFilters(page).getByRole('button', { name: /^In progress/ })).toHaveText('In progress (30,000)');
+
+      // SRCH-010: only the rows near the visible area exist, and the first pages are dropped.
+      await scrollToTheRow(page, 15_000);
+      await waitUntilEveryRowHasItsData(page);
+      const drawn = await indexesOfTheDrawnRows(page);
+      expect(drawn.length).toBeLessThan(60);
+      expect(drawn[0]).toBeGreaterThan(14_900);
+      expect(await pagesInTheWindow(page)).not.toContain(0);
+      await expect(listGrid(page)).toHaveCount(1);
+
+      // SRCH-011 and SRCH-012: every later request sends the start timestamp, every request asks
+      // for 20 rows and for the primary filter.
+      expect(requests.length).toBeGreaterThan(2);
+      const [first, ...further] = requests;
+      expect(first.initialTimestamp).toBeNull();
+      const startedAt = await first.serverTimestamp;
+      for (const request of further) {
+        expect(request.initialTimestamp, `page ${request.pageNumber}`).toBe(startedAt);
+      }
+      const requestsInProgress = requests.length;
+      await primaryFilters(page).getByRole('button', { name: /^Done/ }).click();
+      await waitUntilEveryRowHasItsData(page);
+      requests.forEach((request, index) => {
+        expect(request.pageSize).toBe(pageSize);
+        expect(request.mode).toBe(index < requestsInProgress ? 'InProgress' : 'Done');
+      });
+      expect(requests.length).toBeGreaterThan(requestsInProgress);
+    });
+  });
 });

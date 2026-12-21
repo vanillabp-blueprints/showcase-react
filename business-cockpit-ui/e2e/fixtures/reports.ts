@@ -126,10 +126,11 @@ export async function suspendWorkflow(request: APIRequestContext, workflowId: st
   expect(answer.status(), await answer.text()).toBe(200);
 }
 
-// Fills the simulator with a lot of data: open and closed user tasks of four simulated modules,
-// which `jane` sees. The tests of paging, memory and scrolling need it.
-export async function reportBulkData(request: APIRequestContext, openUserTasks: number, closedUserTasks: number) {
-  const answer = await request.post(`/simulator-api/bulk-data?openUserTasks=${openUserTasks}&closedUserTasks=${closedUserTasks}`, {
+// Fills the simulator with a lot of data: open and closed user tasks, and if asked cases, of four
+// simulated modules, which `jane` sees. The tests of paging, memory and scrolling need it.
+export async function reportBulkData(request: APIRequestContext, openUserTasks: number, closedUserTasks: number, cases = { open: 0, closed: 0 }) {
+  const numbers = `openUserTasks=${openUserTasks}&closedUserTasks=${closedUserTasks}&openCases=${cases.open}&closedCases=${cases.closed}`;
+  const answer = await request.post(`/simulator-api/bulk-data?${numbers}`, {
     timeout: 120_000,
   });
   expect(answer.status(), await answer.text()).toBe(204);
