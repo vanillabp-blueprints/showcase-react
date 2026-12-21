@@ -2,11 +2,15 @@
 // The simulator plays these web servers: it serves the built files of the three test modules of
 // e2e/modules. Any other module has no files here, so its manifest answers 404, as a module
 // without parts does.
+//
+// The conformance test of the VanillaBP kit starts the simulator with BC_SIMULATOR_MODULES set to
+// the folder of the kit's built modules, one subfolder per module id. These modules are served in
+// place of the test modules with the same id, and a module without a test module next to them.
 
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { extname, join, normalize, sep } from 'node:path';
+import { extname, join, normalize, resolve, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
 export const modulePathPrefix = '/wm/';
@@ -19,10 +23,21 @@ function moduleIdOf(folder: string): string {
   return packageJson.bc.workflowModuleId;
 }
 
-// The folder of the built files of each test module, by its workflow module id.
-const distFolderOfModule = new Map(foldersOfTheTestModules.map((folder) => [moduleIdOf(folder), join(modulesFolder, folder, 'dist')]));
+function modulesServedInPlaceOfTheTestModules(): [string, string][] {
+  const folder = process.env.BC_SIMULATOR_MODULES;
+  if (!folder) {
+    return [];
+  }
+  return readdirSync(folder, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => [entry.name, resolve(folder, entry.name)]);
+}
 
-export const idsOfTheTestModules = [...distFolderOfModule.keys()];
+// The folder of the built files of each module, by its workflow module id.
+const distFolderOfModule = new Map([
+  ...foldersOfTheTestModules.map((folder): [string, string] => [moduleIdOf(folder), join(modulesFolder, folder, 'dist')]),
+  ...modulesServedInPlaceOfTheTestModules(),
+]);
 
 const contentTypes: Record<string, string> = {
   '.js': 'text/javascript; charset=utf-8',

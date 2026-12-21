@@ -9,7 +9,7 @@ import type { BcElementProps, BcUserTask } from '@acme/bc-module-kit';
     <h2>{{ props().workflow?.title?.['en'] }}</h2>
     <ul data-testid="tasks-of-the-case" [attr.aria-busy]="tasks() === undefined">
       @for (userTask of tasks() ?? []; track userTask.id) {
-        <li [attr.data-user-task-id]="userTask.id">{{ userTask.title?.['en'] }}</li>
+        <li [attr.data-user-task-id]="userTask.id">{{ userTask.title['en'] }}</li>
       }
     </ul>
   </article>`,

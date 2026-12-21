@@ -26,3 +26,6 @@ e2e/modules/*/.angular/
 # The cache of the Angular CLI and the build of the dev shells' test applications.
 packages/*/.angular/
 packages/*/test-app/dist/
+
+# The clone of the VanillaBP kit for the conformance test (its build lands in dist/conformance).
+.conformance-kit/
