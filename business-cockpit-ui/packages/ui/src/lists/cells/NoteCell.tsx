@@ -7,16 +7,16 @@ import { ToolPopover } from '../ToolPopover';
 
 interface NoteCellProps {
   note?: string;
-  taskTitle: string;
+  rowTitle: string;
   mayWrite: boolean;
   writeNote: (text: string) => void;
 }
 
 // The note of one row, and the button that writes it. The field lies over the list.
-export function NoteCell({ note, taskTitle, mayWrite, writeNote }: NoteCellProps) {
+export function NoteCell({ note, rowTitle, mayWrite, writeNote }: NoteCellProps) {
   const texts = useTexts();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const label = texts('notes.writeFor', { title: taskTitle });
+  const label = texts('notes.writeFor', { title: rowTitle });
   const close = () => setAnchor(null);
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>

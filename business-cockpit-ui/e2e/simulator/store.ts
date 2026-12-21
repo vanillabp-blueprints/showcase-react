@@ -28,6 +28,8 @@ export interface StoredWorkflow extends Partial<WorkflowUpdatedEvent> {
   endedAt?: string;
   endReason?: EndReason;
   suspendedAt?: string;
+  // Written in the cockpit only, never by a report of a module.
+  note?: string;
 }
 
 export interface RegisteredWorkflowModule extends RegisterWorkflowModuleEvent {

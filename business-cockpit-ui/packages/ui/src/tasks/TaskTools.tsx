@@ -21,7 +21,7 @@ import type { TaskActions } from './taskActions';
 // tools of the search come after them.
 interface TaskToolsProps {
   selectedTasks: UserTask[];
-  actions: TaskActions;
+  actions: Omit<TaskActions, 'claim'>;
   claim: (userTasks: UserTask[]) => void;
   searchTools: ReactNode;
 }

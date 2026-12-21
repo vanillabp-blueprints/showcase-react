@@ -3,16 +3,17 @@ import { useEffect } from 'react';
 import { useTexts, type TextKey } from '../i18n/i18n';
 import { answerAsAList } from '../tasks/taskChannel';
 import { TaskList } from '../tasks/TaskList';
-import type { TaskListName } from '../tasks/useTaskPage';
+import type { TaskListName } from '../tasks/taskLists';
 import { useDocumentTitle } from '../useDocumentTitle';
+import { WorkflowList } from '../workflows/WorkflowList';
 
 const taskListOfTheScreen: Partial<Record<TextKey, TaskListName>> = {
   'lists.allTasks': 'allTasks',
   'lists.myTasks': 'myTasks',
 };
 
-// The screen of one list. The rows of the case list are not built yet, so it shows only the name
-// of the list.
+// The screen of one list: a task list or the case list. Both are the one list component, each
+// with the kind of its rows.
 export function ListScreen({ name }: { name: TextKey }) {
   const texts = useTexts();
   useDocumentTitle(texts(name));
@@ -25,6 +26,7 @@ export function ListScreen({ name }: { name: TextKey }) {
         {texts(name)}
       </Typography>
       {tasksOfTheScreen && <TaskList key={tasksOfTheScreen} list={tasksOfTheScreen} />}
+      {name === 'lists.cases' && <WorkflowList />}
     </Box>
   );
 }

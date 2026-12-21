@@ -11,11 +11,13 @@ import type {
   UserTasks,
   UserTaskCountsRequest,
   UserTaskRetrieveMode,
+  Workflow,
   WorkflowCountsRequest,
   WorkflowModule,
   WorkflowRetrieveMode,
+  Workflows,
 } from './generated/official-gui-api/types.gen.ts';
-import { matchesAllSearchQueries, sortedInTheOrderOfTheCockpit, suggestedWords, theRuleOfAPath, whyThePathsAreRefused, type PathsOfAQuery } from './list-query.ts';
+import { caseList, matchesAllSearchQueries, sortedInTheOrderOfTheCockpit, suggestedWords, theRuleOfAPath, whyThePathsAreRefused, type PathsOfAQuery } from './list-query.ts';
 import type { RegisteredWorkflowModule, SimulatorStore, StoredUserTask, StoredWorkflow } from './store.ts';
 import { testUserById, testUsers, type TestUser } from './users.ts';
 
@@ -124,8 +126,10 @@ function workflowIsVisible(workflow: StoredWorkflow, userId: string, groups: Set
     || (workflow.accessibleToGroups ?? []).some((group) => groups.has(group));
 }
 
-function workflowMatchesMode(workflow: StoredWorkflow, mode: WorkflowRetrieveMode) {
-  const hasEnded = workflow.endedAt !== undefined;
+// A case that ended after the start of the list still counts as in progress, so the pages stay the
+// same while the user pages through them.
+function workflowMatchesMode(workflow: StoredWorkflow, mode: WorkflowRetrieveMode, now: string) {
+  const hasEnded = workflow.endedAt !== undefined && workflow.endedAt <= now;
   switch (mode) {
     case 'All': return true;
     case 'InProgress': case 'Active': return !hasEnded;
@@ -149,7 +153,7 @@ function countUserTasks(store: SimulatorStore, user: TestUser, list: UserTaskLis
     return badRequest;
   }
   const filters = (body as UserTaskCountsRequest).filters;
-  const refusal = filters.map(whyThePathsAreRefused).find((reason) => reason !== undefined);
+  const refusal = filters.map((filter) => whyThePathsAreRefused(filter)).find((reason) => reason !== undefined);
   if (refusal) {
     return { status: 400, text: refusal };
   }
@@ -171,13 +175,20 @@ function countWorkflows(store: SimulatorStore, user: TestUser, body: unknown): G
   if (!hasFilters(body) || body.filters.some(({ mode }) => mode && !workflowModes.includes(mode as WorkflowRetrieveMode))) {
     return badRequest;
   }
+  const filters = (body as WorkflowCountsRequest).filters;
+  const refusal = filters.map((filter) => whyThePathsAreRefused(filter, caseList)).find((reason) => reason !== undefined);
+  if (refusal) {
+    return { status: 400, text: refusal };
+  }
+  const now = new Date().toISOString();
   const groups = new Set(store.groupsWithHierarchy(user.groups));
   const visibleWorkflows = [...store.workflows.values()].filter((workflow) => workflowIsVisible(workflow, user.id, groups));
   const counts: Counts = {
-    serverTimestamp: new Date().toISOString(),
-    counts: (body as WorkflowCountsRequest).filters.map(({ key, mode = 'InProgress' }) => ({
+    serverTimestamp: now,
+    counts: filters.map(({ key, mode = 'InProgress', searchQueries }) => ({
       key,
-      count: visibleWorkflows.filter((workflow) => workflowMatchesMode(workflow, mode)).length,
+      count: visibleWorkflows
+        .filter((workflow) => workflowMatchesMode(workflow, mode, now) && matchesAllSearchQueries(workflow, searchQueries, caseList)).length,
     })),
   };
   return { status: 200, json: counts };
@@ -460,6 +471,111 @@ function userTasksOfACase(store: SimulatorStore, user: TestUser, workflowId: str
   return { status: 200, json: userTasks };
 }
 
+// A case as the cockpit answers it. The persons and groups who may see it come as objects.
+function workflowAsTheCockpitAnswersIt(store: SimulatorStore, workflow: StoredWorkflow): Workflow {
+  const { workflowId, timestamp: updatedAt, uiUriPath, accessibleToUsers, accessibleToGroups, ...fields } = workflow;
+  const module = store.workflowModules.get(workflow.workflowModuleId ?? '');
+  return {
+    ...fields,
+    id: workflowId,
+    createdAt: workflow.createdAt,
+    updatedAt: updatedAt ?? workflow.createdAt,
+    workflowModuleId: workflow.workflowModuleId ?? '',
+    bpmnProcessId: workflow.bpmnProcessId ?? '',
+    title: workflow.title ?? {},
+    uiUri: uiUriPath ?? '',
+    uiUriType: workflow.uiUriType ?? 'ES_MODULES',
+    workflowModuleUri: module?.uri ? `/wm/${module.workflowModuleId}` : '',
+    accessibleToUsers: (accessibleToUsers ?? []).map(personAsTheCockpitAnswersIt),
+    accessibleToGroups: (accessibleToGroups ?? []).map((group) => ({ id: group })),
+  } as Workflow;
+}
+
+// One page of the case list, sorted and filtered like the cockpit does it.
+function pageOfWorkflows(store: SimulatorStore, user: TestUser, body: unknown, initialTimestamp: string | null): GuiApiAnswer {
+  const request = body as (PathsOfAQuery & { pageNumber?: number; pageSize?: number; mode?: WorkflowRetrieveMode; sortAscending?: boolean }) | undefined;
+  const pageSize = request?.pageSize;
+  const pageNumber = request?.pageNumber ?? 0;
+  const mode = request?.mode ?? 'InProgress';
+  if (typeof pageSize !== 'number' || pageSize < 1 || pageNumber < 0 || !workflowModes.includes(mode)) {
+    return badRequest;
+  }
+  const refusal = whyThePathsAreRefused(request ?? {}, caseList);
+  if (refusal) {
+    return { status: 400, text: refusal };
+  }
+  const now = initialTimestamp ?? new Date().toISOString();
+  const groups = new Set(store.groupsWithHierarchy(user.groups));
+  const filtered = [...store.workflows.values()].filter((workflow) =>
+    workflowIsVisible(workflow, user.id, groups)
+    && workflowMatchesMode(workflow, mode, now)
+    && matchesAllSearchQueries(workflow, request?.searchQueries, caseList));
+  const rows = sortedInTheOrderOfTheCockpit(filtered, request?.sort, request?.sortAscending, caseList);
+  const page: Workflows = {
+    serverTimestamp: now,
+    page: { number: pageNumber, size: pageSize, totalElements: rows.length, totalPages: Math.ceil(rows.length / pageSize) },
+    workflows: rows.slice(pageNumber * pageSize, (pageNumber + 1) * pageSize).map((workflow) => workflowAsTheCockpitAnswersIt(store, workflow)),
+  };
+  return { status: 200, json: page };
+}
+
+// The suggestions for a search field over cases. They keep to the visibility of the user and to the
+// search queries set, but not to the primary filter: they look at cases in progress only.
+function suggestionsForWorkflows(store: SimulatorStore, user: TestUser, body: unknown, query: URLSearchParams): GuiApiAnswer {
+  const searchQueries = (body as { searchQueries?: SearchQuery[] } | undefined)?.searchQueries;
+  const path = query.get('path') ?? undefined;
+  const refusal = whyThePathsAreRefused({ searchQueries }, caseList);
+  if (refusal) {
+    return { status: 400, text: refusal };
+  }
+  if (path !== undefined && whyThePathsAreRefused({ searchQueries: [{ path, query: '' }] }, caseList)) {
+    return { status: 400, text: `The request is not valid: 'path' ${theRuleOfAPath}` };
+  }
+  const groups = new Set(store.groupsWithHierarchy(user.groups));
+  const now = new Date().toISOString();
+  const inProgress = [...store.workflows.values()].filter((workflow) =>
+    workflowIsVisible(workflow, user.id, groups)
+    && workflowMatchesMode(workflow, 'InProgress', now)
+    && matchesAllSearchQueries(workflow, searchQueries, caseList));
+  return { status: 200, json: { result: suggestedWords(inProgress, query.get('query') ?? '', path, caseList) } };
+}
+
+function oneWorkflow(store: SimulatorStore, user: TestUser, workflowId: string): GuiApiAnswer {
+  const workflow = store.workflows.get(workflowId);
+  const groups = new Set(store.groupsWithHierarchy(user.groups));
+  if (!workflow || !workflowIsVisible(workflow, user.id, groups)) {
+    return { status: 404 };
+  }
+  return { status: 200, json: workflowAsTheCockpitAnswersIt(store, workflow) };
+}
+
+const refusalOfAnEndedCase = 'The case has ended and its note cannot be changed.';
+
+// Writes the note of one case, or of all cases of the list form, with the rules of the user tasks:
+// the single form answers 404 for a case the user may not see, the list form leaves it out, and an
+// ended case refuses the whole request with 409.
+function changeWorkflowNotes(store: SimulatorStore, user: TestUser, workflowIds: string[] | undefined, isSingle: boolean, text: string | undefined): GuiApiAnswer {
+  if (!workflowIds || workflowIds.length === 0 || workflowIds.length > 1000 || (text?.length ?? 0) > 10000) {
+    return badRequest;
+  }
+  const groups = new Set(store.groupsWithHierarchy(user.groups));
+  const visible = workflowIds
+    .map((id) => store.workflows.get(id))
+    .filter((workflow): workflow is StoredWorkflow => !!workflow && workflowIsVisible(workflow, user.id, groups));
+  if (isSingle && visible.length === 0) {
+    return { status: 404 };
+  }
+  if (visible.some((workflow) => workflow.endedAt)) {
+    return { status: 409, text: refusalOfAnEndedCase };
+  }
+  for (const workflow of visible) {
+    workflow.note = text || undefined;
+    workflow.timestamp = new Date().toISOString();
+  }
+  store.changesOfTheData += 1;
+  return isSingle ? { status: 200, json: workflowAsTheCockpitAnswersIt(store, visible[0]) } : { status: 200 };
+}
+
 // The path below which a user interface reaches the module, as in the cockpit.
 export function workflowModuleAsTheCockpitAnswersIt(module: RegisteredWorkflowModule): WorkflowModule {
   return {
@@ -555,6 +671,22 @@ export function answerGuiApiRequest(
   }
   if (method === 'POST' && path === '/workflow/count') {
     return countWorkflows(store, currentUser, body);
+  }
+  if (method === 'POST' && path === '/workflow') {
+    return pageOfWorkflows(store, currentUser, body, query.get('initialTimestamp'));
+  }
+  if (method === 'OPTIONS' && path === '/workflow') {
+    return suggestionsForWorkflows(store, currentUser, body, query);
+  }
+  const workflowOfTheNote = /^\/workflow\/(?:([^/]+)\/)?note$/.exec(path);
+  if (method === 'PATCH' && workflowOfTheNote) {
+    const singleId = workflowOfTheNote[1];
+    const workflowIds = singleId ? [decodeURIComponent(singleId)] : (body as { workflowIds?: string[] } | undefined)?.workflowIds;
+    return changeWorkflowNotes(store, currentUser, workflowIds, !!singleId, (body as { text?: string } | undefined)?.text);
+  }
+  const workflowToRead = /^\/workflow\/([^/]+)$/.exec(path)?.[1];
+  if (method === 'GET' && workflowToRead) {
+    return oneWorkflow(store, currentUser, decodeURIComponent(workflowToRead));
   }
   return undefined;
 }

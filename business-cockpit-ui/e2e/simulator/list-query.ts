@@ -3,7 +3,7 @@
 // `fulltext` and `sort`. A path outside the fields of the list is refused with 400.
 
 import type { SearchQuery } from './generated/official-gui-api/types.gen.ts';
-import type { StoredUserTask } from './store.ts';
+import type { StoredUserTask, StoredWorkflow } from './store.ts';
 import { testUserById } from './users.ts';
 
 // The fields of a user task that the cockpit stores under the name of the API. `uiUri`,
@@ -15,13 +15,20 @@ const fieldsOfTheTaskList = new Set([
   'candidateUsers', 'candidateGroups', 'dueDate', 'followUpDate', 'details', 'detailsFulltextSearch',
 ]);
 
+// The fields of a case that the cockpit stores under the name of the API.
+const fieldsOfTheCaseList = new Set([
+  'id', 'version', 'initiator', 'createdAt', 'updatedAt', 'endedAt', 'endReason', 'suspendedAt', 'suspendedBy',
+  'note', 'workflowModuleId', 'comment', 'bpmnProcessId', 'bpmnProcessVersion', 'businessId', 'title', 'uiUriType',
+  'accessibleToUsers', 'accessibleToGroups', 'details', 'detailsFulltextSearch',
+]);
+
 const partOfAPath = /^[A-Za-z0-9_]+$/;
 const partOfAPathBelowDetails = /^[A-Za-z0-9_-]+$/;
 const fieldsHoldingAList = ['candidateGroups', 'candidateUsers'];
 
-function isAPathOfTheList(path: string) {
+function isAPathOfTheList(path: string, fields: Set<string>) {
   const [field, ...rest] = path.split('.');
-  if (!fieldsOfTheTaskList.has(field)) {
+  if (!fields.has(field)) {
     return false;
   }
   const pattern = field === 'details' ? partOfAPathBelowDetails : partOfAPath;
@@ -35,13 +42,14 @@ export const theRuleOfAPath =
   "may only name fields of the list or keys below 'details.'. A part of a path holds letters, digits and '_', and below 'details.' also '-'.";
 
 // The message of the cockpit for a sort or a filter it refuses, or undefined when all paths hold.
-export function whyThePathsAreRefused({ sort, searchQueries = [] }: PathsOfAQuery) {
+export function whyThePathsAreRefused({ sort, searchQueries = [] }: PathsOfAQuery, kind: KindOfAList<never> = userTaskList) {
+  const isAPath = (path: string) => isAPathOfTheList(path, kind.fields);
   if (sort !== undefined) {
     const paths = sort.split(',');
     if (paths.length > 5 || sort.length > 500) {
       return "The request is not valid: 'sort' names at most five paths in at most 500 characters.";
     }
-    if (!paths.every(isAPathOfTheList)) {
+    if (!paths.every(isAPath)) {
       return `The request is not valid: 'sort' ${theRuleOfAPath}`;
     }
     const listFields = new Set(paths.map((path) => path.split('.')[0]).filter((field) => fieldsHoldingAList.includes(field)));
@@ -49,7 +57,7 @@ export function whyThePathsAreRefused({ sort, searchQueries = [] }: PathsOfAQuer
       return "The request is not valid: 'sort' may name only one of the fields 'candidateGroups' and 'candidateUsers' at a time, because each of them holds a list.";
     }
   }
-  if (searchQueries.some(({ path }) => path !== undefined && !isAPathOfTheList(path))) {
+  if (searchQueries.some(({ path }) => path !== undefined && !isAPath(path))) {
     return `The request is not valid: 'searchQueries.path' ${theRuleOfAPath}`;
   }
   return undefined;
@@ -63,14 +71,30 @@ function storedPerson(userId: string) {
   return { id: userId, fulltext: `${display} ${user?.email ?? ''}`.trim(), sort: user ? `${user.lastName} ${user.firstName}` : userId };
 }
 
-function storedDocument(userTask: StoredUserTask): Record<string, unknown> {
-  return {
+// What differs between the list of user tasks and the list of cases: the fields a path may name,
+// the document the cockpit stores, and the order the cockpit sorts by when no sort is sent.
+export interface KindOfAList<Stored> {
+  fields: Set<string>;
+  storedDocument: (record: Stored) => Record<string, unknown>;
+  defaultSort: string;
+}
+
+export const userTaskList: KindOfAList<StoredUserTask> = {
+  fields: fieldsOfTheTaskList,
+  storedDocument: (userTask) => ({
     ...userTask,
     id: userTask.userTaskId,
     assignee: userTask.assignee ? storedPerson(userTask.assignee) : undefined,
     candidateUsers: (userTask.candidateUsers ?? []).map(storedPerson),
-  };
-}
+  }),
+  defaultSort: 'dueDate',
+};
+
+export const caseList: KindOfAList<StoredWorkflow> = {
+  fields: fieldsOfTheCaseList,
+  storedDocument: (workflow) => ({ ...workflow, id: workflow.workflowId }),
+  defaultSort: 'createdAt',
+};
 
 // The values at a path. A field that holds a list gives the values of all its entries.
 function valuesAt(document: unknown, path: string): unknown[] {
@@ -97,11 +121,15 @@ function matches(document: unknown, { path, query, caseInsensitive }: SearchQuer
 
 // Entries with the same path are joined with OR, entries with different paths with AND. Entries
 // without a path count as one more path.
-export function matchesAllSearchQueries(userTask: StoredUserTask, searchQueries: SearchQuery[] = []) {
+export function matchesAllSearchQueries<Stored = StoredUserTask>(
+  record: Stored,
+  searchQueries: SearchQuery[] = [],
+  kind: KindOfAList<Stored> = userTaskList as unknown as KindOfAList<Stored>,
+) {
   if (searchQueries.length === 0) {
     return true;
   }
-  const document = storedDocument(userTask);
+  const document = kind.storedDocument(record);
   const paths = new Set(searchQueries.map(({ path }) => path));
   return [...paths].every((path) => searchQueries
     .filter((searchQuery) => searchQuery.path === path)
@@ -122,13 +150,18 @@ function firstValueAt(document: unknown, path: string) {
 
 // Sorts the tasks in the order of the cockpit. The values to compare are read once per task and not
 // once per comparison, so a list of 30,000 tasks sorts in a moment.
-export function sortedInTheOrderOfTheCockpit(userTasks: StoredUserTask[], sort: string | undefined, sortAscending = true) {
-  const pathsSent = sort ? sort.split(',') : ['dueDate'];
-  const addedByTheCockpit = ['dueDate', 'createdAt', 'id'].filter((path) => !pathsSent.includes(path));
+export function sortedInTheOrderOfTheCockpit<Stored = StoredUserTask>(
+  records: Stored[],
+  sort: string | undefined,
+  sortAscending = true,
+  kind: KindOfAList<Stored> = userTaskList as unknown as KindOfAList<Stored>,
+) {
+  const pathsSent = sort ? sort.split(',') : [kind.defaultSort];
+  const addedByTheCockpit = [...new Set([kind.defaultSort, 'createdAt', 'id'])].filter((path) => !pathsSent.includes(path));
   const allPaths = [...pathsSent, ...addedByTheCockpit];
-  const withValues = userTasks.map((userTask) => {
-    const document = storedDocument(userTask);
-    return { userTask, values: allPaths.map((path) => String(firstValueAt(document, path))) };
+  const withValues = records.map((record) => {
+    const document = kind.storedDocument(record);
+    return { record, values: allPaths.map((path) => String(firstValueAt(document, path))) };
   });
   withValues.sort((first, second) => {
     for (let index = 0; index < allPaths.length; index += 1) {
@@ -139,7 +172,7 @@ export function sortedInTheOrderOfTheCockpit(userTasks: StoredUserTask[], sort: 
     }
     return 0;
   });
-  return withValues.map(({ userTask }) => userTask);
+  return withValues.map(({ record }) => record);
 }
 
 // The suggestions of a search field, keyword in context: the whole words at `path`, or in the full
@@ -150,14 +183,19 @@ export function sortedInTheOrderOfTheCockpit(userTasks: StoredUserTask[], sort: 
 const shortestQueryToSuggest = 3;
 const mostSuggestions = 21;
 
-export function suggestedWords(userTasks: StoredUserTask[], query: string, path: string | undefined) {
+export function suggestedWords<Stored = StoredUserTask>(
+  records: Stored[],
+  query: string,
+  path: string | undefined,
+  kind: KindOfAList<Stored> = userTaskList as unknown as KindOfAList<Stored>,
+) {
   if (query.length < shortestQueryToSuggest) {
     return [];
   }
   const wanted = query.toLowerCase();
   const occurrences = new Map<string, number>();
-  for (const userTask of userTasks) {
-    const texts = textsOf(valuesAt(storedDocument(userTask), path ?? 'detailsFulltextSearch'));
+  for (const record of records) {
+    const texts = textsOf(valuesAt(kind.storedDocument(record), path ?? 'detailsFulltextSearch'));
     for (const word of texts.flatMap((text) => text.split(/\s+/))) {
       if (word.toLowerCase().includes(wanted)) {
         occurrences.set(word, (occurrences.get(word) ?? 0) + 1);

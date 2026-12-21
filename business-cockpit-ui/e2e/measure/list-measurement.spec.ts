@@ -105,7 +105,8 @@ for (const list of lists) {
     };
     const goToAnotherScreenAndBack = async () => {
       await header.getByRole('button', { name: /^Cases/ }).click();
-      await expect(listGrid(page)).toHaveCount(0);
+      await expect(page.getByRole('table', { name: 'Cases' })).toBeVisible();
+      await expect(page.getByRole('table', { name: list.name })).toHaveCount(0);
       await openTheList();
     };
 

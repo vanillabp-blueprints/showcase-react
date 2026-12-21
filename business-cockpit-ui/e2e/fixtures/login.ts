@@ -23,6 +23,7 @@ const settingsATestMayChange = [
   'bc:language',
   'bc:all-tasks:primaryFilter',
   'bc:my-tasks:primaryFilter',
+  'bc:cases:primaryFilter',
   // The widths of the columns COL-022 resizes.
   'bc:columns:all-tasks:width:details:amount',
   'bc:columns:all-tasks:width:businessId',

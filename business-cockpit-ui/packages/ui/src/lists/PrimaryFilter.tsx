@@ -1,39 +1,26 @@
 import { ToggleButton, ToggleButtonGroup } from '@mui/material';
-import type { UserTaskRetrieveMode } from '../api/generated/official-gui-api';
-import { useFormats, useTexts, type TextKey } from '../i18n/i18n';
+import { useFormats, useTexts } from '../i18n/i18n';
+import type { PrimaryFilters } from './listKind';
 import { CountWithCapNotice } from './window/CapNotice';
 
-// The primary filters of the interview (`Q-PRIMARY-FILTERS`), in their order. `OpenTaskOnlyFollowUp`
-// is not offered.
-export const offeredPrimaryFilters: UserTaskRetrieveMode[] = ['OpenTasksWithoutFollowUp', 'OpenTasksWithFollowUp', 'ClosedTasksOnly'];
+export type PrimaryFilterCounts<Mode extends string> = Partial<Record<Mode, number>>;
 
-export const defaultPrimaryFilter: UserTaskRetrieveMode = 'OpenTasksWithoutFollowUp';
-
-const labelOf: Partial<Record<UserTaskRetrieveMode, TextKey>> = {
-  OpenTasksWithoutFollowUp: 'primaryFilters.open',
-  OpenTasksWithFollowUp: 'primaryFilters.allOpen',
-  OpenTaskOnlyFollowUp: 'primaryFilters.followUp',
-  ClosedTasksOnly: 'primaryFilters.closed',
-};
-
-export type PrimaryFilterCounts = Partial<Record<UserTaskRetrieveMode, number>>;
-
-interface PrimaryFilterProps {
-  chosen: UserTaskRetrieveMode;
-  counts: PrimaryFilterCounts;
-  choose: (primaryFilter: UserTaskRetrieveMode) => void;
-  // The count of the closed tasks grows without end and is rarely needed, so it is asked only while
-  // the mouse is over its button.
-  mouseOverClosed: (isOver: boolean) => void;
+interface PrimaryFilterProps<Mode extends string> {
+  filters: PrimaryFilters<Mode>;
+  chosen: Mode;
+  counts: PrimaryFilterCounts<Mode>;
+  choose: (primaryFilter: Mode) => void;
+  // Tells when the mouse enters or leaves the button of the filter that is counted on mouse-over.
+  mouseOver: (isOver: boolean) => void;
 }
 
 // The buttons on the left of the status line. Each one shows its short label and its count in
 // brackets, once the count is known.
-export function PrimaryFilter({ chosen, counts, choose, mouseOverClosed }: PrimaryFilterProps) {
+export function PrimaryFilter<Mode extends string>({ filters, chosen, counts, choose, mouseOver }: PrimaryFilterProps<Mode>) {
   const texts = useTexts();
   const formats = useFormats();
-  const labelWithCount = (primaryFilter: UserTaskRetrieveMode) => {
-    const label = texts(labelOf[primaryFilter]!);
+  const labelWithCount = (primaryFilter: Mode) => {
+    const label = texts(filters.labelOf[primaryFilter]!);
     const count = counts[primaryFilter];
     return count === undefined ? label : texts('primaryFilters.withCount', { label, count: formats.number(count) });
   };
@@ -43,22 +30,25 @@ export function PrimaryFilter({ chosen, counts, choose, mouseOverClosed }: Prima
       size="small"
       color="primary"
       value={chosen}
-      aria-label={texts('primaryFilters.title')}
-      onChange={(_event, primaryFilter: UserTaskRetrieveMode | null) => primaryFilter && choose(primaryFilter)}
+      aria-label={texts(filters.title)}
+      onChange={(_event, primaryFilter: Mode | null) => primaryFilter && choose(primaryFilter)}
     >
-      {offeredPrimaryFilters.map((primaryFilter) => (
-        <ToggleButton
-          key={primaryFilter}
-          value={primaryFilter}
-          sx={{ textTransform: 'none', paddingY: 0.25 }}
-          onMouseEnter={primaryFilter === 'ClosedTasksOnly' ? () => mouseOverClosed(true) : undefined}
-          onMouseLeave={primaryFilter === 'ClosedTasksOnly' ? () => mouseOverClosed(false) : undefined}
-        >
-          <CountWithCapNotice count={counts[primaryFilter]}>
-            <span>{labelWithCount(primaryFilter)}</span>
-          </CountWithCapNotice>
-        </ToggleButton>
-      ))}
+      {filters.offered.map((primaryFilter) => {
+        const isCountedOnMouseOver = primaryFilter === filters.countedOnMouseOver;
+        return (
+          <ToggleButton
+            key={primaryFilter}
+            value={primaryFilter}
+            sx={{ textTransform: 'none', paddingY: 0.25 }}
+            onMouseEnter={isCountedOnMouseOver ? () => mouseOver(true) : undefined}
+            onMouseLeave={isCountedOnMouseOver ? () => mouseOver(false) : undefined}
+          >
+            <CountWithCapNotice count={counts[primaryFilter]}>
+              <span>{labelWithCount(primaryFilter)}</span>
+            </CountWithCapNotice>
+          </ToggleButton>
+        );
+      })}
     </ToggleButtonGroup>
   );
 }

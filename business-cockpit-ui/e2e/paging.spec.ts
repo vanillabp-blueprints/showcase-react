@@ -278,10 +278,12 @@ test('SRCH-018 leaving the list again frees heap and DOM', async ({ page, browse
     await waitUntilEveryRowHasItsData(page);
     await scrollFromTopToBottom(page, openTasks);
   };
-  // The user leaves the list inside the page, by the toggle in the header, never by a reload.
+  // The user leaves the list inside the page, by the toggle in the header, never by a reload. The
+  // case list takes its place; it holds no rows, because the bulk data has user tasks only.
   const leaveTheList = async () => {
     await header.getByRole('button', { name: /^Cases/ }).click();
-    await expect(listGrid(page)).toHaveCount(0);
+    await expect(page.getByRole('table', { name: 'Cases' })).toBeVisible();
+    await expect(page.getByRole('table', { name: 'All tasks' })).toHaveCount(0);
   };
   await page.goto('/workflows');
 
@@ -541,16 +543,16 @@ test('SRCH-030 the cap is one constant and requests go into a queue', () => {
   // The cap is one named constant in a file of its own, and no other file holds the number.
   expect(sources.filter(({ text }) => /export const MAX_LIST_ENTRIES\b/.test(text)).map(({ file }) => file)).toEqual(['lists/listLimits.ts']);
   expect(sources.filter(({ text }) => /\b100_?000\b/.test(text)).map(({ file }) => file)).toEqual(['lists/listLimits.ts']);
-  // The window of every list reads it, and every task list loads through the window.
+  // The window of every list reads it, and every list loads through the window.
   expect(textOf('lists/window/pageWindow.ts')).toMatch(/import \{[^}]*MAX_LIST_ENTRIES[^}]*\} from '\.\.\/listLimits'/);
-  expect(textOf('tasks/useTaskPage.ts')).toContain('new PageWindow<UserTask>(');
+  expect(textOf('lists/useListPage.ts')).toContain('new PageWindow<Row>(');
 
   // A request for a page goes into a queue, never into a value that keeps only its latest state.
   expect(textOf('lists/window/pageRequests.ts')).toMatch(/private readonly queue: number\[\] = \[\]/);
   expect(textOf('lists/window/pageWindow.ts')).toContain('new PageRequests()');
 
   // The window outlives no list: the list closes it when it goes, and closing frees its rows.
-  expect(textOf('tasks/useTaskPage.ts')).toMatch(/return \(\) => pageWindow\?\.close\(\);/);
+  expect(textOf('lists/useListPage.ts')).toMatch(/return \(\) => pageWindow\?\.close\(\);/);
   expect(textOf('lists/window/pageWindow.ts')).toMatch(/close\(\) \{[^}]*this\.pages = new Map\(\);/);
 });
 
