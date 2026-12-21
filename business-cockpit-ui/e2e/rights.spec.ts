@@ -275,3 +275,85 @@ test('NAV-030 a target from two groups has a row each', async ({ page, request, 
   expect((await rowsOf(germanLoans))[0]).toEqual(['LOAN_OFFICERS', 'Rolle', 'Organisation']);
   expect((await rowsOf(germanLoans))[3]).toEqual(['Loans.View', 'Recht', 'LOAN_OFFICERS']);
 });
+
+test('NAV-035 the overview opens on focus and closes with Escape', async ({ page, browser, loginAs }) => {
+  await loginAs('mary');
+  const overview = await overviewWithTheAnswer(page, { status: 200, json: { givenByOrganisation: ['LOAN_APPROVAL_USERS'], modules: [] } });
+  const name = page.getByRole('navigation').getByText('Mary', { exact: true });
+  await page.mouse.move(5, 5);
+  await expect(overview).toBeHidden();
+
+  // The name takes the focus, and the overview opens.
+  await name.focus();
+  await expect(overview.getByRole('table')).toBeVisible();
+  // The focus moves into the overview, and Escape closes it and puts the focus back on the name.
+  await page.keyboard.press('Tab');
+  await expect(overview).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(overview).toBeHidden();
+  await expect(name).toBeFocused();
+  // Escape closes the overview only, not the menu around it.
+  await expect(page.getByRole('navigation')).toBeVisible();
+
+  // It closes when the focus leaves both the name and the overview.
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(name).toBeFocused();
+  await expect(overview).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(overview).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(overview).toBeHidden();
+  await expect(page.getByRole('navigation').getByRole('link', { name: 'My tasks' })).toBeFocused();
+
+  // On a touch screen a tap on the name opens it, a second tap closes it, and so does a tap outside.
+  const touchContext = await browser.newContext({ hasTouch: true, baseURL: test.info().project.use.baseURL });
+  const touchPage = await touchContext.newPage();
+  touchPage.on('console', (message) => message.type() === 'error' && !isANormal404(message) && consoleErrors.push(message.text()));
+  touchPage.on('pageerror', (error) => consoleErrors.push(error.message));
+  const login = await touchPage.request.post('/dev-shell/user/mary');
+  expect(login.status()).toBe(200);
+  await touchPage.route(pathOfTheRights, (route) => route.fulfill({ json: { givenByOrganisation: ['LOAN_APPROVAL_USERS'], modules: [] } }));
+  await touchPage.goto('/');
+  await touchPage.getByRole('button', { name: 'Open the menu' }).tap();
+  const touchName = touchPage.getByRole('navigation').getByText('Mary', { exact: true });
+  const touchOverview = overviewOf(touchPage);
+  await touchName.tap();
+  await expect(touchOverview.getByRole('table')).toBeVisible();
+  await touchName.tap();
+  await expect(touchOverview).toBeHidden();
+  await touchName.tap();
+  await expect(touchOverview).toBeVisible();
+  await touchPage.getByRole('navigation').getByRole('group', { name: 'Language' }).tap();
+  await expect(touchOverview).toBeHidden();
+  await touchContext.close();
+});
+
+test('NAV-036 an organisation group shows in every module that holds it', async ({ page, request, loginAs }) => {
+  // Jane gets LOAN_APPROVAL, LOAN_OFFICERS and RISK_ASSESSMENT from the organisation.
+  await registerModuleWithAHierarchy(request, 'rights-loans', [{ group: 'LOAN_OFFICERS', targets: ['Loans.View'] }]);
+  await registerModuleWithAHierarchy(request, 'rights-risks', [{ group: 'LOAN_OFFICERS', targets: ['Risks.View'] }, { group: 'RISK_ASSESSMENT', targets: ['Risks.Rate'] }]);
+  await loginAs('jane');
+  await page.goto('/');
+
+  await (await nameInTheMenu(page, 'Jane')).hover();
+  const overview = overviewOf(page);
+  // LOAN_OFFICERS has its row with "Organisation" in both modules.
+  expect(await rowsOf(overview.getByRole('table', { name: 'rights-loans' }))).toEqual([
+    ['LOAN_OFFICERS', 'Role', 'Organisation'],
+    ['Loans.View', 'Right', 'LOAN_OFFICERS'],
+  ]);
+  expect(await rowsOf(overview.getByRole('table', { name: 'rights-risks' }))).toEqual([
+    ['LOAN_OFFICERS', 'Role', 'Organisation'],
+    ['RISK_ASSESSMENT', 'Role', 'Organisation'],
+    ['Risks.Rate', 'Right', 'RISK_ASSESSMENT'],
+    ['Risks.View', 'Right', 'LOAN_OFFICERS'],
+  ]);
+  // LOAN_APPROVAL has no entry in any module, so it stands in a first table without a heading.
+  const tables = overview.getByRole('table');
+  await expect(tables).toHaveCount(3);
+  expect(await rowsOf(tables.first())).toEqual([['LOAN_APPROVAL', 'Role', 'Organisation']]);
+  await expect(tables.first()).toHaveAccessibleName('Organisation');
+  const topOf = async (locator: Locator) => (await locator.boundingBox())!.y;
+  expect(await topOf(tables.first())).toBeLessThan(await topOf(overview.getByRole('heading', { name: 'rights-loans' })));
+});

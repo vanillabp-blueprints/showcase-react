@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   Box,
   Paper,
@@ -37,14 +37,32 @@ type StateOfTheRights = { loading: true } | { loading: false; tables: TableOfRig
 // the overview on the way.
 const delayBeforeClosing = 150;
 
-// The name of the user in the menu. On mouse-over the overview of roles and rights opens below
-// it, aligned to its right edge. It answers why the user may do something, or why not.
+const focusableElements = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+// The element after the name in the order of the keyboard, so the focus goes on there when it
+// leaves the overview. The overview itself is in a portal at the end of the page.
+function elementAfter(name: HTMLElement) {
+  const container = name.closest('nav') ?? document.body;
+  const elements = [...container.querySelectorAll<HTMLElement>(focusableElements)];
+  return elements[elements.indexOf(name) + 1];
+}
+
+// The name of the user in the menu. The overview of roles and rights opens below it, aligned to
+// its right edge: on mouse-over, when the name gets the focus, and on a tap on a touch screen. It
+// answers why the user may do something, or why not.
 export function NameWithRightsOverview({ user }: { user: User }) {
   const texts = useTexts();
   const [name, setName] = useState<HTMLElement | null>(null);
+  const overview = useRef<HTMLDivElement>(null);
   const [isOpen, setOpen] = useState(false);
   const [rights, setRights] = useState<StateOfTheRights>({ loading: true });
   const closing = useRef<number | undefined>(undefined);
+  // A tap opens and closes the overview by the click. The focus a tap gives the name, and the
+  // mouse-over a tap pretends, must not open it a moment before.
+  const lastPointerWasTouch = useRef(false);
+  // The focus goes back to the name after `Escape` or `Shift+Tab` in the overview. That focus must
+  // not open the overview again.
+  const focusComesBackFromTheOverview = useRef(false);
 
   useEffect(() => () => window.clearTimeout(closing.current), []);
 
@@ -58,14 +76,75 @@ export function NameWithRightsOverview({ user }: { user: User }) {
       );
     }
   };
+  const close = () => {
+    window.clearTimeout(closing.current);
+    setOpen(false);
+  };
   const closeSoon = () => {
     window.clearTimeout(closing.current);
     closing.current = window.setTimeout(() => setOpen(false), delayBeforeClosing);
   };
+  const isInside = (element: EventTarget | null) =>
+    element instanceof Node && (!!name?.contains(element) || !!overview.current?.contains(element));
+
+  // A tap outside the name and the overview closes it.
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    const closeOnATapOutside = (event: PointerEvent) => {
+      if (event.pointerType === 'touch' && !isInside(event.target)) {
+        close();
+      }
+    };
+    document.addEventListener('pointerdown', closeOnATapOutside);
+    return () => document.removeEventListener('pointerdown', closeOnATapOutside);
+  });
+
+  const openOnMouseOver = (event: ReactPointerEvent<HTMLElement>) => event.pointerType === 'mouse' && open();
+  const closeOnMouseLeave = (event: ReactPointerEvent<HTMLElement>) => event.pointerType === 'mouse' && closeSoon();
+  const closeWhenTheFocusLeavesBoth = (event: FocusEvent<HTMLElement>) => !isInside(event.relatedTarget) && close();
+  const closeOnEscape = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key === 'Escape' && isOpen) {
+      // Only the overview closes, not the menu around it.
+      event.stopPropagation();
+      close();
+      focusComesBackFromTheOverview.current = true;
+      name?.focus();
+    }
+  };
 
   return (
     <>
-      <Typography ref={setName} component="span" onMouseEnter={open} onMouseLeave={closeSoon}>
+      <Typography
+        ref={setName}
+        component="span"
+        tabIndex={0}
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
+        onPointerEnter={openOnMouseOver}
+        onPointerLeave={closeOnMouseLeave}
+        onPointerDown={(event) => {
+          lastPointerWasTouch.current = event.pointerType === 'touch';
+        }}
+        onClick={() => lastPointerWasTouch.current && (isOpen ? close() : open())}
+        onFocus={() => {
+          if (!focusComesBackFromTheOverview.current && !lastPointerWasTouch.current) {
+            open();
+          }
+          focusComesBackFromTheOverview.current = false;
+        }}
+        onBlur={closeWhenTheFocusLeavesBoth}
+        onKeyDown={(event) => {
+          closeOnEscape(event);
+          // The overview is not next in the page, so the name hands the focus on to it.
+          if (event.key === 'Tab' && !event.shiftKey && isOpen) {
+            event.preventDefault();
+            overview.current?.focus();
+          }
+        }}
+        sx={{ cursor: 'default', borderRadius: 1, '&:focus-visible': { outline: 2, outlineColor: 'primary.main', outlineStyle: 'solid' } }}
+      >
         {user.displayShort ?? user.id}
       </Typography>
       <Popper
@@ -77,12 +156,29 @@ export function NameWithRightsOverview({ user }: { user: User }) {
         sx={{ zIndex: (theme) => theme.zIndex.modal + 1 }}
       >
         <Paper
+          ref={overview}
           role="dialog"
           aria-label={texts('rights.title')}
+          tabIndex={-1}
           elevation={8}
-          onMouseEnter={open}
-          onMouseLeave={closeSoon}
-          sx={{ maxHeight: '66vh', overflowY: 'auto', maxWidth: 'min(560px, 90vw)', padding: 2 }}
+          onPointerEnter={openOnMouseOver}
+          onPointerLeave={closeOnMouseLeave}
+          onBlur={closeWhenTheFocusLeavesBoth}
+          onKeyDown={(event) => {
+            closeOnEscape(event);
+            // The overview holds no control. So the focus goes back to the name, or on to the
+            // element after the name, and the overview closes on the way.
+            if (event.key === 'Tab' && name) {
+              event.preventDefault();
+              const next = event.shiftKey ? name : elementAfter(name);
+              if (event.shiftKey) {
+                focusComesBackFromTheOverview.current = true;
+              }
+              close();
+              next?.focus();
+            }
+          }}
+          sx={{ maxHeight: '66vh', overflowY: 'auto', maxWidth: 'min(560px, 90vw)', padding: 2, outline: 'none' }}
         >
           <RightsOverview user={user} rights={rights} />
         </Paper>
@@ -90,6 +186,7 @@ export function NameWithRightsOverview({ user }: { user: User }) {
     </>
   );
 }
+
 
 function RightsOverview({ user, rights }: { user: User; rights: StateOfTheRights }) {
   const texts = useTexts();
