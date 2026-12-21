@@ -1,4 +1,5 @@
 import { useCallback, useRef, useSyncExternalStore } from 'react';
+import { PAGE_SIZE } from '../listLimits';
 import { rowsOf, type PageWindow, type WindowContent, type WindowSummary } from './pageWindow';
 
 function subscribeToNothing() {
@@ -6,7 +7,9 @@ function subscribeToNothing() {
 }
 
 const nothingLoaded: WindowContent<never> = {
+  pageSize: PAGE_SIZE,
   pages: new Map(),
+  removedRows: [],
   length: 0,
   isCapped: false,
   isFirstLoadRunning: false,

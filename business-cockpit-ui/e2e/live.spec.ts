@@ -4,10 +4,10 @@
 import { randomUUID } from 'node:crypto';
 import { request as requestOfPlaywright, type Page } from '@playwright/test';
 import { isANormal404 } from './fixtures/console.ts';
-import { listGrid } from './fixtures/lists.ts';
+import { listGrid, pathOfTheTaskLists, recordListRequests, rowHeight, scrollTo, waitUntilEveryRowHasItsData } from './fixtures/lists.ts';
 import { expect, test } from './fixtures/login.ts';
 import { forgetModule, moduleTester, reactModule, registerModule, testModules } from './fixtures/modules.ts';
-import { forgetAllUserTasksAndCases, reportUserTask, suspendUserTask, type UserTaskReport } from './fixtures/reports.ts';
+import { forgetAllUserTasksAndCases, reportUserTask, reportWorkflow, suspendUserTask, type UserTaskReport } from './fixtures/reports.ts';
 
 const groupOfTheClerks = 'CUSTOMER_SERVICE';
 const groupOfJane = 'LOAN_OFFICERS';
@@ -167,6 +167,247 @@ test('LIVE-004 a row the server no longer returns is marked removed', async ({ p
   await page.goto('/tasks');
   await expect(rowOf(page, before)).toBeVisible();
   await expect(rowOf(page, leaving)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+/** The workflow module gives the task to another group, so the users of the tests may no longer see it. */
+async function giveToAnotherGroup(page: Page, userTaskId: string, title: string) {
+  const answer = await page.request.post(`/bpms/api/v1_1/usertask/${userTaskId}/updated`, {
+    data: { id: `event-${randomUUID()}`, userTaskId, timestamp: new Date().toISOString(), uiUriPath: '/', uiUriType: 'ES_MODULES', ...taskReport(title, { candidateGroups: ['BACK_OFFICE'] }) },
+  });
+  expect(answer.status(), await answer.text()).toBe(200);
+}
+
+/** The workflow module reports that the task was completed. */
+async function complete(page: Page, userTaskId: string, title: string) {
+  const answer = await page.request.post(`/bpms/api/v1_1/usertask/${userTaskId}/completed`, {
+    data: { id: `event-${randomUUID()}`, userTaskId, timestamp: new Date().toISOString(), uiUriPath: '/', uiUriType: 'ES_MODULES', ...taskReport(title) },
+  });
+  expect(answer.status(), await answer.text()).toBe(200);
+}
+
+/** The ids of the rows the list draws now, in their order. */
+const drawnIds = (page: Page) =>
+  listGrid(page)
+    .locator('tbody tr[data-row-id]')
+    .evaluateAll((rows) =>
+      rows
+        .map((row) => ({ id: (row as HTMLElement).dataset.rowId!, index: Number(row.getAttribute('aria-rowindex')) }))
+        .sort((first, second) => first.index - second.index)
+        .map(({ id }) => id),
+    );
+
+test('LIVE-005 scrolling works with ended and removed rows', async ({ page }) => {
+  const errors = errorsOf(page);
+  const numberOfTasks = 90;
+  const titles = Array.from({ length: numberOfTasks }, (_, index) => `Task ${String(index).padStart(2, '0')}`);
+  const ids: string[] = [];
+  for (const title of titles) {
+    ids.push(await reportTask(page, title));
+  }
+  await openTheListWith(page, ids[0]);
+  // Without a sort of the user, the simulator lists the tasks in the order they were reported.
+  const orderOfTheServer = ids;
+  expect((await drawnIds(page)).slice(0, 3)).toEqual(ids.slice(0, 3));
+
+  // Two rows of the first page leave the list and one ends, while the user looks at the top. The
+  // removed rows stay in their places, so the rows below them are drawn one place further down.
+  const removed = [ids[2], ids[5]];
+  await giveToAnotherGroup(page, ids[2], titles[2]);
+  await giveToAnotherGroup(page, ids[5], titles[5]);
+  await complete(page, ids[3], titles[3]);
+  for (const userTaskId of removed) {
+    await expect(rowOf(page, userTaskId)).toHaveAttribute('data-row-marker', 'REMOVED_FROM_LIST');
+  }
+  await expect(rowOf(page, ids[3])).toHaveAttribute('data-row-marker', 'ENDED');
+
+  // Scrolling down loads the later pages. Each row of the server shows once, in the order of the
+  // server, with no row left out and none twice, also past the pages that held the removed rows.
+  const rowsOfTheServer = orderOfTheServer.filter((id) => !removed.includes(id));
+  const seen = new Set<string>();
+  await listGrid(page).hover();
+  for (let step = 0; step < 30; step++) {
+    await page.mouse.wheel(0, 5 * rowHeight);
+    await waitUntilEveryRowHasItsData(page);
+    const drawn = (await drawnIds(page)).filter((id) => !removed.includes(id));
+    const start = rowsOfTheServer.indexOf(drawn[0]);
+    expect(drawn, `the rows drawn at step ${step}`).toEqual(rowsOfTheServer.slice(start, start + drawn.length));
+    drawn.forEach((id) => seen.add(id));
+  }
+  await scrollTo(page, Number.MAX_SAFE_INTEGER);
+  await waitUntilEveryRowHasItsData(page);
+  (await drawnIds(page)).forEach((id) => seen.add(id));
+  expect(rowsOfTheServer.filter((id) => !seen.has(id))).toEqual([]);
+  expect(await drawnIds(page).then((drawn) => drawn[drawn.length - 1])).toBe(ids[numberOfTasks - 1]);
+  expect(errors).toEqual([]);
+});
+
+test('LIVE-006 the counts update after a change', async ({ page }) => {
+  const errors = errorsOf(page);
+  const known = await reportTask(page, 'Known before');
+  await openTheListWith(page, known);
+  const header = page.getByRole('banner');
+  const primaryFilters = page.getByRole('group', { name: 'Show tasks' }).getByRole('button');
+  await expect(header.getByRole('button', { name: /^All tasks/ })).toHaveText('All tasks (1)');
+  await expect(primaryFilters).toHaveText(['Open (1)', 'All open (1)', 'Closed']);
+
+  // A new task counts in the header and in both primary filters of open tasks. A task put aside
+  // until a later day counts only in `All open`.
+  await reportTask(page, 'Created meanwhile');
+  await expect(header.getByRole('button', { name: /^All tasks/ })).toHaveText('All tasks (2)');
+  await expect(primaryFilters).toHaveText(['Open (2)', 'All open (2)', 'Closed']);
+  await reportTask(page, 'Put aside', { followUpDate: new Date(Date.now() + 7 * 24 * 3600_000).toISOString() });
+  await expect(primaryFilters).toHaveText(['Open (2)', 'All open (3)', 'Closed']);
+  await expect(header.getByRole('button', { name: /^All tasks/ })).toHaveText('All tasks (2)');
+
+  // A task that ends leaves the counts of the count endpoint. The count of the chosen filter comes
+  // with the rows of the list, and the list still shows the ended row until the user acknowledges.
+  await complete(page, known, 'Known before');
+  await expect(primaryFilters).toHaveText(['Open (2)', 'All open (2)', 'Closed']);
+  await expect(header.getByRole('button', { name: /^All tasks/ })).toHaveText('All tasks (1)');
+
+  // A new case counts in the header as well.
+  const casesInTheHeader = header.getByRole('button', { name: /^Cases/ });
+  const casesBefore = await casesInTheHeader.textContent();
+  await reportWorkflow(page.request, { workflowModuleId: reactModule.id, accessibleToUsers: [moduleTester] });
+  await expect(casesInTheHeader).not.toHaveText(casesBefore!);
+  await expect(casesInTheHeader).toHaveText('Cases (1)');
+  expect(errors).toEqual([]);
+});
+
+test('LIVE-007 acknowledge loads again with a new timestamp', async ({ page }) => {
+  const errors = errorsOf(page);
+  const toChange = await reportTask(page, 'To change');
+  const toEnd = await reportTask(page, 'To end');
+  const toRemove = await reportTask(page, 'To remove');
+  await openTheListWith(page, toChange);
+  const acknowledge = page.locator('[data-status-line]').getByRole('button', { name: 'Acknowledge changes' });
+  await expect(acknowledge).toBeDisabled();
+
+  const created = await reportTask(page, 'Created meanwhile');
+  const jane = await anotherUser('jane');
+  await writeTheNote(jane, toChange, 'Jane was here');
+  await jane.dispose();
+  await complete(page, toEnd, 'To end');
+  await giveToAnotherGroup(page, toRemove, 'To remove');
+  await expect(rowOf(page, created)).toHaveAttribute('data-row-marker', 'NEW');
+  await expect(rowOf(page, toChange)).toHaveAttribute('data-row-marker', 'UPDATED');
+  await expect(rowOf(page, toEnd)).toHaveAttribute('data-row-marker', 'ENDED');
+  await expect(rowOf(page, toRemove)).toHaveAttribute('data-row-marker', 'REMOVED_FROM_LIST');
+
+  // Acknowledging asks the first page without a start timestamp, so the server takes a new one.
+  // The markers go, and so do the ended and the removed row.
+  const requests = recordListRequests(page);
+  await expect(acknowledge).toBeEnabled();
+  await acknowledge.click();
+  await expect(rowOf(page, toEnd)).toHaveCount(0);
+  await expect(rowOf(page, toRemove)).toHaveCount(0);
+  await expect(rowOf(page, created)).toHaveAttribute('data-row-marker', 'INITIAL');
+  await expect(rowOf(page, toChange)).toHaveAttribute('data-row-marker', 'INITIAL');
+  await expect(acknowledge).toBeDisabled();
+  expect(requests.map(({ pageNumber, initialTimestamp }) => ({ pageNumber, initialTimestamp }))).toEqual([{ pageNumber: 0, initialTimestamp: null }]);
+
+  // The new timestamp holds from now on: the next change reads the rows with it, and only this
+  // change is marked.
+  const timestampOfTheAcknowledge = await requests[0].serverTimestamp;
+  const readAgain = page.waitForRequest((request) => request.method() === 'PUT' && pathOfTheTaskLists.test(new URL(request.url()).pathname));
+  await reportTask(page, 'Created after the acknowledge');
+  expect(new URL((await readAgain).url()).searchParams.get('initialTimestamp')).toBe(timestampOfTheAcknowledge);
+  expect(errors).toEqual([]);
+});
+
+/** Steers the update stream of the simulator. */
+async function steerTheStream(page: Page, what: 'reload' | 'end' | 'hold-back', query = '') {
+  const answer = await page.request.post(`/simulator-api/updates/${what}${query}`);
+  expect(answer.status(), await answer.text()).toBe(204);
+}
+
+test('LIVE-010 a RELOAD keeps filter, sort, timestamp and markers', async ({ page }) => {
+  const errors = errorsOf(page);
+  const changedInTheGap = await reportTask(page, 'B changed in the gap', { businessId: 'live-b' });
+  const toEnd = await reportTask(page, 'C to end', { businessId: 'live-c' });
+  await reportTask(page, 'D put aside', { businessId: 'live-d', followUpDate: new Date(Date.now() + 7 * 24 * 3600_000).toISOString() });
+  await openTheListWith(page, changedInTheGap);
+  // The user chooses `All open` and sorts by the business id, descending.
+  await page.getByRole('group', { name: 'Show tasks' }).getByRole('button', { name: /^All open/ }).click();
+  const sortButton = listGrid(page).locator('th[data-column="businessId"]').getByRole('button', { name: 'Business id', exact: true });
+  await sortButton.click();
+  await sortButton.click();
+  await expect(listGrid(page).locator('th[data-column="businessId"]')).toHaveAttribute('aria-sort', 'descending');
+  await page.waitForTimeout(500);
+  // The read after a change sends the start timestamp of the list.
+  const readAfterAChange = page.waitForRequest((request) => request.method() === 'PUT' && pathOfTheTaskLists.test(new URL(request.url()).pathname));
+  const created = await reportTask(page, 'A created meanwhile', { businessId: 'live-a' });
+  const timestampOfTheList = new URL((await readAfterAChange).url()).searchParams.get('initialTimestamp');
+  expect(timestampOfTheList).not.toBeNull();
+  await complete(page, toEnd, 'C to end');
+  await expect(rowOf(page, created)).toHaveAttribute('data-row-marker', 'NEW');
+  await expect(rowOf(page, toEnd)).toHaveAttribute('data-row-marker', 'ENDED');
+  const businessIdsInTheList = () => listGrid(page).locator('tbody tr[data-row-id] td[data-column="businessId"]').allTextContents();
+  const orderBefore = await businessIdsInTheList();
+  expect(orderBefore).toEqual(['live-d', 'live-c', 'live-b', 'live-a']);
+
+  // A change falls into a gap of the stream. Then the stream asks for a `RELOAD`.
+  await steerTheStream(page, 'hold-back');
+  const jane = await anotherUser('jane');
+  await writeTheNote(jane, changedInTheGap, 'Jane wrote this in the gap');
+  await jane.dispose();
+  await steerTheStream(page, 'hold-back', '?holdBack=false');
+  const reloaded = page.waitForRequest((request) => request.method() === 'POST' && pathOfTheTaskLists.test(new URL(request.url()).pathname));
+  await steerTheStream(page, 'reload', '?kind=UserTask');
+  const reload = await reloaded;
+
+  // The list loads again with the same primary filter, sort and start timestamp. So the rows show
+  // the change from the gap, and the markers and the ended row stay.
+  await expect(rowOf(page, changedInTheGap)).toContainText('Jane wrote this in the gap');
+  expect(new URL(reload.url()).searchParams.get('initialTimestamp')).toBe(timestampOfTheList);
+  expect(reload.postDataJSON()).toMatchObject({ mode: 'OpenTasksWithFollowUp', sort: 'businessId', sortAscending: false });
+  expect(await businessIdsInTheList()).toEqual(orderBefore);
+  await expect(rowOf(page, created)).toHaveAttribute('data-row-marker', 'NEW');
+  await expect(rowOf(page, toEnd)).toHaveAttribute('data-row-marker', 'ENDED');
+  await expect(page.getByRole('group', { name: 'Show tasks' }).getByRole('button', { pressed: true })).toHaveText(/^All open/);
+  expect(errors).toEqual([]);
+});
+
+test('LIVE-011 a task whose follow-up day has come appears in Open', async ({ page }) => {
+  const errors = errorsOf(page);
+  const known = await reportTask(page, 'Known before');
+  // The follow-up date comes a few seconds after the list opened. A real date is the start of a
+  // day; the simulator tells the lists the same way when it has come.
+  const putAside = await reportTask(page, 'Back from follow-up', { followUpDate: new Date(Date.now() + 4_000).toISOString() });
+  await openTheListWith(page, known);
+  await expect(page.getByRole('group', { name: 'Show tasks' }).getByRole('button', { pressed: true })).toHaveText(/^Open/);
+  await expect(rowOf(page, putAside)).toHaveCount(0);
+
+  // The server sends `FOLLOWUP` for a task the list did not know. The list asks, and the task
+  // appears without a reload.
+  await expect(rowOf(page, putAside)).toBeVisible({ timeout: 10_000 });
+  await expect(rowOf(page, putAside)).toContainText('Back from follow-up');
+  await expect(page.getByRole('group', { name: 'Show tasks' }).getByRole('button', { pressed: true })).toHaveText('Open (2)');
+  expect(errors).toEqual([]);
+});
+
+test('LIVE-012 an ended stream connects again within a second', async ({ page }) => {
+  const errors = errorsOf(page);
+  const known = await reportTask(page, 'Known before');
+  const streamsOpened: number[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/gui/api/v1/updates') streamsOpened.push(Date.now());
+  });
+  await openTheListWith(page, known);
+  const streamsBefore = streamsOpened.length;
+
+  // The server ends the stream in order, as when the login expires. The tab connects again at
+  // once, not after the pause the browser would take.
+  const endedAt = Date.now();
+  await steerTheStream(page, 'end');
+  await expect.poll(() => streamsOpened.length, { timeout: 3_000 }).toBeGreaterThan(streamsBefore);
+  expect(streamsOpened[streamsBefore] - endedAt).toBeLessThan(1_000);
+
+  // The new stream carries the changes again.
+  await page.waitForTimeout(500);
+  const created = await reportTask(page, 'Created after the new connection');
+  await expect(rowOf(page, created)).toHaveAttribute('data-row-marker', 'NEW');
   expect(errors).toEqual([]);
 });
 

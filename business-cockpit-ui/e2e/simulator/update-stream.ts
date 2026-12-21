@@ -1,6 +1,7 @@
 // The update stream of the simulator, `GET /gui/api/v1/updates`, a short form of the stream of the
-// cockpit. It starts with a `RELOAD` of user tasks, sends a ping, and then an event `UserTask` for
-// each change of a user task, and an event `Workflow` for each change of a case. It sends every
+// cockpit. It starts with a `RELOAD` of each kind, sends a ping, and then an event `UserTask` for
+// each change of a user task, and an event `Workflow` for each change of a case. When the follow-up
+// date of a user task comes, it sends a `FOLLOWUP`. It sends every
 // change to every stream: an event only names the task or the case, and the user interface asks the
 // server, which answers only what the user may see.
 
@@ -9,6 +10,8 @@ import type { InitiatorKind, UserTaskUpdate, WorkflowUpdate } from './generated/
 import type { UserTaskChangeListener, WorkflowChangeListener } from './store.ts';
 
 const openStreams = new Set<ServerResponse>();
+// While a test holds the events back, changes reach no stream, as in the gap of a lost connection.
+let areTheEventsHeldBack = false;
 
 function send(response: ServerResponse, name: string, data: unknown) {
   response.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
@@ -22,7 +25,9 @@ export function openUpdateStream(response: ServerResponse) {
   response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
   openStreams.add(response);
   response.on('close', () => openStreams.delete(response));
+  // A new stream starts with a `RELOAD` for every kind.
   send(response, 'UserTask', [userTaskUpdate('', 'RELOAD')]);
+  send(response, 'Workflow', [workflowReload()]);
   setTimeout(() => {
     if (openStreams.has(response)) {
       send(response, 'ping', { id: 'ping', name: 'ping' });
@@ -30,7 +35,41 @@ export function openUpdateStream(response: ServerResponse) {
   }, 300);
 }
 
+function workflowReload(): WorkflowUpdate {
+  return { event: { id: '', name: 'Workflow', type: 'RELOAD' }, source: 'Workflow', timestamp: Date.now() };
+}
+
+// A test asks every stream to load its lists of one kind again, as the cockpit does when a stream
+// had to forget ids.
+export function sendReload(kind: 'UserTask' | 'Workflow') {
+  for (const response of openStreams) {
+    send(response, kind, [kind === 'UserTask' ? userTaskUpdate('', 'RELOAD') : workflowReload()]);
+  }
+}
+
+// Ends every stream in order, as the cockpit does when a login expires or the server shuts down.
+export function endAllStreams() {
+  for (const response of openStreams) {
+    response.end();
+  }
+  openStreams.clear();
+}
+
+export function holdTheEventsBack(holdBack: boolean) {
+  areTheEventsHeldBack = holdBack;
+}
+
+// The follow-up date of a user task has come: it belongs to the open tasks without follow-up again.
+// Such an event names nobody who made a change.
+export const sendFollowUp = (userTaskId: string, workflowModuleId: string | undefined) => {
+  if (areTheEventsHeldBack) return;
+  for (const response of openStreams) {
+    send(response, 'UserTask', [{ ...userTaskUpdate(userTaskId, 'FOLLOWUP'), workflowModuleId }]);
+  }
+};
+
 export const sendUserTaskChange: UserTaskChangeListener = (userTaskId, workflowModuleId, initiator) => {
+  if (areTheEventsHeldBack) return;
   const update = {
     ...userTaskUpdate(userTaskId, 'UPDATE', initiator ? 'USER' : 'SYSTEM', initiator),
     workflowModuleId,
@@ -41,6 +80,7 @@ export const sendUserTaskChange: UserTaskChangeListener = (userTaskId, workflowM
 };
 
 export const sendWorkflowChange: WorkflowChangeListener = (workflowId, workflowModuleId, initiator) => {
+  if (areTheEventsHeldBack) return;
   const update: WorkflowUpdate = {
     event: { id: workflowId, name: 'Workflow', type: 'UPDATE', initiatorKind: initiator ? 'USER' : 'SYSTEM', initiator },
     source: 'Workflow',

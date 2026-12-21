@@ -2,6 +2,7 @@ import type { ComponentType, ReactNode } from 'react';
 import type { EndReason, SearchQuery } from '../api/generated/official-gui-api';
 import type { TextKey } from '../i18n/i18n';
 import type { ListOfSettings } from '../settings/settingKeys';
+import type { NameOfAnEvent } from '../updates/updateStream';
 import type { FixedColumn } from './fixedColumns';
 
 // What every row of a list has, a user task as well as a case.
@@ -96,9 +97,11 @@ export interface ListKind<Row extends RowOfAList, Mode extends string, ColumnNam
   // Asks for the first rows of the list in the second form of the query (`PUT`): rows of `knownIds`
   // come back as a shell, every other row in full. Without it, the list reads its pages again.
   askForTheTop?: (request: ListTopRequest<Mode>, initialTimestamp: string | undefined) => Promise<PageOfAList<Row>>;
-  // Calls back with each row that changed elsewhere, and returns how to stop. The id of the current
-  // user tells the user's own changes from the others.
-  listenToChanges: (changed: (change: ChangeElsewhere) => void, currentUserId: string) => () => void;
+  // The name of the events of the update stream for this kind.
+  updates: NameOfAnEvent;
+  // Calls back with the id of each row the user changed in another tab of the browser, and returns
+  // how to stop. Such a change is read at once, without waiting for the update stream.
+  listenToOtherTabs?: (changed: (id: string) => void) => () => void;
   // The actions on the rows. `dialogs` are the questions the actions may ask.
   useActions: (rows: RowsOfTheList<Row>, tellTheUser: (text: string) => void) => { actions: Actions; dialogs?: ReactNode };
   // The content of a fixed cell, apart from the checkbox of the selection.

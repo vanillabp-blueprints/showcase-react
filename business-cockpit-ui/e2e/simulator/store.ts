@@ -51,6 +51,9 @@ export type UserTaskChangeListener = (userTaskId: string, workflowModuleId: stri
 // Hears of every change of a case, in the same way.
 export type WorkflowChangeListener = (workflowId: string, workflowModuleId: string | undefined, initiator?: string) => void;
 
+// Hears when the follow-up date of a user task has come.
+export type FollowUpListener = (userTaskId: string, workflowModuleId: string | undefined) => void;
+
 export class SimulatorStore {
   private readonly userTaskChangeListeners: UserTaskChangeListener[] = [];
 
@@ -62,6 +65,33 @@ export class SimulatorStore {
     this.changesOfTheData += 1;
     const workflowModuleId = this.userTasks.get(userTaskId)?.workflowModuleId;
     this.userTaskChangeListeners.forEach((listener) => listener(userTaskId, workflowModuleId, initiator));
+    this.waitForTheFollowUpDate(userTaskId);
+  }
+
+  private readonly followUpListeners: FollowUpListener[] = [];
+  private readonly followUpTimers = new Map<string, NodeJS.Timeout>();
+
+  listenToFollowUps(listener: FollowUpListener) {
+    this.followUpListeners.push(listener);
+  }
+
+  // Like the cockpit, the simulator tells when the follow-up date of an open user task has come.
+  // It waits only for dates within the next hour; a test never waits longer.
+  private waitForTheFollowUpDate(userTaskId: string) {
+    clearTimeout(this.followUpTimers.get(userTaskId));
+    this.followUpTimers.delete(userTaskId);
+    const userTask = this.userTasks.get(userTaskId);
+    const waitFor = userTask?.followUpDate === undefined ? Number.NaN : Date.parse(userTask.followUpDate) - Date.now();
+    if (!userTask || userTask.endedAt !== undefined || !(waitFor > 0 && waitFor < 3_600_000)) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      this.followUpTimers.delete(userTaskId);
+      this.changesOfTheData += 1;
+      this.followUpListeners.forEach((listener) => listener(userTaskId, userTask.workflowModuleId));
+    }, waitFor);
+    timer.unref();
+    this.followUpTimers.set(userTaskId, timer);
   }
 
   private readonly workflowChangeListeners: WorkflowChangeListener[] = [];
@@ -94,6 +124,8 @@ export class SimulatorStore {
   // settings stay.
   forgetAllUserTasksAndCases() {
     this.changesOfTheData += 1;
+    this.followUpTimers.forEach((timer) => clearTimeout(timer));
+    this.followUpTimers.clear();
     this.userTasks.clear();
     this.workflows.clear();
     this.lastReportsOfUserTasks.clear();

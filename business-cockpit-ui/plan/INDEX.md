@@ -64,7 +64,7 @@ Started: 2026-12-20
 | S55  | A clerk opens the page of a case (1 of 2)                                   | done        | NAV-004, TF-013, WP-001, WP-003, WP-007, WP-008            | `sh plan/checks/S55.sh`  |
 | S56  | A clerk opens the page of a case (2 of 2)                                   | done        | WP-009, WP-010, WP-011, WP-012, WP-014, WP-015             | `sh plan/checks/S56.sh`  |
 | S57  | A clerk sees changes without a reload (1 of 4)                              | done        | TF-011, TF-037, LIVE-001, LIVE-002, LIVE-003, LIVE-004     | `sh plan/checks/S57.sh`  |
-| S58  | A clerk sees changes without a reload (2 of 4)                              | open        | LIVE-005, LIVE-006, LIVE-007, LIVE-010, LIVE-011, LIVE-012 | `sh plan/checks/S58.sh`  |
+| S58  | A clerk sees changes without a reload (2 of 4)                              | done        | LIVE-005, LIVE-006, LIVE-007, LIVE-010, LIVE-011, LIVE-012 | `sh plan/checks/S58.sh`  |
 | S59  | A clerk sees changes without a reload (3 of 4)                              | open        | LIVE-013, LIVE-014, LIVE-015, LIVE-016, LIVE-017, LIVE-018 | `sh plan/checks/S59.sh`  |
 | S60  | A clerk sees changes without a reload (4 of 4)                              | open        | LIVE-019, LIVE-020, LIVE-022, LIVE-023, LIVE-024           | `sh plan/checks/S60.sh`  |
 | S61  | A module adds pages, dialogs, buttons and charts of its own (1 of 2)        | open        | EXT-012, EXT-013, EXT-014, EXT-018, EXT-023, EXT-060       | `sh plan/checks/S61.sh`  |

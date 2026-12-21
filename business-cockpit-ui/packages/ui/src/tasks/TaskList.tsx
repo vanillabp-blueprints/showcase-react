@@ -8,12 +8,10 @@ import { CellText } from '../lists/cells/CellText';
 import { DateCell } from '../lists/cells/DateCell';
 import { NoteCell } from '../lists/cells/NoteCell';
 import { fixedTaskColumns, type FixedTaskColumnName } from '../lists/fixedColumns';
-import type { ChangeElsewhere, ListKind, PrimaryFilters, RowsOfTheList } from '../lists/listKind';
+import type { ListKind, PrimaryFilters, RowsOfTheList } from '../lists/listKind';
 import { RowList } from '../lists/RowList';
 import { stateOf } from '../lists/rowLook';
 import { canBeOpenedHere, UnknownUiUriType } from '../lists/UnknownUiUriType';
-import { isTheUsersOwnChange } from '../updates/changeByOthers';
-import { listenToUserTaskUpdates } from '../updates/updateStream';
 import { mayActOn } from './actionAvailability';
 import { useClaimThatAsksFirst } from './ConfirmClaimDialog';
 import { listenToTasksChangedInOtherTabs } from './taskChannel';
@@ -115,22 +113,6 @@ function ToolsOfATaskList({ selectedRows, actions, searchTools }: { selectedRows
   return <TaskTools selectedTasks={selectedRows} actions={actions} claim={actions.claim} searchTools={searchTools} />;
 }
 
-// A task changes elsewhere when the update stream names it, or when the user changed it in its own
-// tab. The second is read again at once, without waiting for the update stream, and it is the
-// user's own change. Whether a change of the stream is the user's own, its event says.
-function listenToChangedTasks(changed: (change: ChangeElsewhere) => void, currentUserId: string) {
-  const stopListeningToTheStream = listenToUserTaskUpdates(({ event }) => {
-    if (event.type !== 'RELOAD') {
-      changed({ id: event.id, isOwn: isTheUsersOwnChange(event, currentUserId) });
-    }
-  });
-  const stopListeningToTheTabs = listenToTasksChangedInOtherTabs((userTaskId) => changed({ id: userTaskId, isOwn: true }));
-  return () => {
-    stopListeningToTheStream();
-    stopListeningToTheTabs();
-  };
-}
-
 function userTaskKindOf(list: TaskListName): ListKind<UserTask, UserTaskRetrieveMode, FixedTaskColumnName, TaskListActions> {
   const api = tasklistOf[list];
   return {
@@ -156,7 +138,8 @@ function userTaskKindOf(list: TaskListName): ListKind<UserTask, UserTaskRetrieve
         .getUserTaskKwicResults({ query, initialTimestamp: startedAt, kwicRequest: { searchQueries } })
         .then((answer) => answer.result.map(({ item }) => item)),
     isUnread: (userTask) => !userTask.read,
-    listenToChanges: listenToChangedTasks,
+    updates: 'UserTask',
+    listenToOtherTabs: listenToTasksChangedInOtherTabs,
     useActions: useActionsOnTasks,
     Cell: TaskCell,
     Tools: ToolsOfATaskList,

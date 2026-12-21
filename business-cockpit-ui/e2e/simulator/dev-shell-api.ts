@@ -1,11 +1,14 @@
 // The paths of the dev shell simulator API that belong to the simulator alone: the choice of a
 // made-up user below `/dev-shell/user`, and what a test reads, resets or fills below
 // `/simulator-api`.
-// They follow `dev-shell-simulator-api.yaml` of the Business Cockpit. None needs a login.
+// They follow `dev-shell-simulator-api.yaml` of the Business Cockpit. None needs a login. The paths
+// below `/simulator-api/updates` are the simulator's own: they steer the update stream for the
+// tests of the live updates.
 
 import { reportBulkData } from './bulkData.ts';
 import { workflowModuleAsTheCockpitAnswersIt } from './gui-api.ts';
 import type { SimulatorStore } from './store.ts';
+import { endAllStreams, holdTheEventsBack, sendReload } from './update-stream.ts';
 import { testUserById, testUsers, type TestUser } from './users.ts';
 
 export const signOutUserId = '---';
@@ -80,6 +83,20 @@ export function answerDevShellRequest(
     }
     const [openUserTasks, closedUserTasks, openCases, closedCases] = numbers;
     reportBulkData(store, { openUserTasks, closedUserTasks, openCases, closedCases });
+    return { status: 204 };
+  }
+  // The update stream, for the tests of the live updates.
+  if (method === 'POST' && path === '/simulator-api/updates/reload') {
+    const kind = query.get('kind') === 'Workflow' ? 'Workflow' : 'UserTask';
+    sendReload(kind);
+    return { status: 204 };
+  }
+  if (method === 'POST' && path === '/simulator-api/updates/end') {
+    endAllStreams();
+    return { status: 204 };
+  }
+  if (method === 'POST' && path === '/simulator-api/updates/hold-back') {
+    holdTheEventsBack(query.get('holdBack') !== 'false');
     return { status: 204 };
   }
   const reportedUserTaskId = /^\/simulator-api\/usertask\/([^/]+)\/report$/.exec(path)?.[1];

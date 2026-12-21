@@ -110,11 +110,13 @@ function userTaskIsVisible(userTask: StoredUserTask, userId: string, groups: Set
 }
 
 // `now` is the start timestamp of the list. A task that ended after it still comes along in the
-// lists of open tasks, so the list does not move under the reader.
+// lists of open tasks, so the list does not move under the reader. The follow-up date is compared
+// with the current time, as the cockpit does: a task whose date has come belongs to the open tasks
+// at once, and the `FOLLOWUP` event tells the lists to ask for it.
 function userTaskMatchesMode(userTask: StoredUserTask, mode: UserTaskRetrieveMode, now: string) {
   const hasEnded = userTask.endedAt !== undefined;
   const hasEndedBeforeTheStart = hasEnded && userTask.endedAt! <= now;
-  const waitsForFollowUp = userTask.followUpDate !== undefined && userTask.followUpDate > now;
+  const waitsForFollowUp = userTask.followUpDate !== undefined && Date.parse(userTask.followUpDate) > Date.now();
   switch (mode) {
     case 'All': return true;
     case 'OpenTasksWithFollowUp': return !hasEndedBeforeTheStart;

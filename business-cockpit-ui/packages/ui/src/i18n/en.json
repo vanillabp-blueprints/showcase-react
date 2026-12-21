@@ -63,6 +63,7 @@
   "legend.sample": "Abc",
   "legend.suspended": "Suspended",
   "legend.title": "Legend",
+  "lists.acknowledge": "Acknowledge changes",
   "lists.allTasks": "All tasks",
   "lists.capNotice": "Only the first {limit} entries in the current sort order are listed. Please narrow down the list with more criteria.",
   "lists.cases": "Cases",

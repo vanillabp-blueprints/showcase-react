@@ -10,7 +10,7 @@ import { answerDevShellRequest, type DevShellAnswer } from './dev-shell-api.ts';
 import { answerGuiApiRequest, guiApiBasePath, officialGuiApiBasePath } from './gui-api.ts';
 import { answerModuleFileRequest, modulePathPrefix } from './module-files.ts';
 import { SimulatorStore } from './store.ts';
-import { openUpdateStream, sendUserTaskChange, sendWorkflowChange } from './update-stream.ts';
+import { openUpdateStream, sendFollowUp, sendUserTaskChange, sendWorkflowChange } from './update-stream.ts';
 import { testUserById, testUsers } from './users.ts';
 
 export const simulatorPort = Number(process.env.BC_SIMULATOR_PORT ?? 8079);
@@ -19,6 +19,7 @@ const devServer = { host: '127.0.0.1', port: Number(process.env.BC_DEV_SERVER_PO
 const store = new SimulatorStore();
 store.listenToUserTaskChanges(sendUserTaskChange);
 store.listenToWorkflowChanges(sendWorkflowChange);
+store.listenToFollowUps(sendFollowUp);
 
 // The login cookie names the user signed in. The tests and the dev shells set it with
 // `POST /dev-shell/user/{userId}`.

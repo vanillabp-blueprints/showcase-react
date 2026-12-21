@@ -4,6 +4,7 @@ import type { Column } from '@acme/bc-module-kit';
 import { textInLanguage, useLanguage, useTexts } from '../i18n/i18n';
 import { useModuleHost } from '../modules/moduleHost';
 import { ActionToast } from '../tasks/ActionToast';
+import { AcknowledgeButton } from './AcknowledgeButton';
 import { CandidatesHeading, widthOfTheCandidatesColumn } from './cells/CandidatesCell';
 import { CellText } from './cells/CellText';
 import { ModuleCell } from './cells/ModuleCell';
@@ -387,6 +388,7 @@ export function RowList<Row extends RowOfAList, Mode extends string, ColumnName 
         primaryFilter={
           <PrimaryFilter filters={kind.primaryFilters} chosen={primaryFilter} counts={counts} choose={choosePrimaryFilter} mouseOver={mouseOver} />
         }
+        acknowledge={<AcknowledgeButton pageWindow={rows.pageWindow} />}
       />
       <ListError attempt={failedLoads} />
       <ActionToast message={toast} close={closeToast} />

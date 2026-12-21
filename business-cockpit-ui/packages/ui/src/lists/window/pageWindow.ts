@@ -55,21 +55,67 @@ export interface WindowSummary {
   failedLoads: number;
 }
 
+// A row the server no longer returns. It stays in the list, marked as removed, but it is no row of
+// the server: the pages hold only rows of the server, numbered as the server numbers them. So a page
+// loaded later by scrolling lands at its right place, however many removed rows stand above it.
+interface RemovedRow<Row> {
+  row: Row;
+  // The number of rows of the server above it, in the whole list.
+  rowsOfTheServerAbove: number;
+  // The page of the window it belongs to. It goes when this page leaves the window.
+  page: number;
+}
+
+// A removed row at the place the list draws it.
+export interface DrawnRemovedRow<Row> {
+  index: number;
+  row: Row;
+  rowsOfTheServerAbove: number;
+}
+
 // What the rows draw from. It holds the pages of the window only, never a slot per entry of the
 // list.
 export interface WindowContent<Row> extends WindowSummary {
+  pageSize: number;
+  // The rows of the server, by the number of their page on the server.
   pages: ReadonlyMap<number, readonly Row[]>;
+  // The removed rows, by the index the list draws them at, in their order.
+  removedRows: ReadonlyArray<DrawnRemovedRow<Row>>;
   // What the markers of the rows are made of.
   changes: ChangesSinceTheStart;
 }
 
-export function rowAt<Row>(content: WindowContent<Row>, index: number, pageSize = PAGE_SIZE): Row | undefined {
-  return content.pages.get(Math.floor(index / pageSize))?.[index % pageSize];
+// The row the list draws at `index`: a removed row, or else a row of the server, whose index on
+// the server is smaller by the removed rows above it.
+export function rowAt<Row>(content: WindowContent<Row>, index: number): Row | undefined {
+  let removedAbove = 0;
+  for (const removed of content.removedRows) {
+    if (removed.index === index) return removed.row;
+    if (removed.index > index) break;
+    removedAbove += 1;
+  }
+  const indexOnTheServer = index - removedAbove;
+  return content.pages.get(Math.floor(indexOnTheServer / content.pageSize))?.[indexOnTheServer % content.pageSize];
 }
 
-// The rows of the window, in their order.
+// The rows of the window, in the order the list draws them.
 export function rowsOf<Row>(content: WindowContent<Row>): Row[] {
-  return [...content.pages.entries()].sort(([first], [second]) => first - second).flatMap(([, rows]) => rows);
+  const rows: Row[] = [];
+  let nextRemoved = 0;
+  const takeTheRemovedRowsAbove = (indexOnTheServer: number) => {
+    while (nextRemoved < content.removedRows.length && content.removedRows[nextRemoved].rowsOfTheServerAbove <= indexOnTheServer) {
+      rows.push(content.removedRows[nextRemoved].row);
+      nextRemoved += 1;
+    }
+  };
+  for (const [pageNumber, rowsOfThePage] of [...content.pages.entries()].sort(([first], [second]) => first - second)) {
+    rowsOfThePage.forEach((row, indexInThePage) => {
+      takeTheRemovedRowsAbove(pageNumber * content.pageSize + indexInThePage);
+      rows.push(row);
+    });
+  }
+  takeTheRemovedRowsAbove(Number.POSITIVE_INFINITY);
+  return rows;
 }
 
 const defaultPause = 100;
@@ -95,10 +141,16 @@ export class PageWindow<Row> {
   private isFirstLoadRunning = true;
   private failedLoads = 0;
   private changedByOthers: ReadonlySet<string> = new Set();
-  private removed: ReadonlySet<string> = new Set();
+  // In the order the list draws them.
+  private removedRows: Array<RemovedRow<Row>> = [];
   // The rows named by the update stream since the window last read itself again, each with whether
   // every change of it was the user's own.
   private changedSinceTheLastRead = new Map<string, boolean>();
+  // A `RELOAD` of the update stream came: every row of the window is read again in full.
+  private isAReloadWanted = false;
+  // The user acknowledged the changes: the window starts again with a new start timestamp.
+  private isAnAcknowledgeWanted = false;
+  // Only one read of the window runs at a time. What comes meanwhile goes into the next read.
   private isReadingAgain = false;
   private readonly scrollSettle: ScrollSettle;
   // Answers to requests of an earlier opening are thrown away.
@@ -132,11 +184,6 @@ export class PageWindow<Row> {
 
   getSummary = () => this.summary;
 
-  // Tells whether a row is in the window, for example to read it again after a change.
-  holds(isTheRow: (row: Row) => boolean) {
-    return [...this.pages.values()].some((rows) => rows.some(isTheRow));
-  }
-
   // Starts the list from the top: the first page loads at once.
   open() {
     this.close();
@@ -156,28 +203,42 @@ export class PageWindow<Row> {
     this.totalElements = undefined;
     this.startedAt = undefined;
     this.isFirstLoadRunning = false;
-    this.changedByOthers = new Set();
-    this.removed = new Set();
-    this.changedSinceTheLastRead = new Map();
-    this.isReadingAgain = false;
+    this.forgetTheChanges();
     this.publish();
   }
 
   // Rows changed elsewhere, as the update stream named them: the window reads its rows again. A
-  // change that was not the user's own marks the row as changed. Changes that come while the window
-  // reads go into the next read.
+  // change that was not the user's own marks the row as changed.
   readAgain(changes: ChangeElsewhere[]) {
     for (const { id, isOwn } of changes) {
       this.changedSinceTheLastRead.set(id, (this.changedSinceTheLastRead.get(id) ?? true) && isOwn);
     }
-    if (!this.isReadingAgain && this.startedAt !== undefined) {
-      void this.readTheWindowAgain();
+    this.readAgainWhenNoReadRuns();
+  }
+
+  // A `RELOAD` of the update stream: the window reads all its rows again, with the same start
+  // timestamp, filters and sort. So the markers and the ended rows stay.
+  reload() {
+    this.isAReloadWanted = true;
+    this.readAgainWhenNoReadRuns();
+  }
+
+  // The user acknowledges the changes: the window reads its pages again with a new start timestamp.
+  // That drops the markers, the removed rows, and the ended rows a list of open rows still showed.
+  // While another read runs, it waits for that read.
+  acknowledge() {
+    this.isAnAcknowledgeWanted = true;
+    if (!this.isReadingAgain) {
+      void this.readAgainWithANewTimestamp();
     }
   }
 
   // The list drew the rows from `firstRow` to `lastRow`, after a scroll or a change of its height.
-  drawnRangeChanged(firstRow: number, lastRow: number) {
-    const firstDrawnPage = Math.floor(Math.max(0, firstRow) / this.pageSize);
+  // The removed rows above are no rows of the server, so they do not count for its pages.
+  drawnRangeChanged(firstDrawnRow: number, lastDrawnRow: number) {
+    const firstRow = this.indexOnTheServer(Math.max(0, firstDrawnRow));
+    const lastRow = this.indexOnTheServer(Math.max(firstDrawnRow, lastDrawnRow));
+    const firstDrawnPage = Math.floor(firstRow / this.pageSize);
     const lastDrawnPage = Math.min(Math.floor(Math.max(firstRow, lastRow) / this.pageSize), this.lastPage());
     const drawnPages = numbersFrom(firstDrawnPage, lastDrawnPage);
     // A range next to the window, as after a turn of the mouse wheel, loads at once, so no
@@ -205,29 +266,102 @@ export class PageWindow<Row> {
       anyChanged ||= hasAChange;
       pages.set(pageNumber, hasAChange ? rows.map((row) => (isChanged(row) ? change(row) : row)) : rows);
     }
+    this.removedRows = this.removedRows.map((removed) => {
+      if (!isChanged(removed.row)) return removed;
+      anyChanged = true;
+      return { ...removed, row: change(removed.row) };
+    });
     if (anyChanged) {
       this.pages = pages;
       this.publish();
     }
   }
 
-  // Reads the rows of the window again, and only these. A window at the top of the list asks with the
-  // second form for as many rows as it holds, plus one page, and leaves out the ids of the changed
-  // rows, so exactly these come in full. A window further down reads its pages again. The order of
-  // the answer counts: a new row stands where the sort puts it. A row the server no longer returns
-  // stays in place and is marked as removed.
-  private async readTheWindowAgain() {
-    const changed = this.changedSinceTheLastRead;
-    this.changedSinceTheLastRead = new Map();
-    const pageNumbers = [...this.pages.keys()].sort((first, second) => first - second);
+  private async readAgainWithANewTimestamp() {
+    this.isAnAcknowledgeWanted = false;
+    const pageNumbers = this.pageNumbersOfTheWindow();
     if (pageNumbers.length === 0) {
       return;
     }
     this.isReadingAgain = true;
     const opening = this.opening;
-    const rowsBefore = pageNumbers.flatMap((pageNumber) => this.pages.get(pageNumber)!);
     try {
-      const { rows, totalElements } = await this.askForTheRowsOfTheWindow(pageNumbers, rowsBefore, changed);
+      const first = await this.askForAPage(pageNumbers[0], undefined);
+      const others = await Promise.all(pageNumbers.slice(1).map((pageNumber) => this.askForAPage(pageNumber, first.serverTimestamp)));
+      if (opening !== this.opening) {
+        return;
+      }
+      this.changedByOthers = new Set();
+      this.removedRows = [];
+      this.startedAt = first.serverTimestamp;
+      const answers = [first, ...others];
+      this.totalElements = answers[answers.length - 1].totalElements;
+      const pages = new Map<number, readonly Row[]>();
+      pageNumbers.forEach((pageNumber, index) => {
+        const rows = this.rowsBelowTheLimit(pageNumber, answers[index].rows);
+        if (rows.length > 0) pages.set(pageNumber, rows);
+      });
+      this.pages = pages;
+      this.publish();
+    } catch (error) {
+      if (opening === this.opening) {
+        console.warn('The list could not be loaded again with a new start timestamp.', error);
+      }
+    } finally {
+      this.whenTheReadIsOver(opening);
+    }
+  }
+
+  private forgetTheChanges() {
+    this.changedByOthers = new Set();
+    this.removedRows = [];
+    this.changedSinceTheLastRead = new Map();
+    this.isAReloadWanted = false;
+    this.isAnAcknowledgeWanted = false;
+    this.isReadingAgain = false;
+  }
+
+  private readAgainWhenNoReadRuns() {
+    if (!this.isReadingAgain && this.startedAt !== undefined) {
+      void this.readTheWindowAgain();
+    }
+  }
+
+  private whenTheReadIsOver(opening: number) {
+    if (opening !== this.opening) {
+      return;
+    }
+    this.isReadingAgain = false;
+    if (this.isAnAcknowledgeWanted) {
+      void this.readAgainWithANewTimestamp();
+    } else if (this.changedSinceTheLastRead.size > 0 || this.isAReloadWanted) {
+      void this.readTheWindowAgain();
+    }
+  }
+
+  private pageNumbersOfTheWindow() {
+    return [...this.pages.keys()].sort((first, second) => first - second);
+  }
+
+  // Reads the rows of the window again, and only these. A window at the top of the list asks with the
+  // second form for as many rows as it holds, plus one page, and leaves out the ids of the changed
+  // rows, so exactly these come in full. A window further down, and every window after a `RELOAD`,
+  // reads its pages again. The order of the answer counts: a new row stands where the sort puts it.
+  // A row the server no longer returns stays in place and is marked as removed.
+  private async readTheWindowAgain() {
+    const changed = this.changedSinceTheLastRead;
+    const isAReload = this.isAReloadWanted;
+    this.changedSinceTheLastRead = new Map();
+    this.isAReloadWanted = false;
+    const pageNumbers = this.pageNumbersOfTheWindow();
+    if (pageNumbers.length === 0) {
+      return;
+    }
+    this.isReadingAgain = true;
+    const opening = this.opening;
+    const rowsBefore = rowsOf(this.content);
+    try {
+      const { rows, totalElements } = await this.askForTheRowsOfTheWindow(pageNumbers, rowsBefore, changed, isAReload);
       if (opening !== this.opening) {
         return;
       }
@@ -242,18 +376,13 @@ export class PageWindow<Row> {
         console.warn('The rows of a list could not be read again after a change.', error);
       }
     } finally {
-      if (opening === this.opening) {
-        this.isReadingAgain = false;
-        if (this.changedSinceTheLastRead.size > 0) {
-          void this.readTheWindowAgain();
-        }
-      }
+      this.whenTheReadIsOver(opening);
     }
   }
 
-  private async askForTheRowsOfTheWindow(pageNumbers: number[], rowsBefore: Row[], changed: ReadonlyMap<string, boolean>) {
-    if (pageNumbers[0] === 0 && this.askForTheTop) {
-      const rowsOfTheServer = rowsBefore.filter((row) => !this.removed.has(idOf(row)));
+  private async askForTheRowsOfTheWindow(pageNumbers: number[], rowsBefore: Row[], changed: ReadonlyMap<string, boolean>, isAReload: boolean) {
+    if (pageNumbers[0] === 0 && this.askForTheTop && !isAReload) {
+      const rowsOfTheServer = rowsBefore.filter((row) => !this.isRemoved(idOf(row)));
       const knownIds = rowsOfTheServer.map(idOf).filter((id) => !changed.has(id));
       const answer = await this.askForTheTop(rowsOfTheServer.length + this.pageSize, knownIds, this.startedAt);
       const knownRows = new Map(rowsBefore.map((row) => [idOf(row), row]));
@@ -264,48 +393,66 @@ export class PageWindow<Row> {
   }
 
   // Puts the rows read again into the pages of the window, from its first page on. A row of the
-  // window the answer no longer holds keeps its place behind the row that stood before it.
+  // window the answer no longer holds stays behind the row that stood before it, as a removed row.
   private takeTheRowsReadAgain(firstPage: number, numberOfPages: number, rowsOfTheServer: Row[], rowsBefore: Row[]) {
-    const returned = new Set(rowsOfTheServer.map(idOf));
-    const rows = [...rowsOfTheServer];
-    const removedNow: string[] = [];
+    const firstIndex = firstPage * this.pageSize;
+    const indexInTheAnswer = new Map(rowsOfTheServer.map((row, index) => [idOf(row), index]));
+    const removedRows: Array<RemovedRow<Row>> = [];
     rowsBefore.forEach((row, index) => {
-      if (returned.has(idOf(row))) return;
-      removedNow.push(idOf(row));
-      const idsNow = rows.map(idOf);
-      const idBefore = rowsBefore.slice(0, index).map(idOf).reverse().find((id) => idsNow.includes(id));
-      rows.splice(idBefore === undefined ? 0 : idsNow.indexOf(idBefore) + 1, 0, row);
+      if (indexInTheAnswer.has(idOf(row))) return;
+      const rowBefore = rowsBefore
+        .slice(0, index)
+        .reverse()
+        .find((earlier) => indexInTheAnswer.has(idOf(earlier)));
+      const indexOfTheRowBefore = rowBefore === undefined ? undefined : firstIndex + indexInTheAnswer.get(idOf(rowBefore))!;
+      removedRows.push({
+        row,
+        rowsOfTheServerAbove: indexOfTheRowBefore === undefined ? firstIndex : indexOfTheRowBefore + 1,
+        page: indexOfTheRowBefore === undefined ? firstPage : Math.floor(indexOfTheRowBefore / this.pageSize),
+      });
     });
-    if (removedNow.some((id) => !this.removed.has(id))) {
-      this.removed = new Set([...this.removed, ...removedNow]);
-    }
-    // New rows and kept rows may fill more pages than the window had. Every full page stays, and the
-    // window wants it. A part of a page stays only at the end of the list; elsewhere its page loads
-    // in full when the user scrolls to it.
-    const reachesTheEnd = firstPage * this.pageSize + rows.length >= this.numberOfRows();
+    // New rows may fill more pages than the window had. Every full page stays, and the window wants
+    // it. A part of a page stays only at the end of the list; elsewhere its page loads in full when
+    // the user scrolls to it.
+    const reachesTheEnd = firstIndex + rowsOfTheServer.length >= Math.min(this.totalElements ?? 0, this.maxListEntries);
     const pages = new Map<number, readonly Row[]>();
-    for (let page = 0; page * this.pageSize < rows.length; page += 1) {
-      const rowsOfThePage = rows.slice(page * this.pageSize, (page + 1) * this.pageSize);
+    for (let page = 0; page * this.pageSize < rowsOfTheServer.length; page += 1) {
+      const rowsOfThePage = rowsOfTheServer.slice(page * this.pageSize, (page + 1) * this.pageSize);
       if (page < numberOfPages || rowsOfThePage.length === this.pageSize || reachesTheEnd) {
-        pages.set(firstPage + page, rowsOfThePage);
+        pages.set(firstPage + page, this.rowsBelowTheLimit(firstPage + page, rowsOfThePage));
         this.wantedPages.add(firstPage + page);
       }
     }
     this.pages = pages;
+    // A stable sort keeps removed rows with the same place in the order they had.
+    this.removedRows = removedRows.filter(({ page }) => pages.has(page)).sort((first, second) => first.rowsOfTheServerAbove - second.rowsOfTheServerAbove);
     this.publish();
+  }
+
+  private isRemoved(id: string) {
+    return this.removedRows.some(({ row }) => idOf(row) === id);
+  }
+
+  // The index on the server of the row the list draws at `index`. A removed row there counts as
+  // the row of the server after it.
+  private indexOnTheServer(index: number) {
+    let removedAbove = 0;
+    this.removedRows.forEach(({ rowsOfTheServerAbove }, order) => {
+      if (rowsOfTheServerAbove + order < index) removedAbove += 1;
+    });
+    return index - removedAbove;
   }
 
   private lastPage() {
     if (this.totalElements === undefined) {
       return 0;
     }
-    const length = this.numberOfRows();
+    const length = this.numberOfRowsOfTheServer();
     return length === 0 ? 0 : Math.floor((length - 1) / this.pageSize);
   }
 
-  // The rows marked as removed stay in the list, so they count as well.
-  private numberOfRows() {
-    return Math.min(this.totalElements ?? 0, this.maxListEntries) + this.removed.size;
+  private numberOfRowsOfTheServer() {
+    return Math.min(this.totalElements ?? 0, this.maxListEntries);
   }
 
   private keyOf(pageNumber: number) {
@@ -324,11 +471,8 @@ export class PageWindow<Row> {
     const pages = new Map(this.pages);
     dropped.forEach((pageNumber) => pages.delete(pageNumber));
     this.pages = pages;
-    // A row marked as removed goes when its page leaves the window.
-    const removedInTheWindow = [...this.removed].filter((id) => this.holds((row) => idOf(row) === id));
-    if (removedInTheWindow.length < this.removed.size) {
-      this.removed = new Set(removedInTheWindow);
-    }
+    // A removed row goes when its page leaves the window.
+    this.removedRows = this.removedRows.filter(({ page }) => pages.has(page));
     this.publish();
   }
 
@@ -379,34 +523,44 @@ export class PageWindow<Row> {
     );
   }
 
-  // Keeps a page that is still wanted. The page that crosses the limit of the list is cut at the
-  // limit. The answer starts no other request; only pages that waited for the start timestamp go
-  // out now.
+  // The page that crosses the limit of the list is cut at the limit.
+  private rowsBelowTheLimit(pageNumber: number, rows: readonly Row[]) {
+    return rows.slice(0, Math.max(0, this.maxListEntries - pageNumber * this.pageSize));
+  }
+
+  // Keeps a page that is still wanted. The answer starts no other request; only pages that waited
+  // for the start timestamp go out now. A row of the page that the window kept as removed was not
+  // removed after all, only moved by a change of its sorted value. So it shows at its new place.
   private takeThePage(pageNumber: number, answer: AnsweredPage<Row>) {
     this.startedAt ??= answer.serverTimestamp;
     this.totalElements = answer.totalElements;
     this.isFirstLoadRunning = false;
     if (this.wantedPages.has(pageNumber)) {
-      const rowsBelowTheLimit = Math.max(0, this.maxListEntries - pageNumber * this.pageSize);
       const pages = new Map(this.pages);
-      pages.set(pageNumber, answer.rows.slice(0, rowsBelowTheLimit));
+      const rows = this.rowsBelowTheLimit(pageNumber, answer.rows);
+      pages.set(pageNumber, rows);
       this.pages = pages;
+      const idsOfThePage = new Set(rows.map(idOf));
+      this.removedRows = this.removedRows.filter(({ row }) => !idsOfThePage.has(idOf(row)));
     }
     this.publish();
     this.askForTheQueuedPages();
   }
 
   private contentNow(): WindowContent<Row> {
-    const length = this.numberOfRows();
+    const removedRows = this.removedRows.map(({ row, rowsOfTheServerAbove }, order) => ({ row, rowsOfTheServerAbove, index: rowsOfTheServerAbove + order }));
     return {
+      pageSize: this.pageSize,
       pages: this.pages,
+      removedRows,
       totalElements: this.totalElements,
-      length,
+      // The removed rows stay in the list, so they count as rows as well.
+      length: this.numberOfRowsOfTheServer() + removedRows.length,
       isCapped: (this.totalElements ?? 0) > this.maxListEntries,
       startedAt: this.startedAt,
       isFirstLoadRunning: this.isFirstLoadRunning,
       failedLoads: this.failedLoads,
-      changes: { startedAt: this.startedAt, changedByOthers: this.changedByOthers, removed: this.removed },
+      changes: { startedAt: this.startedAt, changedByOthers: this.changedByOthers, removed: new Set(removedRows.map(({ row }) => idOf(row))) },
     };
   }
 

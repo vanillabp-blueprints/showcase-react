@@ -3,8 +3,9 @@ import type { ReactNode } from 'react';
 import { Legend } from './Legend';
 
 // The footer of a list. It stands below the rows, does not scroll with them and stays in sight:
-// the primary filters on the left and the legend of the looks of a row on the right.
-export function StatusLine({ primaryFilter }: { primaryFilter: ReactNode }) {
+// the primary filters on the left, and on the right the button that acknowledges the changes and the
+// legend of the looks of a row.
+export function StatusLine({ primaryFilter, acknowledge }: { primaryFilter: ReactNode; acknowledge: ReactNode }) {
   return (
     <Box
       component="footer"
@@ -22,7 +23,10 @@ export function StatusLine({ primaryFilter }: { primaryFilter: ReactNode }) {
       }}
     >
       {primaryFilter}
-      <Legend />
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+        {acknowledge}
+        <Legend />
+      </Box>
     </Box>
   );
 }

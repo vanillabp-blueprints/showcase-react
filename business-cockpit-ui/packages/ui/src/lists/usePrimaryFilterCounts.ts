@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SearchQuery } from '../api/generated/official-gui-api';
+import { listenToDeliveriesOf } from '../updates/updateStream';
 import type { CountFilter, ListKind, RowOfAList } from './listKind';
 import type { PrimaryFilterCounts } from './PrimaryFilter';
 
 // What the counts need of the kind of the rows.
-type KindOfTheCounts<Mode extends string> = Pick<ListKind<RowOfAList, Mode, string, unknown>, 'count' | 'primaryFilters'>;
+type KindOfTheCounts<Mode extends string> = Pick<ListKind<RowOfAList, Mode, string, unknown>, 'count' | 'primaryFilters' | 'updates'>;
 
 // The counts next to the primary filters of a list. The count of the chosen filter comes with its
-// page. The other filters ask the count endpoint of the list, in one request, when the list opens
-// and when the user comes back to the tab. The count of a filter that is counted on mouse-over, the
+// page, also when the page is read again after a change. The other filters ask the count endpoint
+// of the list, in one request, when the list opens, once for each delivery of the update stream for
+// the kind of the list, and when the user comes back to the tab. The count of a filter that is counted on mouse-over, the
 // closed tasks, is asked only while the mouse is over its button, and forgotten when it leaves.
 // Every count takes the searches of the list, so it counts what the list would show.
 export function usePrimaryFilterCounts<Mode extends string>(
@@ -17,7 +19,7 @@ export function usePrimaryFilterCounts<Mode extends string>(
   searchQueries: SearchQuery[],
   totalOfTheChosen?: number,
 ) {
-  const { count, primaryFilters } = kind;
+  const { count, primaryFilters, updates } = kind;
   const onMouseOver = primaryFilters.countedOnMouseOver;
   // A new array with the same searches must not count again.
   const searchesAsText = JSON.stringify(searchQueries);
@@ -47,6 +49,8 @@ export function usePrimaryFilterCounts<Mode extends string>(
   }, [count, primaryFilters, onMouseOver, chosen, filtersOf]);
 
   useEffect(askTheOtherCounts, [askTheOtherCounts]);
+
+  useEffect(() => listenToDeliveriesOf(updates, askTheOtherCounts), [updates, askTheOtherCounts]);
 
   useEffect(() => {
     const askWhenTheTabIsVisibleAgain = () => {

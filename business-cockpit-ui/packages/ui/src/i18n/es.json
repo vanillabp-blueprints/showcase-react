@@ -63,6 +63,7 @@
   "legend.sample": "Abc",
   "legend.suspended": "Suspendida",
   "legend.title": "Leyenda",
+  "lists.acknowledge": "Confirmar los cambios",
   "lists.allTasks": "Todas las tareas",
   "lists.capNotice": "Solo se muestran las primeras {limit} entradas en el orden actual. Acote la lista con más criterios.",
   "lists.cases": "Casos",

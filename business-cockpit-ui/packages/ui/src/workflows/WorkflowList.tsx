@@ -113,10 +113,6 @@ function ToolsOfTheCaseList({ selectedRows, actions, searchTools }: { selectedRo
   );
 }
 
-// The updates of cases come with the live updates of the lists. Until then a case row changes only
-// by the user's own actions.
-const listenToChangedCases = () => () => {};
-
 // The kind case of the one list component. It names the endpoints below `/workflow`, the fixed
 // columns and primary filters of the case list, and its actions. A case has no read marker.
 const caseKind: ListKind<Workflow, WorkflowRetrieveMode, FixedCaseColumnName, CaseActions> = {
@@ -138,7 +134,8 @@ const caseKind: ListKind<Workflow, WorkflowRetrieveMode, FixedCaseColumnName, Ca
       .getKwicResults({ query, initialTimestamp: startedAt, kwicRequest: { searchQueries } })
       .then((answer) => answer.result.map(({ item }) => item)),
   isUnread: () => false,
-  listenToChanges: listenToChangedCases,
+  // The case list reads its pages again after a change, without the second form of the query.
+  updates: 'Workflow',
   useActions: useActionsOnCases,
   Cell: CaseCell,
   Tools: ToolsOfTheCaseList,
