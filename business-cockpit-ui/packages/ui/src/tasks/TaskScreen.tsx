@@ -14,9 +14,11 @@ import { canBeOpenedHere } from '../lists/UnknownUiUriType';
 import { visuallyHidden } from '../lists/visuallyHidden';
 import { ModulePart } from '../modules/ModulePart';
 import { useModuleHost } from '../modules/moduleHost';
+import { useCurrentUser } from '../shell/currentUser';
 import { useDocumentTitle } from '../useDocumentTitle';
 import { ActionToast } from './ActionToast';
 import { useClaimThatAsksFirst } from './ConfirmClaimDialog';
+import { guardTheInput, mayLoseInput } from './leaveGuard';
 import { useTaskActions, type ChangeOfARow } from './taskActions';
 import { tellTheListsThatTheTaskChanged } from './taskChannel';
 import { frameOfThePageAreas, pageThatFillsTheRoom } from './TaskFrame';
@@ -62,6 +64,17 @@ function useTaskMarkedAsRead(userTaskId: string | undefined) {
   return { load, change, tryAgain };
 }
 
+// Warns on closing the tab while the user may lose input on this task, and follows each change of
+// the task: an action that gives the task away ends the warning at once.
+function useInputGuardedWhileItMayBeLost(userTask: UserTask | undefined) {
+  const currentUser = useCurrentUser();
+  const mayInputBeLost = userTask !== undefined && mayLoseInput(userTask, currentUser);
+  useEffect(() => {
+    guardTheInput(mayInputBeLost);
+    return () => guardTheInput(false);
+  }, [mayInputBeLost]);
+}
+
 // The page of one user task. It loads the task, marks it as read and lets the module host draw the
 // form of the task's module. Only the module of the task is asked. The actions on the task sit in
 // the application header; the page has no header or footer of its own. A task of a type this
@@ -89,6 +102,7 @@ export function TaskScreen() {
   const userTask = load.state === 'loaded' ? load.userTask : undefined;
   const taskAsLoaded = load.state === 'loaded' ? load.taskAsLoaded : undefined;
   useHeaderInTheLookOf(userTask && stateOf(userTask));
+  useInputGuardedWhileItMayBeLost(userTask);
   const args = useMemo(() => [taskAsLoaded], [taskAsLoaded]);
   const properties = useMemo(() => ({ userTask: taskAsLoaded }), [taskAsLoaded]);
   const partsOf = useCallback(

@@ -5,9 +5,7 @@ import type { UserTask } from '../api/generated/official-gui-api';
 import { lookOfTheTitle, type RowState } from '../lists/rowLook';
 import { pathOf } from '../screens';
 import { useModuleHost } from '../modules/moduleHost';
-
-// The name the task tab looks for when it goes back to the list and has no other way to find it.
-const nameOfTheListTab = 'bc-list';
+import { openTaskInATabOfItsOwn } from './openTaskTab';
 
 function isAPlainClick(event: MouseEvent) {
   return event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
@@ -15,7 +13,7 @@ function isAPlainClick(event: MouseEvent) {
 
 // The title of a task. It is a real link, so "open in new tab" works. A plain click opens the task
 // in a tab of its own (`Q-OWN-WINDOW`) and keeps this tab as its opener, so the task tab can come
-// back to the list. That is why the tab opens without `noopener`.
+// back to the list.
 //
 // A task of the type `EXTERNAL` has a page of its module's own. Its title opens that address in a
 // tab of its own, as a plain link does, and the list stays.
@@ -38,8 +36,7 @@ function TitleOfATaskPage({ userTaskId, title, state }: { userTaskId: string; ti
       return;
     }
     event.preventDefault();
-    window.name = nameOfTheListTab;
-    window.open(taskPath);
+    openTaskInATabOfItsOwn(taskPath);
   };
   return (
     <Link href={taskPath} onClick={openInATabOfItsOwn} underline="hover" sx={lookOfTheTitle(state)}>

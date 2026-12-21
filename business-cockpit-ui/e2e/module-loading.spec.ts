@@ -987,7 +987,7 @@ const userTaskOnTheServer = async (page: Page, userTaskId: string) =>
 const assigneeOf = async (page: Page, userTaskId: string) => (await userTaskOnTheServer(page, userTaskId)).assignee?.id;
 const candidatesOf = async (page: Page, userTaskId: string) => ((await userTaskOnTheServer(page, userTaskId)).candidateUsers ?? []).map(({ id }) => id);
 
-test('EXT-055 the host answers every action of the minimum set', async ({ page }) => {
+test('EXT-055 the host answers every action of the minimum set', async ({ page, context }) => {
   const errors = errorsOf(page);
   const { userTaskId, workflowId } = await openTaskInACase(page, 'Minimum set');
 
@@ -1030,12 +1030,13 @@ test('EXT-055 the host answers every action of the minimum set', async ({ page }
   await expect(page.getByTestId('module-dialog')).toHaveCount(0);
   await expect(page.getByTestId('opinion')).toHaveText('none');
 
-  // The three moves to another screen come last, as each leaves the page of the task.
+  // The moves to another screen come last, as each leaves the page of the task.
   const other = await reportTaskOf(page, reactModule, 'Another task');
-  await answeredWithOk(page, 'userTask.open', { userTaskId: other });
-  await expect(page).toHaveURL(new RegExp(`/tasks/${other}$`));
-  await expect(page.getByTestId('task-title')).toHaveText('Another task');
-  await page.goto(`/tasks/${userTaskId}`);
+  // A part opens a task as the title of a task does: in a tab of its own, and this tab stays.
+  const [taskTab] = await Promise.all([context.waitForEvent('page'), answeredWithOk(page, 'userTask.open', { userTaskId: other })]);
+  await expect(taskTab).toHaveURL(new RegExp(`/tasks/${other}$`));
+  await expect(taskTab.getByTestId('task-title')).toHaveText('Another task');
+  await taskTab.close();
   await expect(page.getByTestId('task-title')).toHaveText('Minimum set');
   await answeredWithOk(page, 'userTask.navigateToWorkflow', { userTaskId });
   await expect(page).toHaveURL(new RegExp(`/workflows/${workflowId}$`));

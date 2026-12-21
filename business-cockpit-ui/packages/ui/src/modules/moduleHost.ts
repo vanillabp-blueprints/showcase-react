@@ -8,6 +8,7 @@ import { OfficialTasklistApi, OfficialWorkflowlistApi, OfficialWorkflowModulesAp
 import { GuiApiError } from '../api/client';
 import type { User } from '../api/generated/official-gui-api';
 import { pathOf } from '../screens';
+import { openTaskInATabOfItsOwn } from '../tasks/openTaskTab';
 import { cockpitSurface, type NotificationLevel } from './cockpitSurface';
 
 const tasklist = new OfficialTasklistApi();
@@ -61,7 +62,8 @@ const actionsOnUserTasks: Record<string, ActionHandler> = {
   [ACTIONS.USER_TASK_UNASSIGN]: async (args) => {
     await refusedWithItsStatus(() => tasklist.assignTask({ userTaskId: userTaskIdOf(args), userId: String(args.userId), unassign: true }));
   },
-  [ACTIONS.USER_TASK_OPEN]: (args) => cockpitSurface.navigate(pathOf.task(userTaskIdOf(args))),
+  // A part opens a task the same way as the title of a task in a list.
+  [ACTIONS.USER_TASK_OPEN]: (args) => openTaskInATabOfItsOwn(pathOf.task(userTaskIdOf(args))),
   // The part knows only the user task, so the cockpit reads it to know its case.
   [ACTIONS.USER_TASK_NAVIGATE_TO_WORKFLOW]: async (args) => {
     const { workflowId } = await refusedWithItsStatus(() => tasklist.getUserTask({ userTaskId: userTaskIdOf(args) }));

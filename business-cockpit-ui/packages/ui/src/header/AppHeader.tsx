@@ -1,12 +1,13 @@
 import { AppBar, Box, Link, Toolbar, Typography } from '@mui/material';
 import type { Ref } from 'react';
-import { Link as RouterLink } from 'react-router';
+import { Link as RouterLink, useMatch } from 'react-router';
 import type { AppInformation } from '../api/generated/cockpit-gui-api';
 import type { User } from '../api/generated/official-gui-api';
 import { useTexts } from '../i18n/i18n';
 import { lookOfTheHeader, type RowState } from '../lists/rowLook';
 import { AppMenu } from '../menu/AppMenu';
-import { startPage } from '../screens';
+import { routeOf, startPage } from '../screens';
+import { BackToListButton } from './BackToListButton';
 import { HeaderParts } from './HeaderParts';
 import { ListToggle } from './ListToggle';
 
@@ -23,19 +24,22 @@ interface AppHeaderProps {
 // lists, the actions of an open task, the buttons of the workflow modules, the user and the menu.
 export function AppHeader({ appInformation, user, taskHeaderPlace, stateOfTheOpenPage }: AppHeaderProps) {
   const texts = useTexts();
+  // With `Q-OWN-WINDOW` every page of a task is the task tab. It has no toggle of the lists, and the
+  // red button back to the list stands in place of the menu.
+  const isTheTaskTab = useMatch(routeOf.task) !== null;
   return (
     <AppBar position="static" component="header" sx={lookOfTheHeader(stateOfTheOpenPage)}>
       <Toolbar sx={{ gap: 3 }}>
         <Link component={RouterLink} to={startPage} color="inherit" underline="none" variant="h6">
           {appInformation.titleLong}
         </Link>
-        <ListToggle />
+        {!isTheTaskTab && <ListToggle />}
         <Box ref={taskHeaderPlace} data-task-header-place sx={{ flexGrow: 1, minWidth: 0, display: 'flex', alignItems: 'center' }} />
         <HeaderParts user={user} />
         <Typography component="span" aria-label={texts('header.userLoggedIn')}>
           {user.displayShort ?? user.id}
         </Typography>
-        <AppMenu user={user} />
+        {isTheTaskTab ? <BackToListButton /> : <AppMenu user={user} />}
       </Toolbar>
     </AppBar>
   );
