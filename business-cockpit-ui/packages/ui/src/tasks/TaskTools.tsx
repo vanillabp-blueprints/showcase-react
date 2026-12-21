@@ -9,12 +9,14 @@ import { ListToolbar, Tool, ToolWithDetails } from '../lists/ListToolbar';
 import { NoteEditor } from '../lists/NoteEditor';
 import { FollowUpDetails } from '../lists/tools/FollowUpTool';
 import { ProposeDetails } from '../lists/tools/ProposeTool';
+import { useQuestionAboutEndedAndSuspendedTasks } from '../lists/tools/BulkConfirmDialog';
 import { ReadTools } from '../lists/tools/ReadTool';
 import { tasksThatAllow, type TaskAction } from './actionAvailability';
 import type { TaskActions } from './taskActions';
 
-// The tools of a task list, the bulk actions of the interview (`Q-BULK-ACTIONS`). Each acts on the
-// selected rows, also when only one row is selected. A tool is disabled while no selected row
+// The tools of a task list, the bulk actions of the interview (`Q-BULK-ACTIONS`). Give back is not
+// among them. Each acts on the selected rows, also when only one row is selected, and also on
+// selected rows that left the window of loaded rows. A tool is disabled while no selected row
 // allows its action, for example while no row is selected, or only ended tasks for a claim. The
 // tools of the search come after them.
 interface TaskToolsProps {
@@ -27,10 +29,11 @@ interface TaskToolsProps {
 export function TaskTools({ selectedTasks, actions, claim, searchTools }: TaskToolsProps) {
   const texts = useTexts();
   const nothingAllows = (action: TaskAction) => tasksThatAllow(selectedTasks, action).length === 0;
+  const { sendOrAskFirst, dialog: questionAboutEndedAndSuspendedTasks } = useQuestionAboutEndedAndSuspendedTasks();
 
   return (
     <ListToolbar>
-      <Tool label={texts('tools.claim')} icon={<AssignmentIndIcon />} isDisabled={nothingAllows('claim')} onClick={() => claim(selectedTasks)} />
+      <Tool label={texts('tools.claim')} icon={<AssignmentIndIcon />} isDisabled={nothingAllows('claim')} onClick={() => sendOrAskFirst('claim', selectedTasks, claim)} />
       <ToolWithDetails
         label={texts('tools.proposeTo')}
         icon={<PersonAddIcon />}
@@ -39,7 +42,7 @@ export function TaskTools({ selectedTasks, actions, claim, searchTools }: TaskTo
           <ProposeDetails
             propose={(person) => {
               close();
-              actions.propose(selectedTasks, person);
+              sendOrAskFirst('propose', selectedTasks, (userTasks) => actions.propose(userTasks, person));
             }}
           />
         )}
@@ -73,6 +76,7 @@ export function TaskTools({ selectedTasks, actions, claim, searchTools }: TaskTo
         )}
       />
       {searchTools}
+      {questionAboutEndedAndSuspendedTasks}
     </ListToolbar>
   );
 }

@@ -38,7 +38,7 @@ Started: 2026-12-20
 | S30 | A clerk scrolls through very many tasks (2 of 4)                            | done   | SRCH-015, SRCH-016, SRCH-017, SRCH-018, SRCH-019, SRCH-020 | `sh plan/checks/S30.sh` |
 | S31 | A clerk scrolls through very many tasks (3 of 4)                            | done   | SRCH-021, SRCH-022, SRCH-023, SRCH-024, SRCH-025, SRCH-028 | `sh plan/checks/S31.sh` |
 | S32 | A clerk scrolls through very many tasks (4 of 4)                            | done   | SRCH-029, SRCH-030, SRCH-031, SRCH-032                     | `sh plan/checks/S32.sh` |
-| S33 | A clerk acts on several selected tasks at once                              | open   | TL-019, TL-031, ACT-018                                    | `sh plan/checks/S33.sh` |
+| S33 | A clerk acts on several selected tasks at once                              | done   | TL-019, TL-031, ACT-018                                    | `sh plan/checks/S33.sh` |
 | S34 | A workflow module builds its parts against the module kit (1 of 3)          | open   | PKG-006, PKG-009, PKG-017, PKG-020, PKG-033, PKG-039       | `sh plan/checks/S34.sh` |
 | S35 | A workflow module builds its parts against the module kit (2 of 3)          | open   | PKG-040, PKG-041, PKG-042, PKG-043, PKG-048, PKG-049       | `sh plan/checks/S35.sh` |
 | S36 | A workflow module builds its parts against the module kit (3 of 3)          | open   | PKG-050, PKG-051, PKG-053, PKG-056, PKG-065, PKG-057       | `sh plan/checks/S36.sh` |

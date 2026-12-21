@@ -37,7 +37,7 @@ import { tasklistOf, useTaskPage, type TaskListName } from './useTaskPage';
 interface TaskCellProps {
   column: FixedTaskColumnName;
   userTask: UserTask;
-  selection: Selection;
+  selection: Selection<UserTask>;
   actions: TaskActions;
   claim: (userTasks: UserTask[]) => void;
 }
@@ -52,7 +52,7 @@ function TaskCell({ column, userTask, selection, actions, claim }: TaskCellProps
         <Checkbox
           size="small"
           checked={selection.isSelected(userTask.id)}
-          onChange={() => selection.toggle(userTask.id)}
+          onChange={() => selection.toggle(userTask)}
           slotProps={{ input: { 'aria-label': texts('columns.selectTask', { title }) } }}
         />
       );
@@ -103,7 +103,7 @@ interface TaskRowProps {
   userTask: UserTask;
   columns: FixedColumn<FixedTaskColumnName>[];
   isSelected: boolean;
-  selection: Selection;
+  selection: Selection<UserTask>;
   actions: TaskActions;
   claim: (userTasks: UserTask[]) => void;
 }
@@ -136,7 +136,7 @@ interface TaskRowsProps {
   'aria-label': string;
   columns: FixedColumn<FixedTaskColumnName>[];
   head: ReactNode;
-  selection: Selection;
+  selection: Selection<UserTask>;
   actions: TaskActions;
   claim: (userTasks: UserTask[]) => void;
 }
@@ -256,6 +256,19 @@ function useSuggestionsOfTheList(list: TaskListName, columnSearchQueries: ListSe
   );
 }
 
+// The selected tasks for the tools. A selected task in the window is taken as the window holds it
+// now, for example after the update stream changed it. One that left the window is taken as the
+// list showed it last. Only the window is searched, never the whole list.
+function useSelectedTasks(pageWindow: PageWindow<UserTask> | undefined, selection: Selection<UserTask>) {
+  const { isSelected, selectedRows } = selection;
+  const isSelectedTask = useCallback(({ id }: UserTask) => isSelected(id), [isSelected]);
+  const selectedInTheWindow = useRowsOfTheWindow(pageWindow, isSelectedTask);
+  return useMemo(() => {
+    const asTheWindowHoldsThem = new Map(selectedInTheWindow.map((userTask) => [userTask.id, userTask]));
+    return [...selectedRows.values()].map((userTask) => asTheWindowHoldsThem.get(userTask.id) ?? userTask);
+  }, [selectedInTheWindow, selectedRows]);
+}
+
 // A task list: one row per user task the backend gives this list, with the fixed columns of the
 // interview.
 export function TaskList({ list }: { list: TaskListName }) {
@@ -278,12 +291,21 @@ export function TaskList({ list }: { list: TaskListName }) {
   const suggest = useSuggestionsOfTheList(list, search.columnSearchQueries, rows.startedAt);
   const { totalElements, failedLoads } = rows;
   useRowsKeptUpToDate(rows.pageWindow, rows.changeRows);
-  const selection = useSelection();
-  const isSelectedTask = useCallback(({ id }: UserTask) => selection.isSelected(id), [selection]);
-  const selectedTasks = useRowsOfTheWindow(rows.pageWindow, isSelectedTask);
+  const selection = useSelection<UserTask>();
+  const selectedTasks = useSelectedTasks(rows.pageWindow, selection);
   // The rows draw again only when their own task changes. So the actions and the claim they get stay
-  // the same while pages come and go.
-  const rowsForTheActions = useMemo(() => ({ changeRows: rows.changeRows }), [rows.changeRows]);
+  // the same while pages come and go. An action changes the rows of the window and the kept copies
+  // of selected rows outside it.
+  const { changeRows: changeTheSelectedRows } = selection;
+  const rowsForTheActions = useMemo(
+    () => ({
+      changeRows: (userTaskIds: string[], change: (userTask: UserTask) => UserTask) => {
+        rows.changeRows(userTaskIds, change);
+        changeTheSelectedRows(userTaskIds, change);
+      },
+    }),
+    [rows.changeRows, changeTheSelectedRows],
+  );
   const actions = useTaskActions(rowsForTheActions, setToast);
   const { claim: claimThatAsksFirst, dialog: questionBeforeClaim } = useClaimThatAsksFirst(actions.claim);
   const latestClaim = useRef(claimThatAsksFirst);
