@@ -281,3 +281,25 @@ Where: `references/module-loading.md`, section "Ask, load, draw"
 Found while: generating the test that a failed read of the manifest is tried again at the next ask, and never more often
 The problem: The text said the loader reads the manifest again before it asks a part, and tries again at the next ask after a failed read. One ask calls the loader more than once: for the data entry and for the visual entry. After a failed read each call read the manifest again, and a manifest read between the two calls could give the visual entry of another build than the answer.
 The fix: The text now says that the load of the visual entry takes the manifest the ask step read and does not check it again, so one ask reads the manifest at most once and both come from the same build.
+
+
+## F-36 The action workflow.getUserTasks does not say how its two flags reach the server
+
+Where: `references/module-loading.md`, section "Actions"
+Found while: generating the host's answer to `workflow.getUserTasks` (EXT-055)
+The problem: The table names the arguments `activeOnly` and `limitListAccordingToCurrentUsersPermissions`, and types.md says the action calls `POST /workflow/{workflowId}/usertasks`. Neither says that the second flag is the query parameter `llatcup` and that `activeOnly` has to become the `mode` of the body. The endpoint has no field `activeOnly`, so a generator has to guess.
+The fix: A paragraph below the table of actions: `limitListAccordingToCurrentUsersPermissions` is `llatcup`, and `activeOnly` is the mode `OpenTasksWithFollowUp` for `true` and `All` for `false`.
+
+## F-37 The 404 of the registry for an unknown module is a normal console line too
+
+Where: `references/rough-edges.md`, section "A setting nobody wrote shows as a console error"
+Found while: showing the columns of the modules in the task list (COL-001 to COL-007)
+The problem: The section names two 404 answers that Chromium logs and a test leaves out: a setting nobody wrote and a module without a manifest. Once a list asks the list part of the module of every row, a third one comes: module-loading.md tells the loader to ask `GET /workflow-module/{id}` for a module the registry does not know, and a module that is not registered or not visible answers 404. Most tests report rows of a module the simulator never registered, so 44 tests failed on this console line, and the skill gave no rule for it.
+The fix: A paragraph that names this 404 as a normal answer, says which line a test leaves out, and asks for one helper of the tests for all normal answers.
+
+## F-38 The assignee column names no fallback for a person without a short form
+
+Where: `references/behaviour.md`, section "Fixed columns" (the bullet `assignee`)
+Found while: drawing the `person` cells of the columns of the modules (COL-009)
+The problem: A `person` column of a module shows `displayShort`, else `email`, else `id`. The fixed column `assignee` says only "the short form of the person". The generated cockpit had taken `display` as the fallback there, so one list showed the same person in two forms when the short form was missing.
+The fix: The bullet `assignee` now names the same fallbacks as a `person` column.
