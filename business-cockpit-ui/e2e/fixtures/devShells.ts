@@ -1,0 +1,122 @@
+// The three dev shells under test. Each runs its test application on the dev server of its
+// framework: the test module of the same framework from e2e/modules, imported from its source
+// files. The dev server forwards `/official-api`, `/dev-shell` and `/wm` to the simulator, so the
+// browser opens the dev server, as a module developer does.
+//
+// The controls come from three design libraries (MUI, Vuetify, Angular Material). They all carry
+// the same test ids and ARIA roles, so one helper serves all three.
+
+import { expect, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { angularModule, reactModule, vueModule, type TestModule } from './modules.ts';
+import { reportUserTask, reportWorkflow } from './reports.ts';
+
+export interface DevShellUnderTest {
+  framework: 'react' | 'vue' | 'angular';
+  address: string;
+  packageFolder: string;
+  module: TestModule;
+  // A change in a component file of the test module that shows on its user task page.
+  edit: { file: string; from: string; to: string; shows: string };
+}
+
+export const devShells: DevShellUnderTest[] = [
+  {
+    framework: 'react',
+    address: 'http://127.0.0.1:5174',
+    packageFolder: 'packages/bc-dev-shell-react',
+    module: reactModule,
+    edit: { file: 'e2e/modules/react-module/src/components/assess-risk.jsx', from: 'Ask for a second opinion', to: 'Ask a colleague', shows: 'Ask a colleague' },
+  },
+  {
+    framework: 'vue',
+    address: 'http://127.0.0.1:5175',
+    packageFolder: 'packages/bc-dev-shell-vue',
+    module: vueModule,
+    edit: {
+      file: 'e2e/modules/vue-module/src/components/check-licence.js',
+      from: "userTask?.title?.en)]",
+      to: "`${userTask?.title?.en} was edited`)]",
+      shows: 'was edited',
+    },
+  },
+  {
+    framework: 'angular',
+    address: 'http://127.0.0.1:5176',
+    packageFolder: 'packages/bc-dev-shell-angular',
+    module: angularModule,
+    edit: {
+      file: 'e2e/modules/angular-module/src/components/confirm-ride-form.component.ts',
+      from: "{{ props().userTask?.title?.['en'] }}</h2>",
+      to: "{{ props().userTask?.title?.['en'] }} was edited</h2>",
+      shows: 'was edited',
+    },
+  },
+];
+
+export const devShellTester = 'john';
+export const groupOfTheDevShellTester = 'CUSTOMER_SERVICE';
+
+export function packageJsonOf(devShell: DevShellUnderTest) {
+  return JSON.parse(readFileSync(join(devShell.packageFolder, 'package.json'), 'utf8')) as {
+    name: string;
+    peerDependencies?: Record<string, string>;
+    dependencies?: Record<string, string>;
+  };
+}
+
+/** Reports a user task of the dev shell's test module, which its user task form answers. */
+export function reportUserTaskOfTheModule(page: Page, devShell: DevShellUnderTest, title: string) {
+  return reportUserTask(page.request, {
+    workflowModuleId: devShell.module.id,
+    bpmnProcessId: devShell.module.process,
+    taskDefinition: devShell.module.task,
+    candidateGroups: [groupOfTheDevShellTester],
+    title: { en: title, de: `${title} (de)` },
+  });
+}
+
+/** Reports a case of the dev shell's test module, which its case page answers. */
+export function reportWorkflowOfTheModule(page: Page, devShell: DevShellUnderTest, title: string) {
+  return reportWorkflow(page.request, {
+    workflowModuleId: devShell.module.id,
+    bpmnProcessId: devShell.module.process,
+    accessibleToGroups: [groupOfTheDevShellTester],
+    title: { en: title, de: `${title} (de)` },
+  });
+}
+
+/** Collects the console errors of the page; a test expects none. */
+export function collectConsoleErrors(page: Page) {
+  const errors: string[] = [];
+  page.on('console', (message) => message.type() === 'error' && errors.push(`${message.text()} at ${message.location().url}`));
+  page.on('pageerror', (error) => errors.push(error.message));
+  return errors;
+}
+
+/** Opens the dev shell at the path and waits until it has asked for its user. */
+export async function openTheDevShell(page: Page, devShell: DevShellUnderTest, path = '/') {
+  const userAnswered = page.waitForResponse((response) => response.url().endsWith('/official-api/gui/api/v1/app/current-user'));
+  await page.goto(`${devShell.address}${path}`);
+  await userAnswered;
+  await expect(page.getByTestId('dev-shell-bar')).toBeVisible();
+}
+
+/** Picks the user in the dev shell's own choice of the user. */
+export async function chooseTheUser(page: Page, userId: string) {
+  await page.getByTestId('user-choice').getByRole('combobox').first().click();
+  const userAnswered = page.waitForResponse((response) => response.url().endsWith('/official-api/gui/api/v1/app/current-user'));
+  await page.getByRole('option', { name: userId, exact: true }).click();
+  await userAnswered;
+}
+
+/** Picks a user task or a case by its title in the drop-down of the dev shell. */
+export async function pickTheEntry(page: Page, kind: 'User tasks' | 'Cases', title: string) {
+  // A toggle button of Angular Material has the role radio, so the text finds the button.
+  await page.getByTestId('dev-shell-bar').getByText(kind, { exact: true }).click();
+  const field = page.getByTestId('entry-picker').locator('input');
+  await field.click();
+  await field.fill(title);
+  await page.getByRole('option', { name: title, exact: true }).click();
+}

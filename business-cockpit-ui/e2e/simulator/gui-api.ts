@@ -244,9 +244,9 @@ function rowsOfTheList(
   list: UserTaskList,
   mode: UserTaskRetrieveMode,
   now: string,
-  request: PathsOfAQuery & { sortAscending?: boolean },
+  request: PathsOfAQuery & { sortAscending?: boolean; workflowModuleIds?: string[] },
 ) {
-  const key = JSON.stringify([store.changesOfTheData, user.id, list, mode, now, request.searchQueries, request.sort, request.sortAscending]);
+  const key = JSON.stringify([store.changesOfTheData, user.id, list, mode, now, request.searchQueries, request.sort, request.sortAscending, request.workflowModuleIds]);
   const kept = keptLists.get(key);
   if (kept) {
     return kept;
@@ -254,6 +254,7 @@ function rowsOfTheList(
   const groups = new Set(store.groupsWithHierarchy(user.groups));
   const filtered = [...store.userTasks.values()]
     .filter((userTask) => userTaskIsVisible(userTask, user.id, groups, list) && userTaskMatchesMode(userTask, mode, now))
+    .filter((userTask) => isOfTheModules(userTask.workflowModuleId, request.workflowModuleIds))
     .filter((userTask) => matchesAllSearchQueries(userTask, request.searchQueries));
   const rows = sortedInTheOrderOfTheCockpit(filtered, request.sort, request.sortAscending);
   if (keptLists.size >= mostListsKept) {
@@ -263,10 +264,16 @@ function rowsOfTheList(
   return rows;
 }
 
-// One page of a task list, sorted and filtered like the cockpit does it. Module ids are not
-// simulated yet; a test which needs them adds them here.
+// `workflowModuleIds` of a list only narrows what the user sees anyway. Without it, or with an
+// empty list, the list shows the rows of every module, as the OpenAPI file says. The dev shells ask
+// with the id of their module.
+function isOfTheModules(workflowModuleId: string | undefined, workflowModuleIds: string[] | undefined) {
+  return !workflowModuleIds || workflowModuleIds.length === 0 || workflowModuleIds.includes(workflowModuleId ?? '');
+}
+
+// One page of a task list, sorted and filtered like the cockpit does it.
 function pageOfUserTasks(store: SimulatorStore, user: TestUser, list: UserTaskList, body: unknown, initialTimestamp: string | null): GuiApiAnswer {
-  const request = body as (PathsOfAQuery & { pageNumber?: number; pageSize?: number; mode?: UserTaskRetrieveMode; sortAscending?: boolean }) | undefined;
+  const request = body as (PathsOfAQuery & { pageNumber?: number; pageSize?: number; mode?: UserTaskRetrieveMode; sortAscending?: boolean; workflowModuleIds?: string[] }) | undefined;
   const pageSize = request?.pageSize;
   const pageNumber = request?.pageNumber ?? 0;
   const mode = request?.mode ?? 'OpenTasksWithFollowUp';
@@ -553,7 +560,7 @@ function workflowAsTheCockpitAnswersIt(store: SimulatorStore, workflow: StoredWo
 
 // One page of the case list, sorted and filtered like the cockpit does it.
 function pageOfWorkflows(store: SimulatorStore, user: TestUser, body: unknown, initialTimestamp: string | null): GuiApiAnswer {
-  const request = body as (PathsOfAQuery & { pageNumber?: number; pageSize?: number; mode?: WorkflowRetrieveMode; sortAscending?: boolean }) | undefined;
+  const request = body as (PathsOfAQuery & { pageNumber?: number; pageSize?: number; mode?: WorkflowRetrieveMode; sortAscending?: boolean; workflowModuleIds?: string[] }) | undefined;
   const pageSize = request?.pageSize;
   const pageNumber = request?.pageNumber ?? 0;
   const mode = request?.mode ?? 'InProgress';
@@ -569,6 +576,7 @@ function pageOfWorkflows(store: SimulatorStore, user: TestUser, body: unknown, i
   const filtered = [...store.workflows.values()].filter((workflow) =>
     workflowIsVisible(workflow, user.id, groups)
     && workflowMatchesMode(workflow, mode, now)
+    && isOfTheModules(workflow.workflowModuleId, request?.workflowModuleIds)
     && matchesAllSearchQueries(workflow, request?.searchQueries, caseList));
   const rows = sortedInTheOrderOfTheCockpit(filtered, request?.sort, request?.sortAscending, caseList);
   const page: Workflows = {

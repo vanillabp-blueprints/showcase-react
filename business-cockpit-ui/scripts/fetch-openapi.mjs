@@ -1,4 +1,5 @@
-// Loads the two OpenAPI files of the GUI API out of the released jars of the Business Cockpit.
+// Loads the two OpenAPI files of the GUI API, and the file of the dev shell simulator, out of the
+// released jars of the Business Cockpit.
 // The files are not written by hand in this repository: the jar of the pinned cockpit version is
 // the source, so the generated client always fits the cockpit it runs against.
 //
@@ -26,6 +27,8 @@ const tokenVariable = 'BC_MAVEN_REPOSITORY_TOKEN';
 const filesToExtract = [
   { artifactId: 'official-gui-api-server', pathInJar: 'v1.yaml', target: 'official-gui-api.yaml' },
   { artifactId: 'business-cockpit', pathInJar: 'api/gui/v1.yaml', target: 'cockpit-gui-api.yaml' },
+  // The dev shells generate their client of `/dev-shell/user/**` from it.
+  { artifactId: 'dev-shell-simulator-api-client', pathInJar: 'dev-shell-simulator-api.yaml', target: 'dev-shell-simulator-api.yaml' },
 ];
 
 const bpmsApiFile = {

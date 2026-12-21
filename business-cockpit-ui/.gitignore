@@ -22,3 +22,7 @@ e2e/simulator/generated/
 e2e/modules/*/src/bc-build.*
 e2e/modules/*/meta.json
 e2e/modules/*/.angular/
+
+# The cache of the Angular CLI and the build of the dev shells' test applications.
+packages/*/.angular/
+packages/*/test-app/dist/

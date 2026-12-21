@@ -1,0 +1,53 @@
+{
+  "name": "@acme/bc-dev-shell-angular",
+  "version": "0.1.0-SNAPSHOT",
+  "description": "The dev shell for workflow modules in Angular. It draws the parts of a module against the dev shell simulator, as the ACME Business Cockpit draws them. It runs zoneless.",
+  "type": "module",
+  "sideEffects": false,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "generate": "node ../../scripts/fetch-openapi.mjs && openapi-ts -f ../../scripts/dev-shell-openapi-ts.config.mjs && node ../../scripts/copy-dev-shell-core.mjs",
+    "build": "npm run generate && ngc -p tsconfig.json",
+    "dev": "npm run build && ng serve"
+  },
+  "peerDependencies": {
+    "@angular/common": "^20.0.0",
+    "@angular/core": "^20.0.0",
+    "@angular/forms": "^20.0.0",
+    "@angular/platform-browser": "^20.0.0"
+  },
+  "dependencies": {
+    "@acme/bc-module-kit": ">=0.1.0-SNAPSHOT <0.1.1",
+    "@acme/bc-theme": ">=0.1.0-SNAPSHOT <0.1.1",
+    "@angular/cdk": "20.2.14",
+    "@angular/material": "20.2.14",
+    "tslib": "2.9.1"
+  },
+  "devDependencies": {
+    "@angular/build": "20.3.43",
+    "@angular/cli": "20.3.43",
+    "@angular/common": "20.3.36",
+    "@angular/compiler": "20.3.36",
+    "@angular/compiler-cli": "20.3.36",
+    "@angular/core": "20.3.36",
+    "@angular/forms": "20.3.36",
+    "@angular/platform-browser": "20.3.36",
+    "@hey-api/openapi-ts": "0.99.0",
+    "rxjs": "7.8.2",
+    "typescript": "5.9.3"
+  }
+}

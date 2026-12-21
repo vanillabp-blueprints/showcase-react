@@ -1,0 +1,5 @@
+{
+  "/official-api": { "target": "http://127.0.0.1:8079", "secure": false },
+  "/dev-shell": { "target": "http://127.0.0.1:8079", "secure": false },
+  "/wm": { "target": "http://127.0.0.1:8079", "secure": false }
+}

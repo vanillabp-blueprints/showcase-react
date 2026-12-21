@@ -1,9 +1,7 @@
 // Draws a React component into the shadow root of a web component of the module.
 import { createRoot } from 'react-dom/client';
 import { defineBcElement } from '@acme/bc-module-kit';
-
-const style = `:host { display: block; font-family: var(--bc-font-body); color: var(--bc-color-text); }
-button { font: inherit; border-radius: var(--bc-radius-pill); background: var(--bc-color-primary); color: var(--bc-color-on-primary); }`;
+import { style } from './style.js';
 
 // The names of the props the part got, on the web component itself, so a test of the cockpit sees
 // which properties and functions the host and the kit handed over.

@@ -41,5 +41,19 @@ export default defineConfig({
       stdout: 'pipe',
       stderr: 'pipe',
     },
+    // The dev shells, one per framework, each with the test module of its framework. Each builds
+    // its package first, so it runs what a module developer installs.
+    ...[
+      { framework: 'react', port: 5174 },
+      { framework: 'vue', port: 5175 },
+      { framework: 'angular', port: 5176 },
+    ].map(({ framework, port }) => ({
+      command: `npm run dev --workspace packages/bc-dev-shell-${framework}`,
+      url: `http://127.0.0.1:${port}`,
+      reuseExistingServer: false,
+      timeout: 180_000,
+      stdout: 'pipe' as const,
+      stderr: 'pipe' as const,
+    })),
   ],
 });
