@@ -1,6 +1,6 @@
 // The dev shell in Angular with Angular Material: a bar with the dev shell's own controls, the
 // header with the buttons of the module, and the page of the address.
-import { ApplicationRef, Component, DestroyRef, computed, effect, inject, signal, untracked, type Type } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked, type Type } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogContent, type MatDialogRef } from '@angular/material/dialog';
 import { MatList, MatListItem } from '@angular/material/list';
@@ -52,8 +52,10 @@ class DialogOfAPartComponent {
   }
 }
 
+// The dev shell starts in a <div>, as the cockpit starts in its <div id="root">, so every part
+// has the same chain of elements up to <html> in both.
 @Component({
-  selector: 'bc-dev-shell',
+  selector: 'div[bc-dev-shell]',
   imports: [NgTemplateOutlet, MatToolbar, MatList, MatListItem, MatProgressSpinner, PartBoxComponent, EntryPickerComponent, ChoiceOfUserComponent, ChoiceOfLanguageComponent],
   template: `
     <div class="bc-dev-shell-frame">
@@ -165,7 +167,7 @@ export class DevShellComponent {
 
   constructor() {
     const options = inject(DEV_SHELL_OPTIONS);
-    this.shell = new DevShell(options, createAngularRenderer(inject(ApplicationRef)));
+    this.shell = new DevShell(options, createAngularRenderer());
     this.namesOfTheParts = Object.keys(options.componentsByName);
     this.extensionPoints = extensionPointsOf(options);
     this.state.set(this.shell.state);

@@ -2,5 +2,9 @@
   "name": "@acme/bc-compare-tests",
   "version": "0.1.0-SNAPSHOT",
   "private": true,
-  "description": "The tests that compare a part of a workflow module in the cockpit and in a dev shell."
+  "description": "The tests that compare a part of a workflow module in the cockpit and in a dev shell.",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test --config playwright.config.ts"
+  }
 }

@@ -21,7 +21,6 @@ body {
   font-weight: 400;
   font-size: 1rem;
   line-height: 1.5;
-  letter-spacing: 0.00938em;
 }
 .bc-dev-shell-frame { display: flex; flex-direction: column; height: 100dvh; }
 .bc-dev-shell-app-header {

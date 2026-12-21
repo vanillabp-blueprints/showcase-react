@@ -38,6 +38,13 @@ const texts = {
     fr: 'Aucun composant n’a été transmis pour le composant web',
     es: 'No se entregó ningún componente para el componente web',
   },
+  // The same note as the cockpit's, so the author of a module reads the same words in both.
+  wrongName: {
+    en: 'The module {module} names the web component {element}. Its name must start with {prefix}- and with no prefix of another module.',
+    de: 'Das Modul {module} nennt die Web-Komponente {element}. Ihr Name muss mit {prefix}- beginnen und mit keinem Präfix eines anderen Moduls.',
+    fr: "Le module {module} nomme le composant web {element}. Son nom doit commencer par {prefix}- et par aucun préfixe d'un autre module.",
+    es: 'El módulo {module} nombra el componente web {element}. Su nombre debe empezar por {prefix}- y por ningún prefijo de otro módulo.',
+  },
   notAnsweredBySimulator: {
     en: 'The simulator does not answer this function:',
     de: 'Der Simulator beantwortet diese Funktion nicht:',
@@ -78,6 +85,11 @@ export type DevShellText = keyof typeof texts;
 export function textOf(text: DevShellText, language: string): string {
   const translations: Record<string, string> = texts[text];
   return translations[language] ?? translations[languagesOfTheCockpit[0]];
+}
+
+/** A text of the dev shell in the language chosen, with each `{name}` replaced by its value. */
+export function textWith(text: DevShellText, language: string, values: Record<string, string>): string {
+  return textOf(text, language).replace(/\{(\w+)\}/g, (placeholder, name: string) => values[name] ?? placeholder);
 }
 
 /** A title of the GUI API in the language chosen, else in the first language of the cockpit. */

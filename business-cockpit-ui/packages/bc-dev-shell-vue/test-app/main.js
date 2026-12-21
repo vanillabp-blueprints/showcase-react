@@ -11,10 +11,12 @@ import { workflowListColumns } from '../../../e2e/modules/vue-module/src/data/wo
 import { workflowPage } from '../../../e2e/modules/vue-module/src/data/workflow-page.js';
 import { componentsByName } from '../../../e2e/modules/vue-module/src/visual/components-by-name.js';
 import { style } from '../../../e2e/modules/vue-module/src/visual/style.js';
+import { entriesForTheTests } from '../../../e2e/modules/dev-shell-test-entries.ts';
 
 const options = {
   workflowModuleId: WORKFLOW_MODULE_ID,
-  entries: { userTaskForm, workflowPage, header, userTaskListColumns, workflowListColumns },
+  // The tests read the calls of the data entries, see dev-shell-test-entries.ts.
+  entries: entriesForTheTests(WORKFLOW_MODULE_ID, { userTaskForm, workflowPage, header, userTaskListColumns, workflowListColumns }),
   componentsByName,
   style,
 };

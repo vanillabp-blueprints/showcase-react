@@ -4,7 +4,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { elementPrefix } from '@acme/bc-module-kit';
 import { forgetModule, registerModule } from './fixtures/modules.ts';
+import { taskWithoutComponent, taskWithoutPrefix, type CallOfADataEntry } from './modules/dev-shell-test-entries.ts';
 import { reportEndedUserTask, reportUserTask } from './fixtures/reports.ts';
 import {
   chooseNoUser,
@@ -14,6 +16,7 @@ import {
   collectConsoleErrors,
   devShells,
   devShellTester,
+  groupOfTheDevShellTester,
   layoutOfThePage,
   openTheDevShell,
   packageJsonOf,
@@ -336,6 +339,8 @@ for (const devShell of devShells) {
       const idsOfTheUsers = (await (await page.request.get('/dev-shell/user/all/id')).json()) as string[];
 
       await page.getByTestId('user-choice').getByRole('combobox').first().click();
+      // The menu of the library opens with an animation, so the test waits for its last option.
+      await expect(page.getByRole('option', { name: idsOfTheUsers.at(-1), exact: true })).toBeVisible();
       const offered = await page.getByRole('option').allTextContents();
       expect(offered.map((text) => text.trim())).toEqual(['No user', ...idsOfTheUsers]);
       await page.keyboard.press('Escape');
@@ -425,6 +430,182 @@ for (const devShell of devShells) {
       expect(new Set(modes), 'every list is asked with All').toEqual(new Set(['All']));
       // No other filter is offered.
       await expect(page.getByTestId('dev-shell-bar').getByText(/OpenTasks|InProgress|Open user tasks/)).toHaveCount(0);
+      expect(errors).toEqual([]);
+    });
+  });
+}
+
+test('DS-016 the Angular dev shell runs zoneless', async ({ page }) => {
+  const devShell = devShells.find(({ framework }) => framework === 'angular')!;
+  const errors = collectConsoleErrors(page);
+  const askedFor: string[] = [];
+  page.on('request', (request) => askedFor.push(new URL(request.url()).pathname));
+  const packageJson = packageJsonOf(devShell);
+  expect({ ...packageJson.dependencies, ...packageJson.peerDependencies }, 'the dev shell needs no zone.js').not.toHaveProperty('zone.js');
+
+  const userTaskId = await reportUserTaskOfTheModule(page, devShell, `Zoneless ${Date.now()}`);
+  await openTheDevShell(page, devShell, `/tasks/${userTaskId}`);
+  await chooseTheUser(page, devShellTester);
+  expect(await page.evaluate(() => 'Zone' in window), 'no zone.js on the page').toBe(false);
+  expect(askedFor.filter((path) => /zone/i.test(path)), 'no file of zone.js is loaded').toEqual([]);
+
+  // Without zone.js only signals and the events of a template draw again. A click in the form of
+  // the module still shows its toast, and the choice of the language still reaches the form.
+  await page.getByTestId('notify-briefly').click();
+  await expect(page.locator(devShell.library.toast).filter({ hasText: 'Saved.' })).toBeVisible();
+  await chooseTheLanguage(page, 'de');
+  await expect(page.getByTestId('dev-shell-page').getByTestId('language')).toHaveText('de');
+  expect(errors).toEqual([]);
+});
+
+for (const devShell of devShells) {
+  test.describe(`the ${devShell.framework} dev shell and the data entries`, () => {
+    /** The names of the host elements the dev shell drew in the areas of the page. */
+    function namesOfTheDrawnParts(page: Page) {
+      return page
+        .getByTestId('dev-shell-areas')
+        .locator('section[data-bc-area] > *')
+        .evaluateAll((elements) => elements.map((element) => element.localName).filter((name) => name.includes('-')));
+    }
+
+    /** The names the data entry answered for the user task or the case, read from the calls the test application records. */
+    async function namesTheEntryAnswered(page: Page, entry: CallOfADataEntry['entry'], id: string) {
+      const calls = await page.evaluate(() => window.bcDevShellCalls ?? []);
+      const call = calls.find((candidate) => candidate.entry === entry && candidate.id === id);
+      expect(call, `the dev shell called ${entry} for ${id}`).toBeDefined();
+      const element = call!.answer!.element;
+      if (typeof element === 'string') return [element];
+      // As in the cockpit, the areas of the page win over the one part for `all`.
+      const areas = (['body', 'information', 'actions'] as const).flatMap((area) => (element[area] ? [element[area]] : []));
+      return areas.length > 0 ? areas : [element.all!];
+    }
+
+    /**
+     * The texts of all options of the open drop-down. Vuetify draws only the options in view, so
+     * the list is scrolled to its end and the options are collected on the way.
+     */
+    async function textsOfAllOptions(page: Page) {
+      // The box that scrolls is the list itself or one of the boxes around it.
+      const scrollTheList = (by: 'start' | 'page') =>
+        page
+          .getByRole('listbox')
+          .last()
+          .evaluate((list, by) => {
+            let box: HTMLElement | null = list as HTMLElement;
+            while (box && box.scrollHeight <= box.clientHeight) box = box.parentElement;
+            if (!box) return;
+            if (by === 'start') box.scrollTo(0, 0);
+            else box.scrollBy(0, box.clientHeight);
+          }, by);
+      const texts: string[] = [];
+      await scrollTheList('start');
+      for (let step = 0; step < 20; step++) {
+        const visible = (await page.getByRole('option').allTextContents()).map((text) => text.trim());
+        const newTexts = visible.filter((text) => !texts.includes(text));
+        if (newTexts.length === 0) break;
+        texts.push(...newTexts);
+        await scrollTheList('page');
+        // Vuetify draws the options that came into view in the next frame.
+        await page.waitForTimeout(100);
+      }
+      // "More entries" follows the options drawn so far, so it shows before the last of them are
+      // collected. It is the last option of every library.
+      const more = texts.filter((text) => text === 'More entries');
+      return [...texts.filter((text) => text !== 'More entries'), ...more];
+    }
+
+    /** Reports a user task of the module with a task definition the test application answers by itself. */
+    function reportUserTaskWithTheMistake(page: Page, taskDefinition: string) {
+      return reportUserTask(page.request, {
+        workflowModuleId: devShell.module.id,
+        bpmnProcessId: devShell.module.process,
+        taskDefinition,
+        candidateGroups: [groupOfTheDevShellTester],
+        title: { en: `Mistake ${taskDefinition} ${devShell.framework} ${Date.now()}` },
+      });
+    }
+
+    test('DS-017 the dev shell calls the data entry functions', async ({ page }) => {
+      const errors = collectConsoleErrors(page);
+      const now = Date.now();
+      const workflowId = await reportWorkflowOfTheModule(page, devShell, `Entries case ${devShell.framework} ${now}`);
+      const userTaskId = await reportUserTaskOfTheModule(page, devShell, `Entries task ${devShell.framework} ${now}`, workflowId);
+      await openTheDevShell(page, devShell, `/tasks/${userTaskId}`);
+      await chooseTheUser(page, devShellTester);
+
+      await expect(page.getByTestId('dev-shell-areas').locator('section[data-bc-area] > *').first()).toBeAttached();
+      expect((await namesOfTheDrawnParts(page)).sort(), 'the page of the user task draws what userTaskForm answered').toEqual(
+        (await namesTheEntryAnswered(page, 'userTaskForm', userTaskId)).sort(),
+      );
+
+      await page.goto(`${devShell.address}/workflows/${workflowId}`);
+      await expect(page.getByTestId('dev-shell-areas').locator('section[data-bc-area] > *').first()).toBeAttached();
+      expect((await namesOfTheDrawnParts(page)).sort(), 'the page of the case draws what workflowPage answered').toEqual(
+        (await namesTheEntryAnswered(page, 'workflowPage', workflowId)).sort(),
+      );
+
+      // A name for which the module handed over no component shows a note with the name.
+      const withoutComponent = await reportUserTaskWithTheMistake(page, taskWithoutComponent);
+      await page.goto(`${devShell.address}/tasks/${withoutComponent}`);
+      const name = `${elementPrefix(devShell.module.id)}-not-handed-over`;
+      await expect(page.getByTestId('dev-shell-note')).toHaveText(`No component was handed over for the web component ${name}`);
+      await expect(page.locator(name)).toHaveCount(0);
+      expect(errors.filter((error) => !error.includes(name))).toEqual([]);
+    });
+
+    test('DS-020 a name without the module prefix is refused', async ({ page }) => {
+      const errors = collectConsoleErrors(page);
+      const userTaskId = await reportUserTaskWithTheMistake(page, taskWithoutPrefix);
+      await openTheDevShell(page, devShell, `/tasks/${userTaskId}`);
+      await chooseTheUser(page, devShellTester);
+
+      // The same note as the cockpit shows, from the texts of the user interface.
+      const noteOfTheCockpit = (JSON.parse(readFileSync('packages/ui/src/i18n/en.json', 'utf8')) as Record<string, string>)['parts.wrongName']
+        .replace('{module}', devShell.module.id)
+        .replace('{element}', 'another-module-form')
+        .replace('{prefix}', elementPrefix(devShell.module.id));
+      await expect(page.getByTestId('dev-shell-note')).toHaveText(noteOfTheCockpit);
+      await expect(page.locator('another-module-form'), 'the refused part is not drawn').toHaveCount(0);
+      expect(errors.length, 'the console names the refused name').toBeGreaterThan(0);
+      expect(errors.filter((error) => !error.includes("'another-module-form'"))).toEqual([]);
+    });
+
+    test('DS-021 the drop-down is searchable, loads blocks of 20, newest first', async ({ page }) => {
+      const errors = collectConsoleErrors(page);
+      const word = `Block${devShell.framework}${Date.now()}`;
+      const titles: string[] = [];
+      for (let number = 1; number <= 25; number++) {
+        const title = `${word} ${String(number).padStart(2, '0')}`;
+        await reportUserTaskOfTheModule(page, devShell, title);
+        titles.push(title);
+        // A new millisecond for each, so the order by createdAt is clear.
+        await page.waitForTimeout(3);
+      }
+      await reportUserTaskOfTheModule(page, devShell, `Another title ${devShell.framework} ${Date.now()}`);
+      const queries: Array<{ pageNumber: number; pageSize: number; sort: string; sortAscending: boolean; searchQueries: Array<{ query: string }> }> = [];
+      page.on('request', (request) => {
+        if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/official-api/gui/api/v1/usertask')) {
+          queries.push(request.postDataJSON());
+        }
+      });
+      await openTheDevShell(page, devShell);
+      await chooseTheUser(page, devShellTester);
+
+      await page.getByTestId('dev-shell-bar').getByText('User tasks', { exact: true }).click();
+      const field = page.getByTestId('entry-picker').locator('input');
+      await field.click();
+      await field.fill(word);
+      const newestFirst = [...titles].reverse();
+      await expect.poll(() => textsOfAllOptions(page), 'the first block of 20, newest first, and a way to more').toEqual([...newestFirst.slice(0, 20), 'More entries']);
+
+      await page.getByRole('option', { name: 'More entries' }).click();
+      await expect.poll(() => textsOfAllOptions(page), 'the next block follows').toEqual(newestFirst);
+
+      const ofTheWord = queries.filter((query) => query.searchQueries.some(({ query: text }) => text === word));
+      expect(ofTheWord.map(({ pageNumber }) => pageNumber)).toEqual([0, 1]);
+      for (const query of ofTheWord) {
+        expect(query).toMatchObject({ pageSize: 20, sort: 'createdAt', sortAscending: false });
+      }
       expect(errors).toEqual([]);
     });
   });

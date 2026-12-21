@@ -17,7 +17,7 @@
             "polyfills": [],
             "tsConfig": "test-app/tsconfig.json",
             "outputPath": "test-app/dist",
-            "styles": ["@angular/material/prebuilt-themes/azure-blue.css", "@acme/bc-theme/tokens.css"],
+            "styles": ["@angular/material/prebuilt-themes/azure-blue.css", "@acme/bc-theme/tokens.css", "@acme/bc-theme/rows.css"],
             "preserveSymlinks": false
           },
           "configurations": {

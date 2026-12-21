@@ -2,6 +2,7 @@
 // by name and its style as the property `options` of `DevShellApp`, and installs `devShellVuetify`
 // on the application.
 import '@acme/bc-theme/tokens.css';
+import '@acme/bc-theme/rows.css';
 import 'vuetify/styles';
 export { DevShellApp, type VueDevShellOptions } from './DevShellApp';
 export { devShellVuetify } from './vuetify';

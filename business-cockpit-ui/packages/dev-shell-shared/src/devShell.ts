@@ -4,6 +4,7 @@
 import {
   ACTIONS,
   ERROR_CODES,
+  elementPrefix,
   type BcElementRef,
   type BcNotification,
   type BcRequest,
@@ -21,7 +22,7 @@ import { namesOf, partsOfThePage, type PartsOfThePage } from './pageParts';
 import { RefusedRequest, defineHostElement, drawPart, type DrawnPart, type PartPlace, type PartProperties } from './parts';
 import { pathOf, routeOf, type DevShellRoute } from './routes';
 import { putTheLayoutIntoThePage } from './layout';
-import { languagesOfTheCockpit, textOf, translated } from './texts';
+import { languagesOfTheCockpit, textOf, textWith, translated } from './texts';
 
 export interface DevShellToast extends BcNotification {
   id: number;
@@ -240,10 +241,23 @@ export class DevShell<Component> {
 
   #checked(parts: PartsOfThePage): { parts: PartsOfThePage; problems: string[] } {
     const problems = namesOf(parts)
-      .map((name) => problemOfTheName(name, this.options.workflowModuleId, []))
-      .filter((problem): problem is string => problem !== undefined);
-    problems.forEach((problem) => console.error(problem));
+      .map((name) => this.#noteOfARefusedName(name))
+      .filter((note): note is string => note !== undefined);
     return problems.length > 0 ? { parts: { form: 'none' }, problems } : { parts, problems };
+  }
+
+  /**
+   * The note for a name the dev shell refuses, the same as the cockpit shows, or undefined for a
+   * name it accepts. The console gets the reason, as in the cockpit.
+   */
+  #noteOfARefusedName(name: string): string | undefined {
+    const moduleId = this.options.workflowModuleId;
+    const problem = problemOfTheName(name, moduleId, []);
+    if (problem === undefined) {
+      return undefined;
+    }
+    console.error(problem);
+    return textWith('wrongName', this.#state.language, { module: moduleId, element: name, prefix: elementPrefix(moduleId) });
   }
 
   /** One block of the user tasks or the cases of the module, with the primary filter `All`. */
@@ -282,9 +296,9 @@ export class DevShell<Component> {
    * name is refused or no component was handed over for it.
    */
   drawPart = (box: HTMLElement, name: string, properties: PartProperties, place: PartPlace): DrawnPart | string => {
-    const problem = problemOfTheName(name, this.options.workflowModuleId, []);
-    if (problem) {
-      return problem;
+    const noteOfARefusedName = this.#noteOfARefusedName(name);
+    if (noteOfARefusedName) {
+      return noteOfARefusedName;
     }
     if (this.options.componentsByName[name] === undefined) {
       const note = `${textOf('noComponent', this.#state.language)} ${name}`;

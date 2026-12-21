@@ -62,6 +62,9 @@ export class EntryPickerComponent {
   private readonly language = computed(() => this.state().language);
   private blockNumber = 0;
   private request = 0;
+  // The panel closes on every choice, also on "More entries", and opens again for the next block.
+  // That opening keeps the blocks loaded so far instead of starting with the first block again.
+  private keepsTheBlocksAtTheNextOpening = false;
 
   constructor() {
     effect(() => {
@@ -71,6 +74,10 @@ export class EntryPickerComponent {
       const chosenUserId = this.chosenUserId();
       this.language();
       if (!isOpen || chosenUserId === undefined) return;
+      if (this.keepsTheBlocksAtTheNextOpening) {
+        this.keepsTheBlocksAtTheNextOpening = false;
+        return;
+      }
       const thisRequest = ++this.request;
       untracked(() =>
         this.shell()
@@ -107,6 +114,7 @@ export class EntryPickerComponent {
     this.entries.update((loaded) => [...loaded, ...block.entries]);
     this.hasMore.set(block.hasMore);
     this.blockNumber += 1;
+    this.keepsTheBlocksAtTheNextOpening = true;
     this.trigger().openPanel();
   }
 }

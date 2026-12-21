@@ -12,7 +12,7 @@ export function devShellConfig(options: AngularDevShellOptions): ApplicationConf
   };
 }
 
-/** Starts the dev shell in the element `<bc-dev-shell>` of the page. */
+/** Starts the dev shell in the element `<div bc-dev-shell>` of the page. */
 export function bootstrapDevShell(options: AngularDevShellOptions): Promise<ApplicationRef> {
   return bootstrapApplication(DevShellComponent, devShellConfig(options));
 }

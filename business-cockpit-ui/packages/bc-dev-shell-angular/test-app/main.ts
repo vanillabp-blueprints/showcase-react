@@ -12,10 +12,12 @@ import { workflowListColumns } from '../../../e2e/modules/angular-module/src/dat
 import { workflowPage } from '../../../e2e/modules/angular-module/src/data/workflow-page';
 import { componentsByName } from '../../../e2e/modules/angular-module/src/visual/components-by-name';
 import { style } from '../../../e2e/modules/angular-module/src/visual/style';
+import { entriesForTheTests } from '../../../e2e/modules/dev-shell-test-entries';
 
 bootstrapDevShell({
   workflowModuleId: WORKFLOW_MODULE_ID,
-  entries: { userTaskForm, workflowPage, header, userTaskListColumns, workflowListColumns },
+  // The tests read the calls of the data entries, see dev-shell-test-entries.ts.
+  entries: entriesForTheTests(WORKFLOW_MODULE_ID, { userTaskForm, workflowPage, header, userTaskListColumns, workflowListColumns }),
   componentsByName,
   style,
 }).catch((error: unknown) => console.error('The dev shell did not start', error));

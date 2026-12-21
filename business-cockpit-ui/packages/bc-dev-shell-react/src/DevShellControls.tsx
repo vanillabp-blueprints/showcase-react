@@ -49,7 +49,6 @@ export function EntryPicker({ shell, state }: ControlProps) {
       setEntries((loaded) => [...loaded, ...block.entries]);
       setHasMore(block.hasMore);
       setBlockNumber(blockNumber + 1);
-      setOpen(true);
     });
 
   return (
@@ -65,6 +64,9 @@ export function EntryPicker({ shell, state }: ControlProps) {
         open={isOpen}
         onOpen={() => setOpen(true)}
         onClose={() => setOpen(false)}
+        // A click on "More entries" must not close the list: opening it again starts with the first
+        // block. A click on an entry closes it in onChange.
+        disableCloseOnSelect
         options={hasMore ? [...entries, moreEntries] : entries}
         filterOptions={(options) => options}
         getOptionLabel={(entry) => (entry === moreEntries ? textOf('more', language) : entry.title)}
@@ -78,6 +80,7 @@ export function EntryPicker({ shell, state }: ControlProps) {
             void loadTheNextBlock();
           } else if (chosen) {
             setText('');
+            setOpen(false);
             shell.openEntry(chosen);
           }
         }}
