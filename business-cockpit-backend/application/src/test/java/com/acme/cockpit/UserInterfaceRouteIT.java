@@ -29,8 +29,9 @@ import org.springframework.http.HttpStatus;
 import org.testcontainers.mongodb.MongoDBContainer;
 
 /**
- * With the profile ui-dev-server, the backend passes every path it does not answer itself to the
- * dev server of the user interface. A small HTTP server stands in for the dev server here.
+ * The backend passes every path it does not answer itself to the user interface: without a profile
+ * to the nginx image of {@code USER_INTERFACE_URI}, with the profile ui-dev-server to the dev server.
+ * Small HTTP servers stand in for the dev server and for the nginx here.
  */
 @ExtendWith(SuppressOutputExtension.class)
 @SuppressOutputExtension.SuppressBackgroundOutput
@@ -46,20 +47,46 @@ class UserInterfaceRouteIT {
     /** What the stand-in of the dev server was asked, one line per request. */
     private static final List<String> requestsOfTheDevServer = new CopyOnWriteArrayList<>();
 
+    /** What the stand-in of the nginx image was asked, one line per request. */
+    private static final List<String> requestsOfTheNginx = new CopyOnWriteArrayList<>();
+
     private static HttpServer devServer;
+
+    private static HttpServer nginx;
 
     private static ConfigurableApplicationContext cockpit;
 
+    private static ConfigurableApplicationContext cockpitWithoutProfile;
+
     private static int port;
 
+    private static int portWithoutProfile;
+
     @BeforeAll
-    static void startTheDevServerAndTheCockpit() throws IOException {
-        devServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        devServer.createContext("/", UserInterfaceRouteIT::answerLikeTheDevServer);
-        devServer.start();
+    static void startTheStandInsAndTheCockpits() throws IOException {
+        devServer = standIn("dev server", requestsOfTheDevServer);
+        nginx = standIn("nginx", requestsOfTheNginx);
         MONGODB.start();
-        cockpit = new SpringApplicationBuilder(CockpitApplication.class)
-                .profiles("ui-dev-server")
+        // the stand-in listens on a free port instead of the fixed one of the profile
+        cockpit = startTheCockpit(new String[] {"ui-dev-server"},
+                "--user-interface.uri=http://127.0.0.1:" + devServer.getAddress().getPort());
+        port = ((WebServerApplicationContext) cockpit).getWebServer().getPort();
+        // application.yaml reads the address of the nginx image from this environment variable
+        cockpitWithoutProfile = startTheCockpit(new String[0],
+                "--USER_INTERFACE_URI=http://127.0.0.1:" + nginx.getAddress().getPort());
+        portWithoutProfile = ((WebServerApplicationContext) cockpitWithoutProfile).getWebServer().getPort();
+    }
+
+    private static HttpServer standIn(final String name, final List<String> requests) throws IOException {
+        final var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> answerLikeTheUserInterface(exchange, name, requests));
+        server.start();
+        return server;
+    }
+
+    private static ConfigurableApplicationContext startTheCockpit(final String[] profiles, final String addressOfTheUserInterface) {
+        return new SpringApplicationBuilder(CockpitApplication.class)
+                .profiles(profiles)
                 .run(LoginWithoutKeycloak.addedTo(
                         "--server.port=0",
                         "--spring.main.banner-mode=off",
@@ -72,25 +99,28 @@ class UserInterfaceRouteIT {
                         "--bpms-api.password={noop}reporting-secret",
                         "--actuator.username=operations",
                         "--actuator.password=operations-secret",
-                        // the stand-in listens on a free port instead of the fixed one of the profile
-                        "--user-interface.uri=http://127.0.0.1:" + devServer.getAddress().getPort()));
-        port = ((WebServerApplicationContext) cockpit).getWebServer().getPort();
+                        addressOfTheUserInterface));
     }
 
     @AfterAll
-    static void stopTheCockpitAndTheDevServer() {
-        if (cockpit != null) {
-            cockpit.close();
+    static void stopTheCockpitsAndTheStandIns() {
+        for (final var context : new ConfigurableApplicationContext[] {cockpit, cockpitWithoutProfile}) {
+            if (context != null) {
+                context.close();
+            }
         }
         MONGODB.stop();
-        if (devServer != null) {
-            devServer.stop(0);
+        for (final var server : new HttpServer[] {devServer, nginx}) {
+            if (server != null) {
+                server.stop(0);
+            }
         }
     }
 
     @BeforeEach
     void forgetTheRequestsOfTheLastTest() {
         requestsOfTheDevServer.clear();
+        requestsOfTheNginx.clear();
     }
 
     @Test
@@ -108,6 +138,7 @@ class UserInterfaceRouteIT {
         assertThat(bundle.statusCode()).isEqualTo(HttpStatus.OK.value());
         assertThat(bundle.body()).isEqualTo("dev server: /assets/index-1234.js");
         assertThat(requestsOfTheDevServer).containsExactly("GET /assets/index-1234.js HTTP/1.1 upgrade=none");
+        assertThat(requestsOfTheNginx).isEmpty();
     }
 
     @Test
@@ -134,11 +165,43 @@ class UserInterfaceRouteIT {
         assertThat(requestsOfTheDevServer).isEmpty();
     }
 
-    private static void answerLikeTheDevServer(final HttpExchange exchange) throws IOException {
+    @Test
+    void PKG_024_without_the_profile_a_file_of_the_user_interface_comes_from_the_nginx() {
+        final var bundle = getWithoutProfile("/assets/index-1234.js");
+
+        assertThat(bundle.statusCode()).isEqualTo(HttpStatus.OK.value());
+        assertThat(bundle.body()).isEqualTo("nginx: /assets/index-1234.js");
+        assertThat(requestsOfTheNginx).containsExactly("GET /assets/index-1234.js HTTP/1.1 upgrade=none");
+        assertThat(requestsOfTheDevServer).isEmpty();
+    }
+
+    @Test
+    void PKG_024_without_the_profile_the_route_to_the_nginx_sits_behind_the_security_chain() {
+        final var deepLink = getWithoutProfile("/tasks/4711");
+
+        assertThat(deepLink.statusCode()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
+        assertThat(requestsOfTheNginx).isEmpty();
+    }
+
+    @Test
+    void PKG_024_without_the_profile_the_cockpit_answers_its_own_paths_itself() {
+        final var health = getWithoutProfile("/actuator/health");
+        final var informationAboutTheApplication = getWithoutProfile("/gui/api/v1/app/info");
+
+        assertThat(health.statusCode()).isEqualTo(HttpStatus.OK.value());
+        assertThat(health.body()).contains("\"status\":\"UP\"");
+        // the information about the application is open, as in the library
+        assertThat(informationAboutTheApplication.statusCode()).isEqualTo(HttpStatus.OK.value());
+        assertThat(informationAboutTheApplication.headers().firstValue("Content-Type")).hasValueSatisfying(type -> assertThat(type).startsWith("application/json"));
+        assertThat(requestsOfTheNginx).isEmpty();
+    }
+
+    private static void answerLikeTheUserInterface(final HttpExchange exchange, final String name, final List<String> requests)
+            throws IOException {
         final var upgrade = exchange.getRequestHeaders().getFirst("Upgrade");
-        requestsOfTheDevServer.add(exchange.getRequestMethod() + " " + exchange.getRequestURI() + " "
+        requests.add(exchange.getRequestMethod() + " " + exchange.getRequestURI() + " "
                 + exchange.getProtocol() + " upgrade=" + (upgrade == null ? "none" : upgrade));
-        final var page = ("dev server: " + exchange.getRequestURI()).getBytes(StandardCharsets.UTF_8);
+        final var page = (name + ": " + exchange.getRequestURI()).getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().add("Content-Type", "text/javascript");
         exchange.getResponseHeaders().add("Cache-Control", "no-cache");
         exchange.sendResponseHeaders(HttpStatus.OK.value(), page.length);
@@ -148,7 +211,15 @@ class UserInterfaceRouteIT {
     }
 
     private static HttpResponse<String> get(final String path) {
-        final var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).GET().build();
+        return get(port, path);
+    }
+
+    private static HttpResponse<String> getWithoutProfile(final String path) {
+        return get(portWithoutProfile, path);
+    }
+
+    private static HttpResponse<String> get(final int portOfTheCockpit, final String path) {
+        final var request = HttpRequest.newBuilder(URI.create("http://localhost:" + portOfTheCockpit + path)).GET().build();
         try {
             return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (IOException failed) {

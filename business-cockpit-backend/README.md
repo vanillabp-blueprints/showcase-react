@@ -77,6 +77,37 @@ so a developer needs no property. For `ui.version` `0.1.0-SNAPSHOT` it takes the
 dist-tag `snapshot`. A new version of the user interface comes in with a new value of `ui.version`
 in `pom.xml`.
 
+## The types jar
+
+The module `types` builds `com.acme:business-cockpit-ui-types` in the version of this backend. It
+holds one class, `com.acme.cockpit.ui.UiUriTypes`, with one constant per value of `ui-uri-type` the
+user interface understands, `EXTERNAL` included. A workflow module takes the types jar of the
+cockpit it reports to, and names the value with the constant, for example
+`UiUriTypes.ES_MODULES`, in its configuration or its code instead of typing the string.
+
+The list comes from `ui-uri-types.json` of `@acme/bc-types` in the version `ui.version`. The class
+is written at every build, never by hand. No constant points to VanillaBP, because VanillaBP has no
+names for these values.
+
+## The image of the user interface
+
+In a deployment, the user interface runs in an nginx image of its own, built in the UI repository:
+
+```bash
+npm run build
+docker build -t acme/business-cockpit-ui:<version> -f nginx/Dockerfile .
+```
+
+The browser talks to this backend only. The backend answers its own paths, the GUI API, the login
+and `/wm/`, and passes every other path to the nginx at `USER_INTERFACE_URI`. So the files of the
+user interface sit behind the login like everything else, and only the files below `/assets/` are
+open. The nginx serves files and forwards nothing. It answers every path that is no file with
+`index.html`, the shell of the single-page application, and sends the shell with
+`Cache-Control: no-cache`.
+
+On a developer's machine, start the image with `docker run -p 8090:80 acme/business-cockpit-ui:<version>`.
+The profile `local` names http://127.0.0.1:8090.
+
 ## The configuration of a deployment
 
 A real deployment sets these environment variables. None of their values belongs into this

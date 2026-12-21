@@ -16,5 +16,7 @@ sh "$ui/plan/checks/mvn.sh" verify -Dit.test=UserInterfaceRouteIT
 unzip -l types/target/business-cockpit-ui-types-*.jar | grep -q "com/acme/cockpit/ui/UiUriTypes.class"
 cd "$ui"
 test -f renovate.json
-node --test jars/
+node --test scripts/test/renovate.test.mjs
+node --test "jars/*.test.mjs"
 docker build -q -t acme/business-cockpit-ui:check -f nginx/Dockerfile . >/dev/null
+node --test "nginx/*.test.mjs"
