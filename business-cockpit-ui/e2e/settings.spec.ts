@@ -77,10 +77,13 @@ test('SET-002 a setting read once comes from the cache', async ({ page, loginAs 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('My tasks');
 
   // One read of the language when the application opens, although strict mode starts the frame
-  // twice, and one read of the primary filter of My tasks, also when the list opens again. No
+  // twice, and one read of the primary filter of My tasks, also when the list opens again. The
+  // widths of the columns are settings as well, one per column, and each is read once too. No
   // read after the changes.
   const reads = requests.filter(({ method }) => method === 'GET').map(({ key }) => key);
-  expect(reads.sort()).toEqual(['bc:language', 'bc:my-tasks:primaryFilter']);
+  expect(reads).toEqual(expect.arrayContaining(['bc:language', 'bc:my-tasks:primaryFilter']));
+  expect(reads.filter((key) => key !== 'bc:language' && key !== 'bc:my-tasks:primaryFilter').every((key) => key.startsWith('bc:columns:my-tasks:width:'))).toBe(true);
+  expect(new Set(reads).size).toBe(reads.length);
 });
 
 test('SET-004 no setting in localStorage, sessionStorage or a cookie', async ({ page, loginAs }) => {

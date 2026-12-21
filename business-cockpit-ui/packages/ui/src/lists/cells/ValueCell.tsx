@@ -1,5 +1,6 @@
 import { Box } from '@mui/material';
 import { useLanguage, useTexts } from '../../i18n/i18n';
+import { CellText } from './CellText';
 
 // The room for the decimal mark and the digits after it. Intl shows at most three digits after the
 // mark by default, so every number of a column fits, and an integer keeps the same room empty.
@@ -59,7 +60,7 @@ export function ValueCell({ value }: { value: unknown }) {
   }
   return (
     <Box component="span" data-value-kind="text" sx={{ display: 'block', textAlign: 'left' }}>
-      {String(value)}
+      <CellText text={String(value)} />
     </Box>
   );
 }

@@ -31,6 +31,7 @@
   "columns.followUp": "Relance",
   "columns.notes": "Notes",
   "columns.oneCandidate": "Un candidat",
+  "columns.resize": "Modifier la largeur de {column}",
   "columns.select": "Sélection",
   "columns.selectTask": "Sélectionner {title}",
   "columns.severalCandidates": "{count} candidats",

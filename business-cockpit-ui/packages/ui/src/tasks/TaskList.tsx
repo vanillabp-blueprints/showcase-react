@@ -6,6 +6,9 @@ import { textInLanguage, useLanguage, useTexts } from '../i18n/i18n';
 import { columnsOfTheList, filterPathOf, fixedTaskColumns, fixedTaskColumnsShownFor, sortPathOf, type FixedColumn, type FixedTaskColumnName } from '../lists/fixedColumns';
 import { useModuleColumns } from '../lists/moduleColumns';
 import { ModuleCell } from '../lists/cells/ModuleCell';
+import { CellText } from '../lists/cells/CellText';
+import { ColumnResizer, styleOfAColumnWidth, useColumnWidths, type ColumnWidths } from '../lists/ColumnResizer';
+import { settingsOfTheList } from './useChosenPrimaryFilter';
 import { useModuleHost } from '../modules/moduleHost';
 import { AssigneeCell } from '../lists/cells/AssigneeCell';
 import { CandidatesCell, CandidatesHeading, widthOfTheCandidatesColumn } from '../lists/cells/CandidatesCell';
@@ -46,6 +49,23 @@ type TaskColumn = FixedTaskColumn | Column;
 const isFixed = (column: TaskColumn): column is FixedTaskColumn => 'name' in column;
 const keyOf = (column: TaskColumn) => (isFixed(column) ? column.name : `module:${column.path}`);
 
+// The checkbox of `id` and the icon of the candidates have a width of their own. A column of a
+// module says itself whether the user may resize it.
+const canBeResized = (column: TaskColumn) => (isFixed(column) ? column.name !== 'id' && column.name !== 'candidateUsers' : column.resizeable);
+
+// The width the user gave the column, else the width of its definition. The width of a module
+// column is a CSS size, and the empty string takes the rest. A fixed column has no width of its
+// own; the candidates have theirs in `lookOfTheColumn`.
+function widthOfTheColumn(column: TaskColumn, widths: ColumnWidths): string | number | undefined {
+  const widthOfTheUser = canBeResized(column) ? widths.widthOf(column.path) : undefined;
+  if (widthOfTheUser !== undefined) return widthOfTheUser;
+  return isFixed(column) ? undefined : column.width || undefined;
+}
+
+// The icon of the candidates gets a narrow column, padding included.
+const lookOfTheColumn = (column: TaskColumn) =>
+  isFixed(column) && column.name === 'candidateUsers' ? { width: widthOfTheCandidatesColumn, textAlign: 'center' } : undefined;
+
 interface TaskCellProps {
   column: FixedTaskColumnName;
   userTask: UserTask;
@@ -69,12 +89,14 @@ function TaskCell({ column, userTask, selection, actions, claim }: TaskCellProps
         />
       );
     case 'businessId':
-      return userTask.businessId ?? '';
+      return <CellText text={userTask.businessId ?? ''} />;
     case 'caseKind':
-      return textInLanguage(userTask.workflowTitle ?? {}, language) ?? '';
+      return <CellText text={textInLanguage(userTask.workflowTitle ?? {}, language) ?? ''} />;
     case 'title':
       return canBeOpenedHere(userTask.uiUriType) ? (
-        <TaskTitleLink userTaskId={userTask.id} title={title} state={stateOf(userTask)} />
+        <CellText text={title}>
+          <TaskTitleLink userTaskId={userTask.id} title={title} state={stateOf(userTask)} />
+        </CellText>
       ) : (
         <UnknownUiUriType title={title} note={texts('lists.taskCannotBeOpenedHere')} />
       );
@@ -118,6 +140,7 @@ interface TaskRowProps {
   index: number;
   userTask: UserTask;
   columns: TaskColumn[];
+  widths: ColumnWidths;
   failedModules: ReadonlySet<string>;
   isSelected: boolean;
   selection: Selection<UserTask>;
@@ -128,20 +151,18 @@ interface TaskRowProps {
 // One row of the task list. A row draws again only when its task, its selection or its columns
 // change, not on every scroll of the list.
 const TaskRow = memo(
-  function TaskRow({ index, userTask, columns, failedModules, isSelected, selection, actions, claim }: TaskRowProps) {
+  function TaskRow({ index, userTask, columns, widths, failedModules, isSelected, selection, actions, claim }: TaskRowProps) {
     return (
       <ListRow id={userTask.id} index={index} state={stateOf(userTask)} isUnread={!userTask.read} isSelected={isSelected}>
-        {columns.map((column) =>
-          isFixed(column) ? (
-            <TableCell key={column.name} data-column={column.name} sx={widthOf(column.name)}>
+        {columns.map((column) => (
+          <TableCell key={keyOf(column)} data-column={keyOf(column)} sx={lookOfTheColumn(column)} style={styleOfAColumnWidth(widthOfTheColumn(column, widths))}>
+            {isFixed(column) ? (
               <TaskCell column={column.name} userTask={userTask} selection={selection} actions={actions} claim={claim} />
-            </TableCell>
-          ) : (
-            <TableCell key={keyOf(column)} data-column={keyOf(column)} sx={widthOfAModuleColumn(column)}>
+            ) : (
               <ModuleCell column={column} row={userTask} hasItsModuleFailed={failedModules.has(userTask.workflowModuleId)} />
-            </TableCell>
-          ),
-        )}
+            )}
+          </TableCell>
+        ))}
       </ListRow>
     );
   },
@@ -150,6 +171,7 @@ const TaskRow = memo(
     before.index === after.index &&
     before.isSelected === after.isSelected &&
     before.columns === after.columns &&
+    before.widths === after.widths &&
     before.failedModules === after.failedModules &&
     before.actions === after.actions &&
     before.claim === after.claim,
@@ -159,6 +181,7 @@ interface TaskRowsProps {
   pageWindow?: PageWindow<UserTask>;
   'aria-label': string;
   columns: TaskColumn[];
+  widths: ColumnWidths;
   failedModules: ReadonlySet<string>;
   head: ReactNode;
   selection: Selection<UserTask>;
@@ -168,7 +191,7 @@ interface TaskRowsProps {
 
 // The rows of the task list. Only this part draws again when a page comes or goes, not the toolbar,
 // the header or the status line.
-function TaskRows({ pageWindow, 'aria-label': ariaLabel, columns, failedModules, head, selection, actions, claim }: TaskRowsProps) {
+function TaskRows({ pageWindow, 'aria-label': ariaLabel, columns, widths, failedModules, head, selection, actions, claim }: TaskRowsProps) {
   const content = useWindowContent(pageWindow);
   const drawnRangeChanged = useCallback(
     (firstRow: number, lastRow: number) => pageWindow?.drawnRangeChanged(firstRow, lastRow),
@@ -190,6 +213,7 @@ function TaskRows({ pageWindow, 'aria-label': ariaLabel, columns, failedModules,
             index={index}
             userTask={userTask}
             columns={columns}
+            widths={widths}
             failedModules={failedModules}
             isSelected={selection.isSelected(userTask.id)}
             selection={selection}
@@ -204,19 +228,16 @@ function TaskRows({ pageWindow, 'aria-label': ariaLabel, columns, failedModules,
   );
 }
 
-function widthOf(column: FixedTaskColumnName) {
-  return column === 'candidateUsers' ? { width: widthOfTheCandidatesColumn, textAlign: 'center' } : undefined;
-}
-
-// The width of a column of a module is a CSS size. The empty string takes the rest.
-function widthOfAModuleColumn({ width }: Column) {
-  return width ? { width } : undefined;
-}
-
-// The header of a column of a module: its title in the language of the user.
-function ModuleColumnHeading({ column }: { column: Column }) {
+// The title of a column of a module, in the language of the user.
+function useTitleOfAModuleColumn() {
   const { language } = useLanguage();
-  return textInLanguage(column.title, language) ?? column.path;
+  return (column: Column) => textInLanguage(column.title, language) ?? column.path;
+}
+
+// The content of a header cell. It is never wider than a width the column has, so a column can be
+// made narrower than its heading, and the heading is cut with an ellipsis.
+function HeadingWithinTheWidth({ children }: { children: ReactNode }) {
+  return <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, maxWidth: 'var(--column-width, none)' }}>{children}</Box>;
 }
 
 interface ColumnHeadingProps {
@@ -238,25 +259,25 @@ function ColumnHeading({ column, search, sorting }: ColumnHeadingProps) {
       active={isSortedByIt}
       direction={isSortedByIt && !sorting.chosen?.isAscending ? 'desc' : 'asc'}
       onClick={() => sorting.clickOnHeader(column.name)}
+      sx={{ minWidth: 0 }}
     >
-      {texts(column.heading)}
+      <CellText text={texts(column.heading)} />
     </TableSortLabel>
   ) : (
-    texts(column.heading)
+    <CellText text={texts(column.heading)} />
   );
-  if (!column.filterable) {
-    return heading;
-  }
   const filterPath = filterPathOf(column, language);
   return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+    <HeadingWithinTheWidth>
       {heading}
-      <ColumnFilter
-        heading={texts(column.heading)}
-        term={search.termOfColumn[filterPath]}
-        filter={(term) => search.filterColumn(filterPath, term)}
-      />
-    </Box>
+      {column.filterable && (
+        <ColumnFilter
+          heading={texts(column.heading)}
+          term={search.termOfColumn[filterPath]}
+          filter={(term) => search.filterColumn(filterPath, term)}
+        />
+      )}
+    </HeadingWithinTheWidth>
   );
 }
 
@@ -330,6 +351,11 @@ export function TaskList({ list }: { list: TaskListName }) {
   const { totalElements, failedLoads } = rows;
   const moduleColumns = useModuleColumns(moduleHost, rows.pageWindow, USER_TASK_LIST);
   const columns = useMemo(() => columnsOfTheList<TaskColumn, Column>(fixedColumns, moduleColumns.columns), [fixedColumns, moduleColumns.columns]);
+  const widths = useColumnWidths(
+    settingsOfTheList[list],
+    columns.filter(canBeResized).map(({ path }) => path),
+  );
+  const titleOf = useTitleOfAModuleColumn();
   useRowsKeptUpToDate(rows.pageWindow, rows.changeRows);
   const selection = useSelection<UserTask>();
   const selectedTasks = useSelectedTasks(rows.pageWindow, selection);
@@ -377,20 +403,33 @@ export function TaskList({ list }: { list: TaskListName }) {
         pageWindow={moduleColumns.isReady ? rows.pageWindow : undefined}
         aria-label={texts(list === 'myTasks' ? 'lists.myTasks' : 'lists.allTasks')}
         columns={columns}
+        widths={widths}
         failedModules={moduleColumns.failedModules}
         head={
           <TableRow>
-            {columns.map((column) =>
-              isFixed(column) ? (
-                <TableCell key={column.name} data-column={column.name} sx={widthOf(column.name)} aria-sort={ariaSortOf(column.name, sorting)}>
+            {columns.map((column) => (
+              <TableCell
+                key={keyOf(column)}
+                data-column={keyOf(column)}
+                sx={lookOfTheColumn(column)}
+                style={styleOfAColumnWidth(widthOfTheColumn(column, widths))}
+                aria-sort={isFixed(column) ? ariaSortOf(column.name, sorting) : undefined}
+              >
+                {isFixed(column) ? (
                   <ColumnHeading column={column} search={search} sorting={sorting} />
-                </TableCell>
-              ) : (
-                <TableCell key={keyOf(column)} data-column={keyOf(column)} sx={widthOfAModuleColumn(column)}>
-                  <ModuleColumnHeading column={column} />
-                </TableCell>
-              ),
-            )}
+                ) : (
+                  <HeadingWithinTheWidth>
+                    <CellText text={titleOf(column)} />
+                  </HeadingWithinTheWidth>
+                )}
+                {canBeResized(column) && (
+                  <ColumnResizer
+                    heading={isFixed(column) ? texts(column.heading) : titleOf(column)}
+                    resize={(width) => widths.resize(column.path, width)}
+                  />
+                )}
+              </TableCell>
+            ))}
           </TableRow>
         }
         selection={selection}

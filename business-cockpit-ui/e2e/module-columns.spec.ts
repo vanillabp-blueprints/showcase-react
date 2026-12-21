@@ -27,6 +27,8 @@ interface TestColumn {
   priority: number;
   type?: string;
   show?: boolean;
+  width?: string;
+  resizeable?: boolean;
 }
 
 const column = (path: string, title: string, priority: number, more: Partial<TestColumn> = {}): TestColumn => ({
@@ -37,11 +39,17 @@ const column = (path: string, title: string, priority: number, more: Partial<Tes
   ...more,
 });
 
+const withDefaults = (columns: TestColumn[]) =>
+  columns.map((each) => ({ width: '', show: true, sortable: false, filterable: false, resizeable: false, ...each }));
+
+/** Serves this code in place of the build of the list part of the module. */
+async function serveListPart(page: Page, module: TestModule, code: string) {
+  await page.route(`**${fileOfEntry(module, 'UserTaskList')}`, (route) => route.fulfill({ contentType: 'text/javascript', body: code }));
+}
+
 /** Serves the list part of the module in place of its build: every row of the module gets these columns. */
 async function serveColumns(page: Page, module: TestModule, columns: TestColumn[]) {
-  const fullColumns = columns.map((each) => ({ width: '', show: true, sortable: false, filterable: false, resizeable: false, ...each }));
-  const code = `export const userTaskListColumns = () => (${JSON.stringify(fullColumns)});`;
-  await page.route(`**${fileOfEntry(module, 'UserTaskList')}`, (route) => route.fulfill({ contentType: 'text/javascript', body: code }));
+  await serveListPart(page, module, `export const userTaskListColumns = () => (${JSON.stringify(withDefaults(columns))});`);
 }
 
 let tasksSoFar = 0;
@@ -340,4 +348,147 @@ test('COL-013 an object shows a short note', async ({ page }) => {
   }
   await cellOf(page, userTaskId, 'details.address').locator('[data-needs-a-type]').hover();
   await expect(page.getByRole('tooltip')).toContainText('details.address');
+});
+
+test('COL-016 the column function is called for every loaded row', async ({ page }) => {
+  // The function writes down each row it gets, and only a row with a remark brings the column of the remark.
+  const amount = withDefaults([column('details.amount', 'Amount', 10)]);
+  const remark = withDefaults([column('details.remark', 'Remark', 20)]);
+  await serveListPart(
+    page,
+    reactModule,
+    `export const userTaskListColumns = (userTask) => {
+       (window.rowsGivenToTheColumns ??= []).push(userTask.id);
+       return userTask.details.remark ? ${JSON.stringify([...amount, ...remark])} : ${JSON.stringify(amount)};
+     };`,
+  );
+  // Only the last of 30 rows has a remark, after the first 20 rows that give the starting columns.
+  const ids = await reportTasksOf(page, reactModule, 30, '2027-01-01T08:00:00Z', (number) => (number === 29 ? { remark: 'Call back' } : {}));
+
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+  await expect.poll(() => moduleHeadings(page)).toEqual(['Amount', 'Remark']);
+  const rowsGiven = await page.evaluate(() => (window as unknown as { rowsGivenToTheColumns: string[] }).rowsGivenToTheColumns);
+  expect(new Set(rowsGiven)).toEqual(new Set(ids));
+  await scrollToTheRow(page, 29);
+  await expect(cellOf(page, ids[29], 'details.remark')).toHaveText('Call back');
+});
+
+test('COL-020 list parts load only for loaded rows and once per build', async ({ page }) => {
+  await serveColumns(page, reactModule, [column('details.amount', 'Amount', 10)]);
+  await serveColumns(page, vueModule, [column('details.car', 'Car', 20)]);
+  await serveColumns(page, angularModule, [column('details.fare', 'Fare', 30)]);
+  const loadsOfTheListPart = new Map<string, number>();
+  page.on('request', (request) => {
+    for (const module of testModules) {
+      if (request.url().endsWith(fileOfEntry(module, 'UserTaskList'))) {
+        loadsOfTheListPart.set(module.id, (loadsOfTheListPart.get(module.id) ?? 0) + 1);
+      }
+    }
+  });
+  // The rows of the Angular module stand far below the window of the first rows.
+  await reportTasksOf(page, reactModule, 5, '2027-01-01T08:00:00Z');
+  await reportTasksOf(page, vueModule, 160, '2027-02-01T08:00:00Z');
+  await reportTasksOf(page, angularModule, 5, '2027-03-01T08:00:00Z');
+
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+  await expect.poll(() => moduleHeadings(page)).toEqual(['Amount', 'Car']);
+  expect(loadsOfTheListPart.get(angularModule.id)).toBeUndefined();
+
+  // At the end of the list the rows of the Angular module are loaded, and so is its list part.
+  await scrollToTheRow(page, 169);
+  await waitUntilEveryRowHasItsData(page);
+  await expect.poll(() => moduleHeadings(page)).toEqual(['Car', 'Fare']);
+
+  // Back at the top, and in the other task list and back again, no part is loaded a second time.
+  await scrollToTheRow(page, 0);
+  await waitUntilEveryRowHasItsData(page);
+  await expect.poll(() => moduleHeadings(page)).toEqual(['Amount', 'Car']);
+  const lists = page.getByRole('group', { name: 'Lists' });
+  await lists.getByRole('button', { name: /^My tasks/ }).click();
+  await expect(page).toHaveURL('/my-tasks');
+  await lists.getByRole('button', { name: /^All tasks/ }).click();
+  await expect(page).toHaveURL('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+  await expect.poll(() => moduleHeadings(page)).toEqual(['Amount', 'Car']);
+  expect(Object.fromEntries(loadsOfTheListPart)).toEqual({ [reactModule.id]: 1, [vueModule.id]: 1, [angularModule.id]: 1 });
+});
+
+/** The width of the header of a column, in pixels. */
+async function widthOfTheColumn(page: Page, column: string) {
+  return (await listGrid(page).locator(`thead [data-column="${column}"]`).boundingBox())!.width;
+}
+
+/** Drags the right edge of the header of a column by this many pixels. */
+async function dragTheRightEdge(page: Page, column: string, pixels: number) {
+  const edge = (await listGrid(page).locator(`thead [data-column="${column}"]`).getByRole('separator').boundingBox())!;
+  const x = edge.x + edge.width / 2;
+  const y = edge.y + edge.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + pixels / 2, y, { steps: 5 });
+  await page.mouse.move(x + pixels, y, { steps: 5 });
+  await page.mouse.up();
+}
+
+test('COL-022 a column can be resized and keeps its width', async ({ page }) => {
+  await serveColumns(page, reactModule, [
+    column('details.amount', 'Amount', 10, { width: '100px', resizeable: true }),
+    column('details.car', 'Car', 20, { width: '100px' }),
+  ]);
+  await reportTasksOf(page, reactModule, 3, '2027-01-01T08:00:00Z', (number) => ({ amount: 1000 + number, car: 'Golf' }));
+  // The pointer must stay inside the window while it drags the edges to the right.
+  await page.setViewportSize({ width: 1800, height: 900 });
+
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+  const header = listGrid(page).locator('thead');
+  // A module column without `resizeable`, the checkbox and the candidates have no edge to drag.
+  for (const column of ['module:details.car', 'id', 'candidateUsers']) {
+    await expect(header.locator(`[data-column="${column}"]`).getByRole('separator')).toHaveCount(0);
+  }
+  await expect(header.locator('[data-column="businessId"]').getByRole('separator')).toHaveCount(1);
+
+  const amountBefore = await widthOfTheColumn(page, 'module:details.amount');
+  await dragTheRightEdge(page, 'module:details.amount', 80);
+  await expect.poll(() => widthOfTheColumn(page, 'module:details.amount')).toBeGreaterThan(amountBefore + 75);
+  expect(await widthOfTheColumn(page, 'module:details.amount')).toBeLessThan(amountBefore + 85);
+  // A fixed column without a width of its own shares the free room of the list. It starts from the
+  // width it has when the drag starts.
+  const businessIdBefore = await widthOfTheColumn(page, 'businessId');
+  await dragTheRightEdge(page, 'businessId', 60);
+  await expect.poll(() => widthOfTheColumn(page, 'businessId')).toBeGreaterThan(businessIdBefore + 55);
+  const amountAfter = await widthOfTheColumn(page, 'module:details.amount');
+  const businessIdAfter = await widthOfTheColumn(page, 'businessId');
+
+  // The widths are settings of the user on the server, per list and path, so they hold after a reload.
+  const settingOf = (key: string) =>
+    page.evaluate(async (path) => (await fetch(`/gui/api/v1/app/current-user/settings/${path}`)).status, key);
+  await expect.poll(() => settingOf('bc:columns:all-tasks:width:details:amount')).toBe(200);
+  await expect.poll(() => settingOf('bc:columns:all-tasks:width:businessId')).toBe(200);
+  await page.reload();
+  await waitUntilEveryRowHasItsData(page);
+  await expect.poll(() => widthOfTheColumn(page, 'module:details.amount')).toBeCloseTo(amountAfter, 0);
+  expect(await widthOfTheColumn(page, 'businessId')).toBeCloseTo(businessIdAfter, 0);
+});
+
+test('COL-023 a long value is cut with an ellipsis', async ({ page }) => {
+  const longRemark = 'The customer asked to be called back after the holidays, in the morning only';
+  await serveColumns(page, reactModule, [column('details.remark', 'Remark', 10, { width: '120px' })]);
+  const [userTaskId] = await reportTasksOf(page, reactModule, 1, '2027-01-01T08:00:00Z', () => ({ remark: longRemark }));
+
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+  const cell = cellOf(page, userTaskId, 'details.remark');
+  const text = cell.locator('[data-cell-text]');
+  // The cell keeps the width of its column, and the text is cut with an ellipsis at that width.
+  expect((await cell.boundingBox())!.width).toBeLessThan(170);
+  const look = await text.evaluate((element) => ({
+    isCut: element.scrollWidth > element.clientWidth,
+    textOverflow: getComputedStyle(element).textOverflow,
+  }));
+  expect(look).toEqual({ isCut: true, textOverflow: 'ellipsis' });
+  await text.hover();
+  await expect(page.getByRole('tooltip')).toHaveText(longRemark);
 });

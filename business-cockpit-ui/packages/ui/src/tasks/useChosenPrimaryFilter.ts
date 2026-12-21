@@ -5,7 +5,8 @@ import { primaryFilterSetting, type ListOfSettings } from '../settings/settingKe
 import { settings } from '../settings/settingsService';
 import type { TaskListName } from './useTaskPage';
 
-const settingsOfTheList: Record<TaskListName, ListOfSettings> = { allTasks: 'all-tasks', myTasks: 'my-tasks' };
+// The name under which each task list keeps its settings.
+export const settingsOfTheList: Record<TaskListName, ListOfSettings> = { allTasks: 'all-tasks', myTasks: 'my-tasks' };
 
 // The primary filter the user chose last in this list, kept as a setting of the user, so it holds
 // in every browser. Each list keeps its own. A list the user never switched takes the default of

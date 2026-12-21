@@ -31,6 +31,7 @@
   "columns.followUp": "Wiedervorlage",
   "columns.notes": "Notizen",
   "columns.oneCandidate": "Ein Kandidat",
+  "columns.resize": "Breite von {column} ändern",
   "columns.select": "Auswahl",
   "columns.selectTask": "{title} auswählen",
   "columns.severalCandidates": "{count} Kandidaten",

@@ -31,6 +31,7 @@
   "columns.followUp": "Seguimiento",
   "columns.notes": "Notas",
   "columns.oneCandidate": "Un candidato",
+  "columns.resize": "Cambiar el ancho de {column}",
   "columns.select": "Selección",
   "columns.selectTask": "Seleccionar {title}",
   "columns.severalCandidates": "{count} candidatos",
