@@ -12,5 +12,5 @@
     "verbatimModuleSyntax": true,
     "types": ["node"]
   },
-  "include": ["simulator", "*.spec.ts", "fixtures", "../playwright.config.ts"]
+  "include": ["simulator", "*.spec.ts", "measure", "fixtures", "../playwright.config.ts"]
 }

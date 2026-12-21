@@ -1,4 +1,6 @@
 import type { Page } from '@playwright/test';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test } from './fixtures/login.ts';
 import {
   capNotice,
@@ -522,4 +524,58 @@ test('I18N-007 the number in the notice of a capped list uses the separators of 
   await chooseLanguage(page, 'Deutsch');
 
   await expect(capNotice(page)).toContainText('die ersten 100.000 Einträge');
+});
+
+// The sources of the user interface, without the generated client and the tests.
+function sourcesOfTheUserInterface() {
+  const folder = join(import.meta.dirname, '..', 'packages', 'ui', 'src');
+  return readdirSync(folder, { recursive: true, encoding: 'utf8' })
+    .filter((file) => /\.tsx?$/.test(file) && !file.includes('generated') && !file.endsWith('.test.ts'))
+    .map((file) => ({ file: file.replaceAll('\\', '/'), text: readFileSync(join(folder, file), 'utf8') }));
+}
+
+test('SRCH-030 the cap is one constant and requests go into a queue', () => {
+  const sources = sourcesOfTheUserInterface();
+  const textOf = (file: string) => sources.find((source) => source.file === file)?.text ?? '';
+
+  // The cap is one named constant in a file of its own, and no other file holds the number.
+  expect(sources.filter(({ text }) => /export const MAX_LIST_ENTRIES\b/.test(text)).map(({ file }) => file)).toEqual(['lists/listLimits.ts']);
+  expect(sources.filter(({ text }) => /\b100_?000\b/.test(text)).map(({ file }) => file)).toEqual(['lists/listLimits.ts']);
+  // The window of every list reads it, and every task list loads through the window.
+  expect(textOf('lists/window/pageWindow.ts')).toMatch(/import \{[^}]*MAX_LIST_ENTRIES[^}]*\} from '\.\.\/listLimits'/);
+  expect(textOf('tasks/useTaskPage.ts')).toContain('new PageWindow<UserTask>(');
+
+  // A request for a page goes into a queue, never into a value that keeps only its latest state.
+  expect(textOf('lists/window/pageRequests.ts')).toMatch(/private readonly queue: number\[\] = \[\]/);
+  expect(textOf('lists/window/pageWindow.ts')).toContain('new PageRequests()');
+
+  // The window outlives no list: the list closes it when it goes, and closing frees its rows.
+  expect(textOf('tasks/useTaskPage.ts')).toMatch(/return \(\) => pageWindow\?\.close\(\);/);
+  expect(textOf('lists/window/pageWindow.ts')).toMatch(/close\(\) \{[^}]*this\.pages = new Map\(\);/);
+});
+
+test('SRCH-032 the scroll bar is sized from the capped total', async ({ page }) => {
+  const heightOf = async () =>
+    listGrid(page).evaluate((grid) => ({
+      ofAllRows: grid.scrollHeight - (grid.querySelector('thead')?.getBoundingClientRect().height ?? 0),
+      ofEachDrawnRow: [...grid.querySelectorAll('tbody tr')].map((row) => row.getBoundingClientRect().height),
+    }));
+
+  // Below the limit: one fixed row height per entry.
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+  const belowTheLimit = await heightOf();
+  expect(belowTheLimit.ofAllRows).toBe(openTasks * rowHeight);
+  expect(new Set(belowTheLimit.ofEachDrawnRow)).toEqual(new Set([rowHeight]));
+
+  // Above the limit: the limit, and one row for the notice.
+  await pretendTheTaskListHas(page, 1_000_000, openTasks);
+  await page.reload();
+  await waitUntilEveryRowHasItsData(page);
+  expect((await heightOf()).ofAllRows).toBe((100_000 + 1) * rowHeight);
+  await scrollTo(page, Number.MAX_SAFE_INTEGER);
+  await waitUntilEveryRowHasItsData(page);
+  const atTheEnd = await heightOf();
+  expect(new Set(atTheEnd.ofEachDrawnRow)).toEqual(new Set([rowHeight]));
+  await expect(capNotice(page)).toBeInViewport();
 });

@@ -1,7 +1,7 @@
 // Helpers for the tests of long lists: what the list asked the server, where it scrolls, and how
 // much memory the page holds.
 
-import { expect, type Page, type Request } from '@playwright/test';
+import { expect, type CDPSession, type Page, type Request } from '@playwright/test';
 
 // The row height of the user interface, in pixels (`ROW_HEIGHT` of `listLimits.ts`).
 export const rowHeight = 41;
@@ -110,12 +110,21 @@ export async function scrollFromTopToBottom(page: Page, numberOfRows: number) {
   await waitUntilEveryRowHasItsData(page);
 }
 
+// One forced garbage collection may leave objects behind that the next one frees, for example those
+// that waited for a finalizer. So the heap is read after three of them, a moment apart.
+async function collectAllGarbage(devTools: CDPSession) {
+  for (let round = 0; round < 3; round++) {
+    await devTools.send('HeapProfiler.collectGarbage');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
 // The used JavaScript heap of the page after a forced garbage collection, in bytes. The Chrome
 // DevTools Protocol exists in Chromium only.
 export async function usedHeapAfterGarbageCollection(page: Page) {
   const devTools = await page.context().newCDPSession(page);
   try {
-    await devTools.send('HeapProfiler.collectGarbage');
+    await collectAllGarbage(devTools);
     const { usedSize } = await devTools.send('Runtime.getHeapUsage');
     return usedSize;
   } finally {
@@ -148,7 +157,7 @@ export interface MemoryOfThePage {
 export async function memoryAfterGarbageCollection(page: Page): Promise<MemoryOfThePage> {
   const devTools = await page.context().newCDPSession(page);
   try {
-    await devTools.send('HeapProfiler.collectGarbage');
+    await collectAllGarbage(devTools);
     const { usedSize } = await devTools.send('Runtime.getHeapUsage');
     const { nodes, jsEventListeners } = await devTools.send('Memory.getDOMCounters');
     return { usedHeap: usedSize, domNodes: nodes, eventListeners: jsEventListeners };
@@ -171,17 +180,24 @@ export async function turnTheWheel(page: Page, turns: number, pixelsPerTurn: num
   }
 }
 
-// Drags the scroll bar fast from where it is to the end: many scroll events in a short time, with
-// no pause long enough for the list to load.
+// Drags the scroll bar fast from where it is to a share of its way, 0 for the top and 1 for the
+// end: many scroll events in a short time, with no pause long enough for the list to load.
+export async function dragTheScrollBar(page: Page, toShare: number, steps = 40) {
+  await listGrid(page).evaluate(
+    async (grid, { share, numberOfSteps }) => {
+      const target = (grid.scrollHeight - grid.clientHeight) * share;
+      const start = grid.scrollTop;
+      for (let step = 1; step <= numberOfSteps; step++) {
+        grid.scrollTop = start + ((target - start) * step) / numberOfSteps;
+        await new Promise((resolve) => setTimeout(resolve, 16));
+      }
+    },
+    { share: toShare, numberOfSteps: steps },
+  );
+}
+
 export async function dragTheScrollBarToTheEnd(page: Page, steps = 40) {
-  await listGrid(page).evaluate(async (grid, numberOfSteps) => {
-    const end = grid.scrollHeight - grid.clientHeight;
-    const start = grid.scrollTop;
-    for (let step = 1; step <= numberOfSteps; step++) {
-      grid.scrollTop = start + ((end - start) * step) / numberOfSteps;
-      await new Promise((resolve) => setTimeout(resolve, 16));
-    }
-  }, steps);
+  await dragTheScrollBar(page, 1, steps);
 }
 
 // Starts to count the frames that took longer than 50 ms. Only Chromium knows `long-animation-frame`.

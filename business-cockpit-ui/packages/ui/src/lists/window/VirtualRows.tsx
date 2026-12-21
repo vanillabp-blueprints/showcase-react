@@ -1,10 +1,7 @@
 import { Box, Table, TableBody, TableCell, TableHead, TableRow, type SxProps, type Theme } from '@mui/material';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type UIEvent } from 'react';
 import { ROW_HEIGHT } from '../listLimits';
-
-// Rows drawn above and below the visible area, so a fast turn of the mouse wheel does not show the
-// white background before React has drawn the next rows.
-const rowsDrawnAroundTheVisibleArea = 3;
+import { drawnRangeAt, heightOfAllRows } from './drawnRange';
 
 // The height of the header before it is measured.
 const expectedHeightOfTheHeader = 37;
@@ -78,11 +75,12 @@ export function VirtualRows({
   };
   useEffect(() => () => cancelAnimationFrame(nextFrame.current ?? 0), []);
 
-  const firstVisibleRow = Math.floor(scrollTop / ROW_HEIGHT);
-  const lastVisibleRow = Math.floor((scrollTop + Math.max(0, heightOfTheArea - heightOfTheHeader) - 1) / ROW_HEIGHT);
-  const firstDrawnRow = Math.max(0, Math.min(firstVisibleRow - rowsDrawnAroundTheVisibleArea, length - 1));
-  const lastDrawnRow = Math.min(length - 1, lastVisibleRow + rowsDrawnAroundTheVisibleArea);
-  const isAnyRowDrawn = length > 0 && heightOfTheArea > 0;
+  const { isAnyRowDrawn, firstDrawnRow, lastDrawnRow, drawsTheRowAfterTheLast } = drawnRangeAt({
+    scrollTop,
+    heightOfTheArea,
+    heightOfTheHeader,
+    length,
+  });
 
   const reportTheDrawnRange = useRef(drawnRangeChanged);
   reportTheDrawnRange.current = drawnRangeChanged;
@@ -98,7 +96,6 @@ export function VirtualRows({
       drawnRows.push(drawRow(index));
     }
   }
-  const heightOfAllRows = (length + (rowAfterTheLast ? 1 : 0)) * ROW_HEIGHT;
 
   return (
     <Box
@@ -108,16 +105,18 @@ export function VirtualRows({
       onScroll={followTheScrolling}
       sx={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'scroll', scrollbarGutter: 'stable', position: 'relative' }}
     >
-      <Box sx={{ position: 'relative', height: heightOfTheHeader + heightOfAllRows }}>
+      {/* The values that change while scrolling go into `style`. In `sx` each new value would add a
+          CSS class of its own that stays for good. */}
+      <Box sx={{ position: 'relative' }} style={{ height: heightOfTheHeader + heightOfAllRows(length, rowAfterTheLast !== undefined) }}>
         <Table
           size="small"
           stickyHeader
           aria-label={ariaLabel}
           aria-rowcount={length + 1}
+          style={{ top: (isAnyRowDrawn ? firstDrawnRow : 0) * ROW_HEIGHT }}
           sx={[
             {
               position: 'absolute',
-              top: (isAnyRowDrawn ? firstDrawnRow : 0) * ROW_HEIGHT,
               left: 0,
               minWidth: '100%',
               '& th, & td': { whiteSpace: 'nowrap' },
@@ -130,7 +129,7 @@ export function VirtualRows({
           <TableHead ref={setHeader}>{head}</TableHead>
           <TableBody>
             {drawnRows}
-            {isAnyRowDrawn && lastDrawnRow === length - 1 && rowAfterTheLast}
+            {drawsTheRowAfterTheLast && rowAfterTheLast}
           </TableBody>
         </Table>
       </Box>
