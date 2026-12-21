@@ -12,6 +12,8 @@ import type { ListKind, PrimaryFilters, RowsOfTheList } from '../lists/listKind'
 import { ListToolbar, ToolWithDetails } from '../lists/ListToolbar';
 import { NoteEditor } from '../lists/NoteEditor';
 import { RowList } from '../lists/RowList';
+import { stateOf } from '../lists/rowLook';
+import { CaseTitleLink } from './CaseTitleLink';
 
 const workflowlist = new OfficialWorkflowlistApi();
 
@@ -72,7 +74,11 @@ function CaseCell({ column, row: workflow, actions }: { column: FixedCaseColumnN
     case 'businessId':
       return <CellText text={workflow.businessId ?? ''} />;
     case 'title':
-      return <CellText text={title} />;
+      return (
+        <CellText text={title}>
+          <CaseTitleLink workflowId={workflow.id} title={title} state={stateOf(workflow)} />
+        </CellText>
+      );
     case 'notes':
       return <NoteCell note={workflow.note} rowTitle={title} mayWrite={isOpen(workflow)} writeNote={(text) => actions.writeNote([workflow], text)} />;
     case 'created':
