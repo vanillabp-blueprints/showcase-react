@@ -1,8 +1,12 @@
 import { Box, Checkbox, LinearProgress, TableCell, TableRow, TableSortLabel } from '@mui/material';
 import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { USER_TASK_LIST, type Column } from '@acme/bc-module-kit';
 import type { UserTask } from '../api/generated/official-gui-api';
 import { textInLanguage, useLanguage, useTexts } from '../i18n/i18n';
-import { filterPathOf, fixedTaskColumns, fixedTaskColumnsShownFor, sortPathOf, type FixedColumn, type FixedTaskColumnName } from '../lists/fixedColumns';
+import { columnsOfTheList, filterPathOf, fixedTaskColumns, fixedTaskColumnsShownFor, sortPathOf, type FixedColumn, type FixedTaskColumnName } from '../lists/fixedColumns';
+import { useModuleColumns } from '../lists/moduleColumns';
+import { ModuleCell } from '../lists/cells/ModuleCell';
+import { useModuleHost } from '../modules/moduleHost';
 import { AssigneeCell } from '../lists/cells/AssigneeCell';
 import { CandidatesCell, CandidatesHeading, widthOfTheCandidatesColumn } from '../lists/cells/CandidatesCell';
 import { DateCell } from '../lists/cells/DateCell';
@@ -34,6 +38,13 @@ import { usePrimaryFilterCounts } from './usePrimaryFilterCounts';
 import { TaskTitleLink } from './TaskTitleLink';
 import { canBeOpenedHere, UnknownUiUriType } from '../lists/UnknownUiUriType';
 import { tasklistOf, useTaskPage, type TaskListName } from './useTaskPage';
+
+// A column of the task list: a fixed one of the cockpit, or one a workflow module brings.
+type FixedTaskColumn = FixedColumn<FixedTaskColumnName>;
+type TaskColumn = FixedTaskColumn | Column;
+
+const isFixed = (column: TaskColumn): column is FixedTaskColumn => 'name' in column;
+const keyOf = (column: TaskColumn) => (isFixed(column) ? column.name : `module:${column.path}`);
 
 interface TaskCellProps {
   column: FixedTaskColumnName;
@@ -106,7 +117,8 @@ function TaskCell({ column, userTask, selection, actions, claim }: TaskCellProps
 interface TaskRowProps {
   index: number;
   userTask: UserTask;
-  columns: FixedColumn<FixedTaskColumnName>[];
+  columns: TaskColumn[];
+  failedModules: ReadonlySet<string>;
   isSelected: boolean;
   selection: Selection<UserTask>;
   actions: TaskActions;
@@ -116,14 +128,20 @@ interface TaskRowProps {
 // One row of the task list. A row draws again only when its task, its selection or its columns
 // change, not on every scroll of the list.
 const TaskRow = memo(
-  function TaskRow({ index, userTask, columns, isSelected, selection, actions, claim }: TaskRowProps) {
+  function TaskRow({ index, userTask, columns, failedModules, isSelected, selection, actions, claim }: TaskRowProps) {
     return (
       <ListRow id={userTask.id} index={index} state={stateOf(userTask)} isUnread={!userTask.read} isSelected={isSelected}>
-        {columns.map(({ name }) => (
-          <TableCell key={name} data-column={name} sx={widthOf(name)}>
-            <TaskCell column={name} userTask={userTask} selection={selection} actions={actions} claim={claim} />
-          </TableCell>
-        ))}
+        {columns.map((column) =>
+          isFixed(column) ? (
+            <TableCell key={column.name} data-column={column.name} sx={widthOf(column.name)}>
+              <TaskCell column={column.name} userTask={userTask} selection={selection} actions={actions} claim={claim} />
+            </TableCell>
+          ) : (
+            <TableCell key={keyOf(column)} data-column={keyOf(column)} sx={widthOfAModuleColumn(column)}>
+              <ModuleCell column={column} row={userTask} hasItsModuleFailed={failedModules.has(userTask.workflowModuleId)} />
+            </TableCell>
+          ),
+        )}
       </ListRow>
     );
   },
@@ -132,6 +150,7 @@ const TaskRow = memo(
     before.index === after.index &&
     before.isSelected === after.isSelected &&
     before.columns === after.columns &&
+    before.failedModules === after.failedModules &&
     before.actions === after.actions &&
     before.claim === after.claim,
 );
@@ -139,7 +158,8 @@ const TaskRow = memo(
 interface TaskRowsProps {
   pageWindow?: PageWindow<UserTask>;
   'aria-label': string;
-  columns: FixedColumn<FixedTaskColumnName>[];
+  columns: TaskColumn[];
+  failedModules: ReadonlySet<string>;
   head: ReactNode;
   selection: Selection<UserTask>;
   actions: TaskActions;
@@ -148,7 +168,7 @@ interface TaskRowsProps {
 
 // The rows of the task list. Only this part draws again when a page comes or goes, not the toolbar,
 // the header or the status line.
-function TaskRows({ pageWindow, 'aria-label': ariaLabel, columns, head, selection, actions, claim }: TaskRowsProps) {
+function TaskRows({ pageWindow, 'aria-label': ariaLabel, columns, failedModules, head, selection, actions, claim }: TaskRowsProps) {
   const content = useWindowContent(pageWindow);
   const drawnRangeChanged = useCallback(
     (firstRow: number, lastRow: number) => pageWindow?.drawnRangeChanged(firstRow, lastRow),
@@ -170,6 +190,7 @@ function TaskRows({ pageWindow, 'aria-label': ariaLabel, columns, head, selectio
             index={index}
             userTask={userTask}
             columns={columns}
+            failedModules={failedModules}
             isSelected={selection.isSelected(userTask.id)}
             selection={selection}
             actions={actions}
@@ -185,6 +206,17 @@ function TaskRows({ pageWindow, 'aria-label': ariaLabel, columns, head, selectio
 
 function widthOf(column: FixedTaskColumnName) {
   return column === 'candidateUsers' ? { width: widthOfTheCandidatesColumn, textAlign: 'center' } : undefined;
+}
+
+// The width of a column of a module is a CSS size. The empty string takes the rest.
+function widthOfAModuleColumn({ width }: Column) {
+  return width ? { width } : undefined;
+}
+
+// The header of a column of a module: its title in the language of the user.
+function ModuleColumnHeading({ column }: { column: Column }) {
+  const { language } = useLanguage();
+  return textInLanguage(column.title, language) ?? column.path;
 }
 
 interface ColumnHeadingProps {
@@ -278,8 +310,9 @@ function useSelectedTasks(pageWindow: PageWindow<UserTask> | undefined, selectio
 // interview.
 export function TaskList({ list }: { list: TaskListName }) {
   const texts = useTexts();
+  const moduleHost = useModuleHost();
   const [primaryFilter, choosePrimaryFilter] = useChosenPrimaryFilter(list);
-  const columns = useMemo(() => fixedTaskColumnsShownFor(primaryFilter ?? defaultPrimaryFilter), [primaryFilter]);
+  const fixedColumns = useMemo(() => fixedTaskColumnsShownFor(primaryFilter ?? defaultPrimaryFilter), [primaryFilter]);
   const search = useListSearch();
   const sorting = useListSorting();
   const orderOfTheRows = useSortOfTheList(sorting);
@@ -295,6 +328,8 @@ export function TaskList({ list }: { list: TaskListName }) {
   const rows = useTaskPage(list, primaryFilter, { searchQueries: search.searchQueries, ...orderOfTheRows }, goBackToTheDefaultOrder);
   const suggest = useSuggestionsOfTheList(list, search.columnSearchQueries, rows.startedAt);
   const { totalElements, failedLoads } = rows;
+  const moduleColumns = useModuleColumns(moduleHost, rows.pageWindow, USER_TASK_LIST);
+  const columns = useMemo(() => columnsOfTheList<TaskColumn, Column>(fixedColumns, moduleColumns.columns), [fixedColumns, moduleColumns.columns]);
   useRowsKeptUpToDate(rows.pageWindow, rows.changeRows);
   const selection = useSelection<UserTask>();
   const selectedTasks = useSelectedTasks(rows.pageWindow, selection);
@@ -336,18 +371,26 @@ export function TaskList({ list }: { list: TaskListName }) {
           </>
         }
       />
-      {rows.isFirstLoadRunning && <LinearProgress aria-label={texts('lists.loading')} sx={{ marginBottom: '-4px', zIndex: 3 }} />}
+      {(rows.isFirstLoadRunning || !moduleColumns.isReady) && <LinearProgress aria-label={texts('lists.loading')} sx={{ marginBottom: '-4px', zIndex: 3 }} />}
+      {/* The rows wait for the columns of the first rows, so the list does not change its columns right after it shows. */}
       <TaskRows
-        pageWindow={rows.pageWindow}
+        pageWindow={moduleColumns.isReady ? rows.pageWindow : undefined}
         aria-label={texts(list === 'myTasks' ? 'lists.myTasks' : 'lists.allTasks')}
         columns={columns}
+        failedModules={moduleColumns.failedModules}
         head={
           <TableRow>
-            {columns.map((column) => (
-              <TableCell key={column.name} data-column={column.name} sx={widthOf(column.name)} aria-sort={ariaSortOf(column.name, sorting)}>
-                <ColumnHeading column={column} search={search} sorting={sorting} />
-              </TableCell>
-            ))}
+            {columns.map((column) =>
+              isFixed(column) ? (
+                <TableCell key={column.name} data-column={column.name} sx={widthOf(column.name)} aria-sort={ariaSortOf(column.name, sorting)}>
+                  <ColumnHeading column={column} search={search} sorting={sorting} />
+                </TableCell>
+              ) : (
+                <TableCell key={keyOf(column)} data-column={keyOf(column)} sx={widthOfAModuleColumn(column)}>
+                  <ModuleColumnHeading column={column} />
+                </TableCell>
+              ),
+            )}
           </TableRow>
         }
         selection={selection}

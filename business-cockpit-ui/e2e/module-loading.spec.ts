@@ -4,6 +4,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator, Page, Request } from '@playwright/test';
+import { isANormal404 } from './fixtures/console.ts';
 import { expect, test } from './fixtures/login.ts';
 import { angularModule, fileOfEntry, forgetModule, moduleTester, reactModule, registerModule, testModules, vueModule, type TestModule } from './fixtures/modules.ts';
 import { forgetAllUserTasksAndCases, reportUserTask, suspendUserTask } from './fixtures/reports.ts';
@@ -24,14 +25,14 @@ test.afterEach(async ({ request }) => {
 });
 
 /**
- * Collects every console error and every uncaught error of the page. A setting the user never wrote
- * answers 404, and Chromium logs that answer as an error. It is the normal answer, so it is left out.
+ * Collects every console error and every uncaught error of the page. A setting nobody wrote and a
+ * module nobody registered answer 404, and Chromium logs that answer as an error. It is the normal
+ * answer, so it is left out.
  */
 function errorsOf(page: Page) {
   const errors: string[] = [];
   page.on('console', (message) => {
-    const isASettingNobodyWrote = message.location().url.includes('/app/current-user/settings/') && message.text().includes('404');
-    if (message.type() === 'error' && !isASettingNobodyWrote) errors.push(`${message.text()} (${message.location().url})`);
+    if (message.type() === 'error' && !isANormal404(message)) errors.push(`${message.text()} (${message.location().url})`);
   });
   page.on('pageerror', (error) => errors.push(error.message));
   return errors;

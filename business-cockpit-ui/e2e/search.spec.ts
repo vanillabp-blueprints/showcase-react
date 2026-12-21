@@ -1,5 +1,6 @@
 import type { Page, Request, Response } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
+import { isANormal404 } from './fixtures/console.ts';
 import { expect, test } from './fixtures/login.ts';
 import { forgetAllUserTasksAndCases, reportUserTask } from './fixtures/reports.ts';
 
@@ -53,10 +54,10 @@ test.beforeEach(async ({ page, loginAs }) => {
   errorsInTheConsole = [];
   refusalsTheTestExpects = [];
   page.on('console', (message) => {
-    // A setting the user never wrote answers 404, the normal answer for a new user.
-    const isASettingNobodyWrote = message.location().url.includes('/app/current-user/settings/') && message.text().includes('404');
+    // A setting nobody wrote and a module nobody registered answer 404, and Chromium logs it.
+    const isANormalAnswer = isANormal404(message);
     const isAnExpectedRefusal = refusalsTheTestExpects.some((status) => message.text().includes(`status of ${status}`));
-    if (message.type() === 'error' && !isASettingNobodyWrote && !isAnExpectedRefusal) {
+    if (message.type() === 'error' && !isANormalAnswer && !isAnExpectedRefusal) {
       errorsInTheConsole.push(message.text());
     }
   });

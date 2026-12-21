@@ -1,0 +1,241 @@
+// The task list shows the columns the workflow modules bring for their rows, after the fixed
+// columns of the cockpit. Each test serves the list part of the test modules with columns of its
+// own, so it knows exactly which columns a row brings.
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures/login.ts';
+import { drawnRows, listGrid, scrollToTheRow, waitUntilEveryRowHasItsData } from './fixtures/lists.ts';
+import { angularModule, fileOfEntry, forgetModule, moduleTester, reactModule, registerModule, testModules, vueModule, type TestModule } from './fixtures/modules.ts';
+import { forgetAllUserTasksAndCases, reportUserTask } from './fixtures/reports.ts';
+
+test.beforeEach(async ({ request, loginAs }) => {
+  await forgetAllUserTasksAndCases(request);
+  for (const module of testModules) {
+    await registerModule(request, module.id);
+  }
+  await loginAs(moduleTester);
+});
+
+test.afterEach(async ({ request }) => {
+  for (const module of testModules) {
+    await forgetModule(request, module.id);
+  }
+});
+
+interface TestColumn {
+  title: Record<string, string>;
+  path: string;
+  priority: number;
+  type?: string;
+  show?: boolean;
+}
+
+const column = (path: string, title: string, priority: number, more: Partial<TestColumn> = {}): TestColumn => ({
+  title: { en: title, de: `${title} (de)` },
+  path,
+  priority,
+  type: 'value',
+  ...more,
+});
+
+/** Serves the list part of the module in place of its build: every row of the module gets these columns. */
+async function serveColumns(page: Page, module: TestModule, columns: TestColumn[]) {
+  const fullColumns = columns.map((each) => ({ width: '', show: true, sortable: false, filterable: false, resizeable: false, ...each }));
+  const code = `export const userTaskListColumns = () => (${JSON.stringify(fullColumns)});`;
+  await page.route(`**${fileOfEntry(module, 'UserTaskList')}`, (route) => route.fulfill({ contentType: 'text/javascript', body: code }));
+}
+
+let tasksSoFar = 0;
+
+/**
+ * Reports user tasks of the module. Their due dates come one minute after the other, from `firstDue`,
+ * and the list sorts by the due date, so the rows of one call stand together in the list.
+ */
+async function reportTasksOf(page: Page, module: TestModule, count: number, firstDue: string, details: (number: number) => Record<string, unknown> = () => ({})) {
+  const ids: string[] = [];
+  for (let start = 0; start < count; start += 20) {
+    const numbers = Array.from({ length: Math.min(20, count - start) }, (_, offset) => start + offset);
+    ids.push(
+      ...(await Promise.all(
+        numbers.map((number) =>
+          reportUserTask(page.request, {
+            workflowModuleId: module.id,
+            candidateGroups: ['CUSTOMER_SERVICE'],
+            title: { en: `${module.process} ${number}` },
+            bpmnProcessId: module.process,
+            taskDefinition: module.task,
+            businessId: `B-${(tasksSoFar += 1)}`,
+            dueDate: new Date(Date.parse(firstDue) + number * 60_000).toISOString(),
+            details: details(number),
+          }),
+        ),
+      )),
+    );
+  }
+  return ids;
+}
+
+async function chooseLanguage(page: Page, nameOfTheLanguage: string) {
+  await page.getByRole('button', { name: 'Open the menu' }).click();
+  await page.getByRole('navigation').getByRole('button', { name: nameOfTheLanguage }).click();
+  await page.keyboard.press('Escape');
+}
+
+/** The titles of the columns of the modules, in the order of the header. */
+const moduleHeadings = (page: Page) => listGrid(page).locator('thead [data-column^="module:"]').allTextContents();
+
+/** The cell of a column of a module in the row of a user task. */
+const cellOf = (page: Page, userTaskId: string, path: string) => listGrid(page).locator(`tr[data-row-id="${userTaskId}"] [data-column="module:${path}"]`);
+
+/** Writes down the columns of the module in the header when the first row appears. */
+async function noteTheHeaderAtTheFirstRow(page: Page) {
+  await page.addInitScript(() => {
+    const watch = () => {
+      const observer = new MutationObserver(() => {
+        if (document.querySelector('[data-list-grid] tbody tr[data-row-id]')) {
+          (window as unknown as { headerAtTheFirstRow: string[] }).headerAtTheFirstRow = [
+            ...document.querySelectorAll('[data-list-grid] thead [data-column^="module:"]'),
+          ].map((cell) => cell.textContent ?? '');
+          observer.disconnect();
+        }
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    };
+    if (document.body) watch();
+    else document.addEventListener('DOMContentLoaded', watch);
+  });
+  return () => page.evaluate(() => (window as unknown as { headerAtTheFirstRow?: string[] }).headerAtTheFirstRow);
+}
+
+test('COL-001 the first 20 rows give the columns, then the window', async ({ page }) => {
+  await serveColumns(page, reactModule, [column('details.amount', 'Amount', 10)]);
+  await serveColumns(page, vueModule, [column('details.car', 'Car', 20)]);
+  await serveColumns(page, angularModule, [column('details.fare', 'Fare', 30)]);
+  await reportTasksOf(page, reactModule, 20, '2027-01-01T08:00:00Z');
+  await reportTasksOf(page, vueModule, 20, '2027-02-01T08:00:00Z');
+  await reportTasksOf(page, angularModule, 140, '2027-03-01T08:00:00Z');
+  const headerAtTheFirstRow = await noteTheHeaderAtTheFirstRow(page);
+
+  // The first page holds only rows of the React module. The list shows its column from the start.
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+  expect(await headerAtTheFirstRow()).toEqual(expect.arrayContaining(['Amount']));
+  // The next page comes into the window, and its column is added at the place of its priority.
+  await expect.poll(() => moduleHeadings(page)).toEqual(['Amount', 'Car']);
+
+  // Far down, the first pages leave the window, and their columns go with them.
+  await scrollToTheRow(page, 170);
+  await waitUntilEveryRowHasItsData(page);
+  await expect.poll(() => moduleHeadings(page)).toEqual(['Fare']);
+  // Back at the top they come again.
+  await scrollToTheRow(page, 0);
+  await waitUntilEveryRowHasItsData(page);
+  await expect.poll(() => moduleHeadings(page)).toEqual(['Amount', 'Car']);
+});
+
+test('COL-003 a column with the same path shows once', async ({ page }) => {
+  // Two modules bring the same path with titles of their own. The first row in the window decides.
+  await serveColumns(page, reactModule, [column('details.amount', 'Loan amount', 10)]);
+  await serveColumns(page, vueModule, [column('details.amount', 'Deposit', 10), column('details.car', 'Car', 20)]);
+  const [firstRow] = await reportTasksOf(page, reactModule, 3, '2027-01-01T08:00:00Z', (number) => ({ amount: 1000 + number }));
+  const [rental] = await reportTasksOf(page, vueModule, 3, '2027-02-01T08:00:00Z', (number) => ({ amount: 50 + number, car: 'Golf' }));
+
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+  expect(await moduleHeadings(page)).toEqual(['Loan amount', 'Car']);
+  await expect(cellOf(page, firstRow, 'details.amount')).toHaveText('1,000');
+  await expect(cellOf(page, rental, 'details.amount')).toHaveText('50');
+
+  // Sorted by the due date the other way, the rentals come first, and their title wins.
+  const sortByTheDueDate = listGrid(page).locator('thead [data-column="due"]').getByRole('button');
+  await sortByTheDueDate.click();
+  await sortByTheDueDate.click();
+  await expect(drawnRows(page).first()).toHaveAttribute('data-row-id', /^task-/);
+  await expect.poll(() => drawnRows(page).first().getAttribute('data-row-id')).not.toBe(firstRow);
+  await expect.poll(() => moduleHeadings(page)).toEqual(['Deposit', 'Car']);
+});
+
+test('COL-004 module columns follow the fixed ones by priority', async ({ page }) => {
+  await serveColumns(page, reactModule, [
+    column('details.second', 'Second', 20),
+    column('details.hidden', 'Hidden', 1, { show: false }),
+    column('details.first', 'First', 5),
+    // A module column with the path of a fixed column does not replace it.
+    column('title', 'Not the title', 0),
+  ]);
+  await serveColumns(page, vueModule, [column('details.third', 'Third', 30)]);
+  await reportTasksOf(page, reactModule, 2, '2027-01-01T08:00:00Z');
+  await reportTasksOf(page, vueModule, 2, '2027-01-02T08:00:00Z');
+
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+  const allColumns = await listGrid(page).locator('thead th').evaluateAll((cells) => cells.map((cell) => cell.getAttribute('data-column')));
+  const firstModuleColumn = allColumns.findIndex((name) => name?.startsWith('module:'));
+  // The fixed columns come first, without a module column between them.
+  expect(allColumns.slice(firstModuleColumn).every((name) => name?.startsWith('module:'))).toBe(true);
+  expect(allColumns.slice(0, firstModuleColumn)).toContain('title');
+  expect(await moduleHeadings(page)).toEqual(['First', 'Second', 'Third']);
+});
+
+test('COL-005 a failed module keeps its rows with a note', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await serveColumns(page, reactModule, [column('details.amount', 'Amount', 10)]);
+  // The list part of the Vue module does not load.
+  await page.route(`**${fileOfEntry(vueModule, 'UserTaskList')}`, (route) => route.abort());
+  const [loan] = await reportTasksOf(page, reactModule, 2, '2027-01-01T08:00:00Z', () => ({ amount: 1200 }));
+  const [rental] = await reportTasksOf(page, vueModule, 2, '2027-01-02T08:00:00Z', () => ({ amount: 70 }));
+
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+  await expect(drawnRows(page)).toHaveCount(4);
+  // The rows of the Vue module show their fixed columns, and a note where the module would have filled cells.
+  await expect(listGrid(page).locator(`tr[data-row-id="${rental}"] [data-column="businessId"]`)).not.toBeEmpty();
+  await expect(cellOf(page, rental, 'details.amount')).toHaveText('Not loaded');
+  await cellOf(page, rental, 'details.amount').locator('[data-module-not-loaded]').hover();
+  await expect(page.getByRole('tooltip')).toHaveText(`The columns of the module ${vueModule.id} could not be loaded.`);
+  await expect(cellOf(page, loan, 'details.amount')).toHaveText('1,200');
+  expect(errors).toEqual([]);
+});
+
+test('COL-006 a value cell is localised and aligned', async ({ page }) => {
+  await serveColumns(page, reactModule, [column('details.amount', 'Amount', 10), column('details.customer', 'Customer', 20)]);
+  const amounts = [1234567, 1234.5, 7.25];
+  const ids = await reportTasksOf(page, reactModule, 3, '2027-01-01T08:00:00Z', (number) => ({ amount: amounts[number], customer: `Customer ${number}` }));
+
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+  await expect(cellOf(page, ids[0], 'details.amount')).toHaveText('1,234,567');
+  await expect(cellOf(page, ids[1], 'details.amount')).toHaveText('1,234.5');
+  await expect(cellOf(page, ids[2], 'details.amount')).toHaveText('7.25');
+
+  // Numbers stand right, with their decimal marks one below the other; text stands left.
+  const rightEdgeOf = async (id: string, path: string) => {
+    const cell = (await cellOf(page, id, path).boundingBox())!;
+    const value = (await cellOf(page, id, path).locator('[data-value-kind]').boundingBox())!;
+    return { cellRight: cell.x + cell.width, valueRight: value.x + value.width, cellLeft: cell.x, valueLeft: value.x };
+  };
+  const number = await rightEdgeOf(ids[0], 'details.amount');
+  expect(number.cellRight - number.valueRight).toBeLessThan(20);
+  const text = await rightEdgeOf(ids[0], 'details.customer');
+  expect(text.valueLeft - text.cellLeft).toBeLessThan(20);
+  const marks = await Promise.all([ids[1], ids[2]].map(async (id) => (await cellOf(page, id, 'details.amount').locator('[data-decimal-mark]').boundingBox())!.x));
+  expect(Math.abs(marks[0] - marks[1])).toBeLessThan(1);
+
+  // In German the separators change.
+  await chooseLanguage(page, 'Deutsch');
+  await expect(cellOf(page, ids[0], 'details.amount')).toHaveText('1.234.567');
+  await expect(cellOf(page, ids[1], 'details.amount')).toHaveText('1.234,5');
+});
+
+test('COL-007 a boolean shows Yes or No in the language', async ({ page }) => {
+  await serveColumns(page, reactModule, [column('details.urgent', 'Urgent', 10)]);
+  const [urgent, notUrgent] = await reportTasksOf(page, reactModule, 2, '2027-01-01T08:00:00Z', (number) => ({ urgent: number === 0 }));
+
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+  await expect(cellOf(page, urgent, 'details.urgent')).toHaveText('Yes');
+  await expect(cellOf(page, notUrgent, 'details.urgent')).toHaveText('No');
+  await chooseLanguage(page, 'Deutsch');
+  await expect(cellOf(page, urgent, 'details.urgent')).toHaveText('Ja');
+  await expect(cellOf(page, notUrgent, 'details.urgent')).toHaveText('Nein');
+});

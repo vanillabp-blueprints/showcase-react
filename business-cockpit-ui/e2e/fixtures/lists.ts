@@ -85,9 +85,13 @@ export async function waitUntilEveryRowHasItsData(page: Page, timeout = 5_000) {
   await expect(placeholders(page)).toHaveCount(0, { timeout });
 }
 
+// The list draws the rows of a new scroll position in the next frame of the screen. So the helper
+// waits for two frames; a check right after it would see the rows of the old position, which still
+// have their data.
 export async function scrollTo(page: Page, scrollTop: number) {
-  await listGrid(page).evaluate((element, top) => {
+  await listGrid(page).evaluate(async (element, top) => {
     element.scrollTop = top;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   }, scrollTop);
 }
 
