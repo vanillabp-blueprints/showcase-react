@@ -58,6 +58,11 @@ export interface PartOnThePage {
   retry(): void;
   /** Removes what was drawn. A state that comes later is not reported any more. */
   remove(): void;
+  /**
+   * Sets new properties on every web component drawn, without drawing them again, so a form keeps
+   * the input of the user. A part drawn later gets them as well.
+   */
+  update(properties: Record<string, unknown>): void;
 }
 
 type StepsOfTheHost = Pick<ModuleHost, 'ask' | 'load' | 'draw' | 'readTheManifestAgain'>;
@@ -69,6 +74,7 @@ function problemOf(error: unknown) {
 
 export function showStepByStep(host: StepsOfTheHost, request: PartRequest): PartOnThePage {
   const { moduleId } = request;
+  let { properties } = request;
   let drawn: DrawnPart[] = [];
   let failures = 0;
   let isRemoved = false;
@@ -108,7 +114,7 @@ export function showStepByStep(host: StepsOfTheHost, request: PartRequest): Part
       step = 'draw';
       for (const part of parts) {
         entry = part.entry;
-        drawn.push(host.draw(moduleId, part.areas, request.container, request.properties, request.place));
+        drawn.push(host.draw(moduleId, part.areas, request.container, properties, request.place));
       }
       report({ status: 'shown' });
     } catch (error) {
@@ -129,6 +135,10 @@ export function showStepByStep(host: StepsOfTheHost, request: PartRequest): Part
     remove: () => {
       isRemoved = true;
       removeWhatWasDrawn();
+    },
+    update: (newProperties) => {
+      properties = newProperties;
+      drawn.forEach((part) => part.update(newProperties));
     },
   };
 }

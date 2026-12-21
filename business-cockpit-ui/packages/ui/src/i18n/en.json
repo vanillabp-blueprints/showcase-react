@@ -104,6 +104,8 @@
   "search.removeFilter": "Remove filter",
   "search.resetAll": "Reset searches and filters",
   "search.setFilter": "Set filter",
+  "task.barrierClaimFirst": "Claim the task in the header to work on it.",
+  "task.barrierSuspended": "This task is suspended. It cannot be worked on until it is active again.",
   "task.loading": "Loading the task",
   "task.notLoaded": "The task could not be loaded.",
   "taskHeader.giveBack": "Give back",

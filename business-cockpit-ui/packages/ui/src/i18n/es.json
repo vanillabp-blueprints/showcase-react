@@ -104,6 +104,8 @@
   "search.removeFilter": "Quitar el filtro",
   "search.resetAll": "Restablecer búsquedas y filtros",
   "search.setFilter": "Aplicar el filtro",
+  "task.barrierClaimFirst": "Asuma la tarea en el encabezado para trabajar en ella.",
+  "task.barrierSuspended": "Esta tarea está suspendida. No se puede trabajar en ella hasta que vuelva a estar activa.",
   "task.loading": "Cargando la tarea",
   "task.notLoaded": "No se pudo cargar la tarea.",
   "taskHeader.giveBack": "Devolver",

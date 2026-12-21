@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { useParams } from 'react-router';
 import { UI_URI_TYPE_ES_MODULES, USER_TASK_FORM, type BcPageParts } from '@acme/bc-module-kit';
 import { OfficialTasklistApi } from '../api/clients';
-import type { UserTask } from '../api/generated/official-gui-api';
+import type { User, UserTask } from '../api/generated/official-gui-api';
 import { TaskHeader } from '../header/TaskHeader';
 import { useHeaderInTheLookOf } from '../header/stateOfTheOpenPage';
 import { useTaskHeaderPlace } from '../header/taskHeaderPlace';
@@ -15,6 +15,7 @@ import { visuallyHidden } from '../lists/visuallyHidden';
 import { ModulePart } from '../modules/ModulePart';
 import { useModuleHost } from '../modules/moduleHost';
 import { useCurrentUser } from '../shell/currentUser';
+import { listenToUserTaskUpdates } from '../updates/updateStream';
 import { useDocumentTitle } from '../useDocumentTitle';
 import { ActionToast } from './ActionToast';
 import { useClaimThatAsksFirst } from './ConfirmClaimDialog';
@@ -25,8 +26,9 @@ import { frameOfThePageAreas, pageThatFillsTheRoom } from './TaskFrame';
 
 const tasklist = new OfficialTasklistApi();
 
-// The form is drawn for the task as it was loaded. An action in the header changes the task, but
-// must not draw the form again, which would lose the input of the user.
+// The form is drawn for the task as it was loaded. An action in the header or an update changes the
+// task, but must not draw the form again, which would lose the input of the user. The parts get the
+// changed task as their property instead.
 type LoadOfTheTask = { state: 'loading' } | { state: 'failed' } | { state: 'loaded'; userTask: UserTask; taskAsLoaded: UserTask };
 
 // Loads the user task and marks it as read, and tells the lists in other tabs that it is read now.
@@ -61,7 +63,30 @@ function useTaskMarkedAsRead(userTaskId: string | undefined) {
     setLoad((before) => (before.state === 'loaded' ? { ...before, userTask: changeOfTheTask(before.userTask) } : before));
   }, []);
   const tryAgain = useCallback(() => setAttempt((before) => before + 1), []);
+
+  // An update event of this task, for example when the BPMS activated it again: the page reads the
+  // task again, without marking it as read, and the parts get the new task.
+  useEffect(() => {
+    if (userTaskId === undefined) return;
+    return listenToUserTaskUpdates(({ event }) => {
+      if (event.type === 'RELOAD' || event.id !== userTaskId) return;
+      tasklist.getUserTask({ userTaskId }).then(
+        (userTask) => change(() => userTask),
+        (error: unknown) => console.error(`The user task ${userTaskId} could not be read again after an update.`, error),
+      );
+    });
+  }, [userTaskId, change]);
   return { load, change, tryAgain };
+}
+
+// Why the barrier lies over the form, or undefined when it does not. A suspended task waits until it
+// is activated again, whatever `Q-CLAIM` says. Claiming is hard (`Q-CLAIM`), so an open task waits
+// until the user has claimed it. Nobody can work on an ended task any more, so it gets no barrier.
+// Whether the form shows itself read-only is the module's business, not the cockpit's.
+function barrierOver(userTask: UserTask, currentUser: User): 'suspended' | 'claim' | undefined {
+  if (userTask.endedAt) return undefined;
+  if (userTask.suspendedAt) return 'suspended';
+  return userTask.assignee?.id === currentUser.id ? undefined : 'claim';
 }
 
 // Warns on closing the tab while the user may lose input on this task, and follows each change of
@@ -84,6 +109,7 @@ export function TaskScreen() {
   useDocumentTitle(texts('screens.task'));
   const moduleHost = useModuleHost();
   const headerPlace = useTaskHeaderPlace();
+  const currentUser = useCurrentUser();
   const { userTaskId } = useParams();
   const { load, change, tryAgain } = useTaskMarkedAsRead(userTaskId);
   const [toast, setToast] = useState<string>();
@@ -104,7 +130,8 @@ export function TaskScreen() {
   useHeaderInTheLookOf(userTask && stateOf(userTask));
   useInputGuardedWhileItMayBeLost(userTask);
   const args = useMemo(() => [taskAsLoaded], [taskAsLoaded]);
-  const properties = useMemo(() => ({ userTask: taskAsLoaded }), [taskAsLoaded]);
+  const properties = useMemo(() => ({ userTask }), [userTask]);
+  const barrier = userTask && barrierOver(userTask, currentUser);
   const partsOf = useCallback(
     (answer: unknown) => {
       const form = answer as BcPageParts;
@@ -132,6 +159,12 @@ export function TaskScreen() {
         </Alert>
       )}
       {userTask && headerPlace && createPortal(<TaskHeader userTask={userTask} actions={actions} claim={claim} />, headerPlace)}
+      {barrier && (
+        // A note, not an alarm: it says why the form takes no input.
+        <Alert severity="info" role="status" sx={{ marginBottom: 2 }}>
+          {texts(barrier === 'suspended' ? 'task.barrierSuspended' : 'task.barrierClaimFirst')}
+        </Alert>
+      )}
       {/* An EXTERNAL task has a page of its module's own. The cockpit loads nothing for it. */}
       {taskAsLoaded?.uiUriType === UI_URI_TYPE_ES_MODULES && (
         <ModulePart
@@ -139,6 +172,7 @@ export function TaskScreen() {
           dataEntry={USER_TASK_FORM}
           args={args}
           properties={properties}
+          hasBarrier={barrier !== undefined}
           partsOf={partsOf}
           label={texts('screens.taskForm')}
           testId="task-form"

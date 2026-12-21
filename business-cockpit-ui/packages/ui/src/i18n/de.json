@@ -104,6 +104,8 @@
   "search.removeFilter": "Filter entfernen",
   "search.resetAll": "Suche und Filter zurücksetzen",
   "search.setFilter": "Filter setzen",
+  "task.barrierClaimFirst": "Übernehmen Sie die Aufgabe in der Kopfzeile, um sie zu bearbeiten.",
+  "task.barrierSuspended": "Diese Aufgabe ist angehalten. Sie kann erst bearbeitet werden, wenn sie wieder aktiv ist.",
   "task.loading": "Die Aufgabe wird geladen",
   "task.notLoaded": "Die Aufgabe konnte nicht geladen werden.",
   "taskHeader.giveBack": "Zurückgeben",

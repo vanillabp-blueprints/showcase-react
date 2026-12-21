@@ -76,7 +76,7 @@ async function openTaskOf(page: Page, module: TestModule) {
 }
 
 /** The web component of the module in the first area of the task page. */
-const firstPartOf = (page: Page) => page.locator('[data-testid="task-form"] section[data-bc-area] > *').first();
+const firstPartOf = (page: Page) => page.locator('[data-testid="task-form"] section[data-bc-area] > :not([data-bc-barrier])').first();
 
 /** Sends a request of the event protocol as the module's wrapper does, and collects every answer for one second. */
 function sendRequest(page: Page, action: string, args: Record<string, unknown>) {
@@ -94,7 +94,8 @@ test('EXT-005 every web component renders in a shadow DOM', async ({ page }) => 
   const errors = errorsOf(page);
   const userTaskId = await reportTaskOf(page, reactModule);
   await page.goto(`/tasks/${userTaskId}`);
-  const cockpitButton = page.getByRole('button', { name: 'Open the menu' });
+  // The task tab has no menu; its red button back to the list is a button of the cockpit as well.
+  const cockpitButton = page.getByRole('button', { name: 'Back to the list' });
   await expect(cockpitButton).toBeVisible();
   const lookOfTheCockpitButton = await cockpitButton.evaluate((button) => getComputedStyle(button).backgroundColor);
 
@@ -960,11 +961,13 @@ test('EXT-054 sendTo without a target answers NO_TARGET', async ({ page }) => {
 });
 
 /** Reports a user task of the React test module in a case of its own, and opens its page. */
+// The user holds the task, so no barrier of the claim lies over the form and the test can click in it.
 async function openTaskInACase(page: Page, title: string) {
   const workflowId = `workflow-of-${title.replaceAll(' ', '-')}-${Date.now()}`;
   const userTaskId = await reportUserTask(page.request, {
     workflowModuleId: reactModule.id,
     workflowId,
+    assignee: moduleTester,
     candidateGroups: ['CUSTOMER_SERVICE'],
     title: { en: title },
     bpmnProcessId: reactModule.process,
@@ -1001,6 +1004,10 @@ test('EXT-055 the host answers every action of the minimum set', async ({ page, 
   expect(await candidatesOf(page, userTaskId)).toEqual(['jane']);
   await answeredWithOk(page, 'userTask.unassign', { userTaskId, userId: 'jane' });
   expect(await candidatesOf(page, userTaskId)).toEqual([]);
+  // The user gave the task back, so the barrier of the claim lies over the form again. The form takes
+  // clicks below only after the user claimed it once more.
+  await answeredWithOk(page, 'userTask.claim', { userTaskId });
+  await expect(page.locator('[data-bc-barrier]')).toHaveCount(0);
 
   const userTasks = (await answeredWithOk(page, 'workflow.getUserTasks', { workflowId, activeOnly: true, limitListAccordingToCurrentUsersPermissions: true })) as Array<{ id: string }>;
   expect(userTasks.map(({ id }) => id)).toEqual([userTaskId]);
@@ -1061,7 +1068,7 @@ test('EXT-056 each area gets its properties', async ({ page }) => {
   await openTaskInACase(page, 'Properties');
 
   // An area of the page of a user task.
-  const body = page.locator('[data-testid="task-form"] section[data-bc-area="body"] > *');
+  const body = page.locator('[data-testid="task-form"] section[data-bc-area="body"] > :not([data-bc-barrier])');
   expect(await hostPropertiesOf(body)).toEqual(['userTask', 'area', 'language', 'currentUser']);
   expect(await propsOf(body)).toEqual([...functionsOfEveryPart, 'area', 'currentUser', 'language', 'userTask'].sort());
   expect(await body.evaluate((part) => (part as unknown as { area: string }).area)).toBe('body');
@@ -1074,7 +1081,7 @@ test('EXT-056 each area gets its properties', async ({ page }) => {
 
   // A dialog.
   await page.getByTestId('second-opinion').click();
-  const dialog = page.locator('[data-testid="module-dialog"] section[data-bc-area] > *');
+  const dialog = page.locator('[data-testid="module-dialog"] section[data-bc-area] > :not([data-bc-barrier])');
   await expect(dialog).toBeAttached();
   expect(await hostPropertiesOf(dialog)).toEqual(['language', 'currentUser', 'workflowModule', 'data']);
   expect(await propsOf(dialog)).toEqual([...functionsOfEveryPart, 'currentUser', 'data', 'language', 'workflowModule'].sort());

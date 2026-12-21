@@ -228,7 +228,7 @@ test('PKG-065 the Angular test module is built ahead of time with the Angular CL
 test('EXT-056 an area of the page of a case gets its properties', async ({ page }) => {
   const errors = await openTheTestPage(page);
   expect(await showWithTheHost(page, 'workflow', 'react-test-module', aCase('react-test-module', 'LoanApproval'))).toEqual(['all']);
-  const all = page.locator('section[data-bc-area="all"] > *');
+  const all = page.locator('section[data-bc-area="all"] > :not([data-bc-barrier])');
   const hostProperties = await all.evaluate((part) =>
     ['userTask', 'workflow', 'area', 'language', 'currentUser', 'workflowModule', 'data'].filter((name) => (part as unknown as Record<string, unknown>)[name] !== undefined),
   );

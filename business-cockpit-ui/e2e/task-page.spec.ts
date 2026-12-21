@@ -209,7 +209,7 @@ test('ACT-019 a change on the open task shows in the list at once', async ({ pag
 });
 
 /** The web component of the module in an area of the task page. */
-const partInTheArea = (page: Page, area: string) => page.locator(`[data-testid="task-form"] section[data-bc-area="${area}"] > *`).first();
+const partInTheArea = (page: Page, area: string) => page.locator(`[data-testid="task-form"] section[data-bc-area="${area}"] > :not([data-bc-barrier])`).first();
 
 /** Puts content of this height into the shadow root of the web component of the area. */
 async function makeTheAreaLong(page: Page, area: string, height: number) {
@@ -250,7 +250,8 @@ test('TF-008 long content scrolls in its own area', async ({ page }) => {
 
 test('TF-016 sendTo reaches receiveMessage of the named area', async ({ page }) => {
   const errors = errorsOf(page);
-  const userTaskId = await reportTaskOf(page, reactModule);
+  // The user holds the task, so no barrier of the claim lies over the form.
+  const userTaskId = await reportTaskOf(page, reactModule, { assignee: moduleTester });
   await openTheTask(page, userTaskId, reactModule);
   // The body tells the actions that the form is complete, and the actions enable their button.
   await expect(page.getByTestId('approve')).toBeDisabled();
@@ -324,8 +325,9 @@ function sendFromTheArea(page: Page, area: string, action: string, args: Record<
 test('TF-022 messages wait for the target and stop after unsubscribe', async ({ page }) => {
   const errors = errorsOf(page);
   await holdBackTheSubscriptions(page);
-  const userTaskId = await reportTaskOf(page, reactModule);
-  const secondTaskId = await reportTaskOf(page, reactModule);
+  // The user holds the tasks, so no barrier of the claim lies over the forms.
+  const userTaskId = await reportTaskOf(page, reactModule, { assignee: moduleTester });
+  const secondTaskId = await reportTaskOf(page, reactModule, { assignee: moduleTester });
   await openTheTask(page, userTaskId, reactModule);
 
   // The body sends before the actions have subscribed. The message waits, and reaches the actions

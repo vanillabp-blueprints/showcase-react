@@ -1,4 +1,5 @@
-import type { SxProps } from '@mui/material';
+import type { SxProps, Theme } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 
 // The frame of the areas of a page of a user task or a case (`Q-TASK-PAGE-AREAS`). The module host
 // puts one `section` per area into the container, and this frame lays them out: `body` is the main
@@ -6,7 +7,10 @@ import type { SxProps } from '@mui/material';
 // The page fills the visible height and does not scroll itself. Each area scrolls on its own, so
 // the application header stays in place, and the actions stay in sight below a long form. The area
 // `all` gets the whole room, with no column.
-export const frameOfThePageAreas: SxProps = {
+//
+// Each area is a grid of one cell, and the web component and the layer of the barrier share it. So
+// the layer is as high as the whole content, at least as high as the area, and scrolls with it.
+export const frameOfThePageAreas: SxProps<Theme> = {
   flex: 1,
   minHeight: 0,
   display: 'grid',
@@ -14,7 +18,17 @@ export const frameOfThePageAreas: SxProps = {
   gridTemplateRows: 'minmax(0, 1fr) auto',
   gridTemplateAreas: '"body information" "body actions"',
   gap: 2,
-  '& > section[data-bc-area]': { minWidth: 0, minHeight: 0, overflow: 'auto' },
+  '& > section[data-bc-area]': {
+    minWidth: 0,
+    minHeight: 0,
+    overflow: 'auto',
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr)',
+    gridTemplateRows: 'minmax(max-content, 1fr)',
+  },
+  '& > section[data-bc-area] > *': { gridArea: '1 / 1' },
+  // Half transparent, so the user reads the task before taking it.
+  '& > section[data-bc-area] > [data-bc-barrier]': { backgroundColor: (theme) => alpha(theme.palette.text.primary, 0.12), cursor: 'not-allowed' },
   '& > section[data-bc-area="body"]': { gridArea: 'body' },
   '& > section[data-bc-area="information"]': { gridArea: 'information' },
   // The actions take the height they need, but never more than half of the page.
