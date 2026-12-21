@@ -1,3 +1,4 @@
+import { alpha, type SxProps, type Theme } from '@mui/material/styles';
 import type { EndReason } from '../api/generated/official-gui-api';
 import { rowColours } from './rowColours';
 
@@ -38,4 +39,21 @@ export function lookOfTheTitle(state: RowState) {
     textDecorationLine: state === 'cancelled' ? 'line-through' : undefined,
     color: state === 'suspended' ? 'inherit' : undefined,
   };
+}
+
+// The opacity of lighter text, the same as that of secondary text in the light look.
+const lighterTextOpacity = 0.6;
+
+// The application header has the look of the state of the open task or case, the same as its row:
+// grey for an ended one, lighter text for a suspended one. The header shows no title, so nothing in
+// it is struck through. On the coloured bar of the header, lighter text is the text colour of the
+// bar, only partly opaque, so it stays readable on the colour of the bar.
+export function lookOfTheHeader(state: RowState | undefined): SxProps<Theme> {
+  if (state === 'completed' || state === 'cancelled') {
+    return { backgroundColor: rowColours.ended, color: 'text.primary' };
+  }
+  if (state === 'suspended') {
+    return { color: (theme) => alpha(theme.palette.primary.contrastText, lighterTextOpacity) };
+  }
+  return {};
 }

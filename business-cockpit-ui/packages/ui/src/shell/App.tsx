@@ -5,7 +5,9 @@ import type { AppInformation } from '../api/generated/cockpit-gui-api';
 import type { User } from '../api/generated/official-gui-api';
 import { loadTheUserOrGoToTheLogin } from '../auth/currentUser';
 import { AppHeader } from '../header/AppHeader';
+import { TellTheStateOfTheOpenPageContext } from '../header/stateOfTheOpenPage';
 import { TaskHeaderPlaceContext } from '../header/taskHeaderPlace';
+import type { RowState } from '../lists/rowLook';
 import { createTheModuleHost, ModuleHostContext } from '../modules/moduleHost';
 import { ModuleDialogs } from '../modules/ModuleDialogs';
 import { languagesOffered, useLanguage, useTexts } from '../i18n/i18n';
@@ -24,6 +26,7 @@ export function App() {
   const [isLanguageKnown, setLanguageKnown] = useState(false);
   const { language, takeTheStoredLanguage } = useLanguage();
   const [taskHeaderPlace, setTaskHeaderPlace] = useState<HTMLDivElement | null>(null);
+  const [stateOfTheOpenPage, setStateOfTheOpenPage] = useState<RowState>();
 
   useEffect(() => {
     loginApi.appInformation().then(setAppInformation);
@@ -60,15 +63,17 @@ export function App() {
       <CurrentUserContext.Provider value={user}>
         <ModuleHostContext.Provider value={moduleHost}>
           <TaskHeaderPlaceContext.Provider value={taskHeaderPlace}>
-            {/* The frame fills the window. A list keeps its header and its footer in sight and scrolls
-                only its rows; any other screen scrolls as a whole below the header. */}
-            <Box sx={{ display: 'flex', flexDirection: 'column', height: '100dvh' }}>
-              <AppHeader appInformation={appInformation} user={user} taskHeaderPlace={setTaskHeaderPlace} />
-              <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column' }}>
-                <ScreenRoutes />
+            <TellTheStateOfTheOpenPageContext.Provider value={setStateOfTheOpenPage}>
+              {/* The frame fills the window. A list keeps its header and its footer in sight and scrolls
+                  only its rows; any other screen scrolls as a whole below the header. */}
+              <Box sx={{ display: 'flex', flexDirection: 'column', height: '100dvh' }}>
+                <AppHeader appInformation={appInformation} user={user} taskHeaderPlace={setTaskHeaderPlace} stateOfTheOpenPage={stateOfTheOpenPage} />
+                <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column' }}>
+                  <ScreenRoutes />
+                </Box>
               </Box>
-            </Box>
-            <ModuleDialogs />
+              <ModuleDialogs />
+            </TellTheStateOfTheOpenPageContext.Provider>
           </TaskHeaderPlaceContext.Provider>
         </ModuleHostContext.Provider>
       </CurrentUserContext.Provider>

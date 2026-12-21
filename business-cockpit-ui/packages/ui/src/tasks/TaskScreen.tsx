@@ -6,8 +6,10 @@ import { UI_URI_TYPE_ES_MODULES, USER_TASK_FORM, type BcPageParts } from '@acme/
 import { OfficialTasklistApi } from '../api/clients';
 import type { UserTask } from '../api/generated/official-gui-api';
 import { TaskHeader } from '../header/TaskHeader';
+import { useHeaderInTheLookOf } from '../header/stateOfTheOpenPage';
 import { useTaskHeaderPlace } from '../header/taskHeaderPlace';
 import { useTexts } from '../i18n/i18n';
+import { stateOf } from '../lists/rowLook';
 import { canBeOpenedHere } from '../lists/UnknownUiUriType';
 import { visuallyHidden } from '../lists/visuallyHidden';
 import { ModulePart } from '../modules/ModulePart';
@@ -86,6 +88,7 @@ export function TaskScreen() {
   const { claim, dialog: questionBeforeClaim } = useClaimThatAsksFirst(actions.claim);
   const userTask = load.state === 'loaded' ? load.userTask : undefined;
   const taskAsLoaded = load.state === 'loaded' ? load.taskAsLoaded : undefined;
+  useHeaderInTheLookOf(userTask && stateOf(userTask));
   const args = useMemo(() => [taskAsLoaded], [taskAsLoaded]);
   const properties = useMemo(() => ({ userTask: taskAsLoaded }), [taskAsLoaded]);
   const partsOf = useCallback(

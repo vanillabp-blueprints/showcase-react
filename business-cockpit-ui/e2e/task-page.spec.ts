@@ -5,7 +5,7 @@ import type { Locator, Page } from '@playwright/test';
 import { isANormal404 } from './fixtures/console.ts';
 import { expect, test } from './fixtures/login.ts';
 import { angularModule, fileOfEntry, forgetModule, moduleTester, reactModule, registerModule, testModules, vueModule, type TestModule } from './fixtures/modules.ts';
-import { forgetAllUserTasksAndCases, reportEndedUserTask, reportUserTask, type UserTaskReport } from './fixtures/reports.ts';
+import { forgetAllUserTasksAndCases, reportEndedUserTask, reportUserTask, suspendUserTask, type UserTaskReport } from './fixtures/reports.ts';
 import { listGrid } from './fixtures/lists.ts';
 import { definitionsOf, serveABuildOfTheReactModule, userTaskFormAnsweringBy } from './fixtures/builds.ts';
 
@@ -586,3 +586,94 @@ async function openTheTaskWithTitle(page: Page, userTaskId: string, title: strin
   await page.goto(`/tasks/${userTaskId}`);
   await expect(page.getByTestId('task-title')).toHaveText(title);
 }
+
+test('TF-041 information scrolls alone and actions stay at the bottom', async ({ page }) => {
+  const userTaskId = await reportTaskOf(page, reactModule);
+  await openTheTask(page, userTaskId, reactModule);
+  const main = page.getByRole('main');
+  const body = page.locator('section[data-bc-area="body"]');
+  const information = page.locator('section[data-bc-area="information"]');
+  const actions = page.locator('section[data-bc-area="actions"]');
+  const bottomOf = async (locator: Locator) => {
+    const box = (await locator.boundingBox())!;
+    return box.y + box.height;
+  };
+
+  // With short content the column still fills the visible height, and the actions sit at its bottom.
+  const bottomOfTheBody = await bottomOf(body);
+  expect(Math.abs((await bottomOf(actions)) - bottomOfTheBody)).toBeLessThanOrEqual(1);
+  expect(await bottomOf(main)).toBeLessThanOrEqual(await page.evaluate(() => innerHeight));
+
+  // A long form in the body and long information: the information scrolls on its own, and neither
+  // the body nor the actions move with it.
+  await makeTheAreaLong(page, 'body', 3000);
+  await makeTheAreaLong(page, 'information', 2000);
+  expect(await information.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+  const actionsBefore = (await actions.boundingBox())!;
+  await information.hover();
+  await page.mouse.wheel(0, 1200);
+  await expect.poll(() => information.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  expect(await body.evaluate((element) => element.scrollTop)).toBe(0);
+  expect(await actions.boundingBox()).toEqual(actionsBefore);
+
+  // Scrolling the long form leaves the actions where they are, at the bottom of the visible height.
+  await body.hover();
+  await page.mouse.wheel(0, 2500);
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  expect(await actions.boundingBox()).toEqual(actionsBefore);
+  expect(Math.abs((await bottomOf(actions)) - bottomOfTheBody)).toBeLessThanOrEqual(1);
+  await expect(page.getByTestId('approve')).toBeInViewport();
+});
+
+/** The look of the application header: its background, the colour of its text, and whether anything in it is struck through. */
+async function lookOfTheHeader(page: Page) {
+  return page.getByRole('banner').evaluate((header) => ({
+    background: getComputedStyle(header).backgroundColor,
+    text: getComputedStyle(header).color,
+    anythingStruckThrough: [header, ...header.querySelectorAll('*')].some((element) => getComputedStyle(element).textDecorationLine.includes('line-through')),
+  }));
+}
+
+/** Reports an ended task of the React test module, which opens like an open one. */
+function reportEndedTaskOf(page: Page, end: 'completed' | 'cancelled') {
+  return reportEndedUserTask(
+    page.request,
+    { workflowModuleId: reactModule.id, candidateGroups: ['CUSTOMER_SERVICE'], title: { en: `Task of ${reactModule.id}` }, bpmnProcessId: reactModule.process, taskDefinition: reactModule.task },
+    end,
+  );
+}
+
+test('TF-042 the header has the look of the state of the task', async ({ page }) => {
+  // The grey of `@acme/bc-theme/rows.css` in the light look, the same as an ended row of TL-023.
+  const greyOfAnEndedRow = 'rgb(238, 238, 238)';
+  const activeTask = await reportTaskOf(page, reactModule);
+  const completedTask = await reportEndedTaskOf(page, 'completed');
+  const cancelledTask = await reportEndedTaskOf(page, 'cancelled');
+  const suspendedTask = await reportTaskOf(page, reactModule);
+  await suspendUserTask(page.request, suspendedTask);
+
+  await openTheTask(page, activeTask, reactModule);
+  const activeLook = await lookOfTheHeader(page);
+  expect(activeLook.background).not.toBe(greyOfAnEndedRow);
+  expect(activeLook.anythingStruckThrough).toBe(false);
+
+  // An ended task gets the grey background of an ended row. A cancelled one has nothing struck
+  // through, because the header shows no title.
+  for (const endedTask of [completedTask, cancelledTask]) {
+    await openTheTask(page, endedTask, reactModule);
+    await expect.poll(async () => (await lookOfTheHeader(page)).background).toBe(greyOfAnEndedRow);
+    expect((await lookOfTheHeader(page)).anythingStruckThrough).toBe(false);
+  }
+
+  // A suspended task keeps the background and gets lighter text: the same colour, only partly opaque.
+  await openTheTask(page, suspendedTask, reactModule);
+  await expect.poll(async () => (await lookOfTheHeader(page)).text).toMatch(/^rgba\(.*, 0\.\d+\)$/);
+  const suspendedLook = await lookOfTheHeader(page);
+  expect(suspendedLook.background).toBe(activeLook.background);
+  expect(suspendedLook.anythingStruckThrough).toBe(false);
+
+  // Back on the list, the header has its normal look again.
+  await page.goto('/tasks');
+  await expect.poll(async () => (await lookOfTheHeader(page)).background).toBe(activeLook.background);
+  expect((await lookOfTheHeader(page)).text).toBe(activeLook.text);
+});
