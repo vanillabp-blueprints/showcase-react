@@ -1,14 +1,19 @@
 import { TextField } from '@mui/material';
 import { useEffect, useState } from 'react';
-import type { UserTask } from '../api/generated/official-gui-api';
 import { useTexts } from '../i18n/i18n';
-import { mayActOn } from '../tasks/actionAvailability';
 
-// The note of the task as a field in the header, visible at once. It is saved when the user leaves
-// the field. Enter leaves it as well, so the note is saved once.
-export function NoteField({ userTask, writeNote }: { userTask: UserTask; writeNote: (text: string) => void }) {
+interface NoteFieldProps {
+  // The note as the server has it now.
+  note: string | undefined;
+  isDisabled: boolean;
+  writeNote: (text: string) => void;
+}
+
+// The note of the open task or case as a field in the header, visible at once. It is saved when the
+// user leaves the field. Enter leaves it as well, so the note is saved once.
+export function NoteField({ note, isDisabled, writeNote }: NoteFieldProps) {
   const texts = useTexts();
-  const noteOnTheServer = userTask.note ?? '';
+  const noteOnTheServer = note ?? '';
   const [draft, setDraft] = useState(noteOnTheServer);
   useEffect(() => setDraft(noteOnTheServer), [noteOnTheServer]);
   const saveWhenChanged = () => {
@@ -20,7 +25,7 @@ export function NoteField({ userTask, writeNote }: { userTask: UserTask; writeNo
       name="note"
       placeholder={texts('tools.note')}
       value={draft}
-      disabled={!mayActOn(userTask, 'note')}
+      disabled={isDisabled}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={saveWhenChanged}
       onKeyDown={(event) => {

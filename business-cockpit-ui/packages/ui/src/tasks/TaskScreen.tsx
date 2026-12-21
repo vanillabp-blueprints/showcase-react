@@ -7,7 +7,7 @@ import { OfficialTasklistApi } from '../api/clients';
 import type { User, UserTask } from '../api/generated/official-gui-api';
 import { TaskHeader } from '../header/TaskHeader';
 import { useHeaderInTheLookOf } from '../header/stateOfTheOpenPage';
-import { useTaskHeaderPlace } from '../header/taskHeaderPlace';
+import { usePageHeaderPlace } from '../header/pageHeaderPlace';
 import { useTexts } from '../i18n/i18n';
 import { stateOf } from '../lists/rowLook';
 import { canBeOpenedHere } from '../lists/UnknownUiUriType';
@@ -108,7 +108,7 @@ export function TaskScreen() {
   const texts = useTexts();
   useDocumentTitle(texts('screens.task'));
   const moduleHost = useModuleHost();
-  const headerPlace = useTaskHeaderPlace();
+  const headerPlace = usePageHeaderPlace();
   const currentUser = useCurrentUser();
   const { userTaskId } = useParams();
   const { load, change, tryAgain } = useTaskMarkedAsRead(userTaskId);

@@ -72,7 +72,7 @@ export function TaskHeader({ userTask, actions, claim }: TaskHeaderProps) {
           </Box>
         ))}
       </Box>
-      <NoteField userTask={userTask} writeNote={(text) => actions.writeNote([userTask], text)} />
+      <NoteField note={userTask.note} isDisabled={!mayActOn(userTask, 'note')} writeNote={(text) => actions.writeNote([userTask], text)} />
       {isHeldByTheUser ? (
         <HeaderAction label={texts('taskHeader.giveBack')} icon={<AssignmentReturnIcon />} isDisabled={!mayActOn(userTask, 'giveBack')} onClick={() => actions.giveBack(userTask)} />
       ) : (

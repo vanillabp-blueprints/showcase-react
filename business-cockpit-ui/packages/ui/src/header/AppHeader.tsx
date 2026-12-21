@@ -14,15 +14,15 @@ import { ListToggle } from './ListToggle';
 interface AppHeaderProps {
   appInformation: AppInformation;
   user: User;
-  // The room for the actions of an open task, between the toggle and the buttons of the modules.
-  taskHeaderPlace: Ref<HTMLDivElement>;
+  // The room for the actions of an open task or case, between the toggle and the buttons of the modules.
+  pageHeaderPlace: Ref<HTMLDivElement>;
   // The state of the open task or case, which gives the header its look. None on other screens.
   stateOfTheOpenPage: RowState | undefined;
 }
 
 // The one bar of the cockpit (`Q-HEADER`): the title as a link to the start page, the toggle of the
-// lists, the actions of an open task, the buttons of the workflow modules, the user and the menu.
-export function AppHeader({ appInformation, user, taskHeaderPlace, stateOfTheOpenPage }: AppHeaderProps) {
+// lists, the actions of an open task or case, the buttons of the workflow modules, the user and the menu.
+export function AppHeader({ appInformation, user, pageHeaderPlace, stateOfTheOpenPage }: AppHeaderProps) {
   const texts = useTexts();
   // With `Q-OWN-WINDOW` every page of a task is the task tab. It has no toggle of the lists, and the
   // red button back to the list stands in place of the menu.
@@ -34,7 +34,7 @@ export function AppHeader({ appInformation, user, taskHeaderPlace, stateOfTheOpe
           {appInformation.titleLong}
         </Link>
         {!isTheTaskTab && <ListToggle />}
-        <Box ref={taskHeaderPlace} data-task-header-place sx={{ flexGrow: 1, minWidth: 0, display: 'flex', alignItems: 'center' }} />
+        <Box ref={pageHeaderPlace} data-page-header-place sx={{ flexGrow: 1, minWidth: 0, display: 'flex', alignItems: 'center' }} />
         <HeaderParts user={user} />
         <Typography component="span" aria-label={texts('header.userLoggedIn')}>
           {user.displayShort ?? user.id}

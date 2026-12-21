@@ -211,6 +211,8 @@ test('EXT-019 a module registered later is added with its first row', async ({ p
   const errors = errorsOf(page);
   const askedForOneModule: string[] = [];
   page.on('request', (request) => new URL(request.url()).pathname.startsWith('/gui/api/v1/workflow-module/') && askedForOneModule.push(new URL(request.url()).pathname));
+  // Rows of a module that earlier tests left behind would make the host ask for that module too.
+  await forgetAllUserTasksAndCases(request);
   await forgetModule(request, angularModule.id);
   await page.goto('/tasks');
   await expect(page.locator('header').getByTestId('header-button')).toHaveCount(2);

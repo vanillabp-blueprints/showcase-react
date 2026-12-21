@@ -23,6 +23,9 @@ function Form({ userTask, area, sendTo, openDialog, showNotification }) {
         Ask for a second opinion
       </button>
       <output data-testid="opinion">{opinion}</output>
+      <button type="button" data-testid="open-case" onClick={() => userTask.navigateToWorkflow()}>
+        Open the case
+      </button>
     </form>
   );
 }

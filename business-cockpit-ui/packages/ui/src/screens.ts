@@ -12,6 +12,7 @@ export const pathOf = {
 // encode the colon, and the route would match no address.
 export const routeOf = {
   task: `${pathOf.allTasks}/:userTaskId`,
+  workflow: `${pathOf.cases}/:workflowId`,
 } as const;
 
 // Without a dashboard the start page is the list of the user's own tasks.

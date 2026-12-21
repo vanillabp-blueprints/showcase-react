@@ -6,7 +6,7 @@ import type { User } from '../api/generated/official-gui-api';
 import { loadTheUserOrGoToTheLogin } from '../auth/currentUser';
 import { AppHeader } from '../header/AppHeader';
 import { TellTheStateOfTheOpenPageContext } from '../header/stateOfTheOpenPage';
-import { TaskHeaderPlaceContext } from '../header/taskHeaderPlace';
+import { PageHeaderPlaceContext } from '../header/pageHeaderPlace';
 import type { RowState } from '../lists/rowLook';
 import { createTheModuleHost, ModuleHostContext } from '../modules/moduleHost';
 import { ModuleDialogs } from '../modules/ModuleDialogs';
@@ -25,7 +25,7 @@ export function App() {
   const [user, setUser] = useState<User>();
   const [isLanguageKnown, setLanguageKnown] = useState(false);
   const { language, takeTheStoredLanguage } = useLanguage();
-  const [taskHeaderPlace, setTaskHeaderPlace] = useState<HTMLDivElement | null>(null);
+  const [pageHeaderPlace, setPageHeaderPlace] = useState<HTMLDivElement | null>(null);
   const [stateOfTheOpenPage, setStateOfTheOpenPage] = useState<RowState>();
 
   useEffect(() => {
@@ -62,19 +62,19 @@ export function App() {
     <AppInformationContext.Provider value={appInformation}>
       <CurrentUserContext.Provider value={user}>
         <ModuleHostContext.Provider value={moduleHost}>
-          <TaskHeaderPlaceContext.Provider value={taskHeaderPlace}>
+          <PageHeaderPlaceContext.Provider value={pageHeaderPlace}>
             <TellTheStateOfTheOpenPageContext.Provider value={setStateOfTheOpenPage}>
               {/* The frame fills the window. A list keeps its header and its footer in sight and scrolls
                   only its rows; any other screen scrolls as a whole below the header. */}
               <Box sx={{ display: 'flex', flexDirection: 'column', height: '100dvh' }}>
-                <AppHeader appInformation={appInformation} user={user} taskHeaderPlace={setTaskHeaderPlace} stateOfTheOpenPage={stateOfTheOpenPage} />
+                <AppHeader appInformation={appInformation} user={user} pageHeaderPlace={setPageHeaderPlace} stateOfTheOpenPage={stateOfTheOpenPage} />
                 <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column' }}>
                   <ScreenRoutes />
                 </Box>
               </Box>
               <ModuleDialogs />
             </TellTheStateOfTheOpenPageContext.Provider>
-          </TaskHeaderPlaceContext.Provider>
+          </PageHeaderPlaceContext.Provider>
         </ModuleHostContext.Provider>
       </CurrentUserContext.Provider>
     </AppInformationContext.Provider>
