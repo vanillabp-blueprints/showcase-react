@@ -37,3 +37,11 @@ export function formatTime(language: string, value: Date | string) {
   return formatOf(timeFormats, language, () => new Intl.DateTimeFormat(language, { timeStyle: 'short' }))
     .format(new Date(value));
 }
+
+const timeWithSecondsFormats = new Map<string, Intl.DateTimeFormat>();
+
+// The hour, the minute and the second, for the mouse-over of a time.
+export function formatTimeWithSeconds(language: string, value: Date | string) {
+  return formatOf(timeWithSecondsFormats, language, () => new Intl.DateTimeFormat(language, { timeStyle: 'medium' }))
+    .format(new Date(value));
+}

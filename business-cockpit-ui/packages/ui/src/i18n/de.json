@@ -13,6 +13,8 @@
   "bulk.yes": "Ja",
   "cells.moduleNotLoaded": "Nicht geladen",
   "cells.moduleNotLoadedHint": "Die Spalten des Moduls {module} konnten nicht geladen werden.",
+  "cells.needsAType": "Braucht einen Typ",
+  "cells.needsATypeHint": "Der Wert unter {path} ist kein einzelner Wert. Die Spalte braucht einen Typ, zum Beispiel i18n oder person.",
   "cells.no": "Nein",
   "cells.yes": "Ja",
   "claim.askForOneTask": "Die Aufgabe ist einer Kollegin oder einem Kollegen zugewiesen. Übernehmen und ihr oder ihm wegnehmen?",

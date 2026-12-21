@@ -13,6 +13,8 @@
   "bulk.yes": "Yes",
   "cells.moduleNotLoaded": "Not loaded",
   "cells.moduleNotLoadedHint": "The columns of the module {module} could not be loaded.",
+  "cells.needsAType": "Needs a type",
+  "cells.needsATypeHint": "The value at {path} is not a single value. The column needs a type, for example i18n or person.",
   "cells.no": "No",
   "cells.yes": "Yes",
   "claim.askForOneTask": "The task is held by a colleague. Claim it and take it away from your colleague?",

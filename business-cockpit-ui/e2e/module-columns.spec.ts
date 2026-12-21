@@ -239,3 +239,105 @@ test('COL-007 a boolean shows Yes or No in the language', async ({ page }) => {
   await expect(cellOf(page, urgent, 'details.urgent')).toHaveText('Ja');
   await expect(cellOf(page, notUrgent, 'details.urgent')).toHaveText('Nein');
 });
+
+test('COL-008 an i18n cell shows the language of the user', async ({ page }) => {
+  await serveColumns(page, reactModule, [column('details.product', 'Product', 10, { type: 'i18n' })]);
+  const labels = [{ en: 'Car loan', de: 'Autokredit' }, { en: 'Only English' }];
+  const [both, onlyEnglish] = await reportTasksOf(page, reactModule, 2, '2027-01-01T08:00:00Z', (number) => ({ product: labels[number] }));
+
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+  await expect(cellOf(page, both, 'details.product')).toHaveText('Car loan');
+  await chooseLanguage(page, 'Deutsch');
+  await expect(cellOf(page, both, 'details.product')).toHaveText('Autokredit');
+  // Without a German text the cell falls back to the default language.
+  await expect(cellOf(page, onlyEnglish, 'details.product')).toHaveText('Only English');
+});
+
+test('COL-009 a person cell shows displayShort and details on mouse-over', async ({ page }) => {
+  await serveColumns(page, reactModule, [column('details.officer', 'Officer', 10, { type: 'person' })]);
+  const officers = [
+    { id: 'jdoe', display: 'Jane Doe', displayShort: 'J. Doe', email: 'jane@acme.com' },
+    { id: 'mmax', email: 'max@acme.com' },
+    { id: 'nobody' },
+  ];
+  const ids = await reportTasksOf(page, reactModule, 3, '2027-01-01T08:00:00Z', (number) => ({ officer: officers[number] }));
+
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+  await expect(cellOf(page, ids[0], 'details.officer')).toHaveText('J. Doe');
+  await expect(cellOf(page, ids[1], 'details.officer')).toHaveText('max@acme.com');
+  await expect(cellOf(page, ids[2], 'details.officer')).toHaveText('nobody');
+  await cellOf(page, ids[0], 'details.officer').locator('[data-person]').hover();
+  const details = page.getByRole('tooltip').locator('[data-person-details] > div');
+  await expect(details).toHaveText(['Jane Doe', '', 'jdoe', 'jane@acme.com']);
+});
+
+test.describe('in the time zone of Los Angeles', () => {
+  test.use({ timezoneId: 'America/Los_Angeles' });
+
+  test('COL-010 a date cell shows the localised date', async ({ page }) => {
+    await serveColumns(page, reactModule, [column('details.decidedOn', 'Decided on', 10, { type: 'date' })]);
+    const [userTaskId] = await reportTasksOf(page, reactModule, 1, '2027-01-01T08:00:00Z', () => ({ decidedOn: '2027-01-05' }));
+
+    await page.goto('/tasks');
+    await waitUntilEveryRowHasItsData(page);
+    // The day stays the fifth, west of UTC as well.
+    await expect(cellOf(page, userTaskId, 'details.decidedOn')).toHaveText('Jan 5, 2027');
+    await chooseLanguage(page, 'Deutsch');
+    await expect(cellOf(page, userTaskId, 'details.decidedOn')).toHaveText('05.01.2027');
+  });
+});
+
+test.describe('in the time zone of Vienna', () => {
+  test.use({ timezoneId: 'Europe/Vienna' });
+
+  test('COL-011 a date-time cell shows date and time without T', async ({ page }) => {
+    await serveColumns(page, reactModule, [column('details.receivedAt', 'Received', 10, { type: 'date-time' })]);
+    const [userTaskId] = await reportTasksOf(page, reactModule, 1, '2027-01-01T08:00:00Z', () => ({ receivedAt: '2027-01-05T13:30:45Z' }));
+
+    await page.goto('/tasks');
+    await waitUntilEveryRowHasItsData(page);
+    const cell = cellOf(page, userTaskId, 'details.receivedAt');
+    await expect(cell).toHaveText(/^Jan 5, 2027 2:30\sPM$/);
+    expect(await cell.textContent()).not.toContain('T');
+    await cell.locator('[data-temporal]').hover();
+    await expect(page.getByRole('tooltip')).toHaveText(/^Jan 5, 2027 2:30:45\sPM$/);
+    await page.mouse.move(0, 0);
+    await chooseLanguage(page, 'Deutsch');
+    await expect(cell).toHaveText('05.01.2027 14:30');
+  });
+
+  test('COL-012 a time cell shows hour and minute', async ({ page }) => {
+    await serveColumns(page, reactModule, [column('details.callAt', 'Call at', 10, { type: 'time' })]);
+    const times = ['09:05:30', '17:45'];
+    const [withSeconds, withoutSeconds] = await reportTasksOf(page, reactModule, 2, '2027-01-01T08:00:00Z', (number) => ({ callAt: times[number] }));
+
+    await page.goto('/tasks');
+    await waitUntilEveryRowHasItsData(page);
+    await expect(cellOf(page, withSeconds, 'details.callAt')).toHaveText(/^9:05\sAM$/);
+    await expect(cellOf(page, withoutSeconds, 'details.callAt')).toHaveText(/^5:45\sPM$/);
+    await cellOf(page, withSeconds, 'details.callAt').locator('[data-temporal]').hover();
+    await expect(page.getByRole('tooltip')).toHaveText(/^9:05:30\sAM$/);
+    // A time without seconds has nothing more to show on mouse-over.
+    await page.mouse.move(0, 0);
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+    await cellOf(page, withoutSeconds, 'details.callAt').locator('[data-temporal]').hover();
+    await page.waitForTimeout(500);
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+  });
+});
+
+test('COL-013 an object shows a short note', async ({ page }) => {
+  await serveColumns(page, reactModule, [column('details.address', 'Address', 10), column('details.city', 'City', 20, { type: undefined })]);
+  const [userTaskId] = await reportTasksOf(page, reactModule, 1, '2027-01-01T08:00:00Z', () => ({ address: { street: 'Main Street 1' }, city: { name: 'Vienna' } }));
+
+  await page.goto('/tasks');
+  await waitUntilEveryRowHasItsData(page);
+  for (const path of ['details.address', 'details.city']) {
+    await expect(cellOf(page, userTaskId, path)).toHaveText('Needs a type');
+    expect(await cellOf(page, userTaskId, path).textContent()).not.toContain('[object Object]');
+  }
+  await cellOf(page, userTaskId, 'details.address').locator('[data-needs-a-type]').hover();
+  await expect(page.getByRole('tooltip')).toContainText('details.address');
+});

@@ -13,6 +13,8 @@
   "bulk.yes": "Sí",
   "cells.moduleNotLoaded": "No cargado",
   "cells.moduleNotLoadedHint": "No se pudieron cargar las columnas del módulo {module}.",
+  "cells.needsAType": "Falta un tipo",
+  "cells.needsATypeHint": "El valor en {path} no es un valor simple. La columna necesita un tipo, por ejemplo i18n o person.",
   "cells.no": "No",
   "cells.yes": "Sí",
   "claim.askForOneTask": "La tarea está asignada a un o una colega. ¿Asumirla y quitársela?",

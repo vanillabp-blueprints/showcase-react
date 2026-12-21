@@ -1,6 +1,10 @@
 import { Box, Tooltip } from '@mui/material';
 import type { Column } from '@acme/bc-module-kit';
 import { useTexts } from '../../i18n/i18n';
+import { I18nCell } from './I18nCell';
+import { ObjectCell } from './ObjectCell';
+import { PersonCell } from './PersonCell';
+import { DateTimeValueCell, DateValueCell, TimeValueCell } from './TemporalCell';
 import { ValueCell } from './ValueCell';
 
 /** The value at the path of a column, with dots as separators, for example `details.customer.name`. */
@@ -30,10 +34,17 @@ export function ModuleCell({ column, row, hasItsModuleFailed }: ModuleCellProps)
   }
   const value = valueAtThePath(row, column.path);
   switch (column.type ?? 'value') {
-    case 'value':
-      return <ValueCell value={value} />;
+    case 'i18n':
+      return <I18nCell value={value} />;
+    case 'person':
+      return <PersonCell value={value} />;
+    case 'date':
+      return <DateValueCell value={value} />;
+    case 'date-time':
+      return <DateTimeValueCell value={value} />;
+    case 'time':
+      return <TimeValueCell value={value} />;
     default:
-      // The other types of a column get their own cells.
-      return null;
+      return value !== null && typeof value === 'object' ? <ObjectCell path={column.path} /> : <ValueCell value={value} />;
   }
 }

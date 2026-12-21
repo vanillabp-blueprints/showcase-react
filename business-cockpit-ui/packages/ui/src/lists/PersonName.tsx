@@ -2,8 +2,8 @@ import { Box, Tooltip } from '@mui/material';
 import type { Person } from '../api/generated/official-gui-api';
 import { useTexts } from '../i18n/i18n';
 
-// The short form of a person, and on mouse-over of the name the long form, the user id and the
-// email address. A person the user directory does not know shows the user id.
+// The short form of a person, else the email address, else the user id, as in a person column of
+// a module. On mouse-over of the name the long form, the user id and the email address.
 export function PersonName({ person }: { person: Person }) {
   const texts = useTexts();
   const details = (
@@ -15,7 +15,7 @@ export function PersonName({ person }: { person: Person }) {
   );
   return (
     <Tooltip title={details}>
-      <Box component="span">{person.displayShort || person.display || person.id}</Box>
+      <Box component="span">{person.displayShort || person.email || person.id}</Box>
     </Tooltip>
   );
 }
