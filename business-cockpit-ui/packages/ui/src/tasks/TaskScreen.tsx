@@ -1,17 +1,19 @@
-import { Box, Typography } from '@mui/material';
+import { Alert, Box, Typography } from '@mui/material';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router';
-import type { UserTask as UserTaskOfTheKit } from '@acme/bc-module-kit';
+import { UI_URI_TYPE_ES_MODULES, type UserTask as UserTaskOfTheKit } from '@acme/bc-module-kit';
 import { OfficialTasklistApi } from '../api/clients';
 import type { UserTask } from '../api/generated/official-gui-api';
 import { useTexts } from '../i18n/i18n';
+import { canBeOpenedHere } from '../lists/UnknownUiUriType';
 import { ModulePart, type ShowParts } from '../modules/ModulePart';
 import { useDocumentTitle } from '../useDocumentTitle';
 
 const tasklist = new OfficialTasklistApi();
 
 // The page of one user task. It reads the task and lets the module host draw the form of the
-// task's module. Only the module of the task is asked.
+// task's module. Only the module of the task is asked. A task of a type this cockpit does not
+// know gets a note instead, and nothing of its module is loaded.
 export function TaskScreen() {
   const texts = useTexts();
   useDocumentTitle(texts('screens.task'));
@@ -40,7 +42,15 @@ export function TaskScreen() {
       <Typography variant="h5" component="h1">
         {texts('screens.task')}
       </Typography>
-      {userTask && <ModulePart show={showTheForm} label={texts('screens.taskForm')} testId="task-form" />}
+      {/* An EXTERNAL task has a page of its module's own. The cockpit loads nothing for it. */}
+      {userTask?.uiUriType === UI_URI_TYPE_ES_MODULES && (
+        <ModulePart show={showTheForm} label={texts('screens.taskForm')} testId="task-form" />
+      )}
+      {userTask && !canBeOpenedHere(userTask.uiUriType) && (
+        <Alert severity="info" sx={{ marginTop: 2 }}>
+          {texts('lists.taskCannotBeOpenedHere')}
+        </Alert>
+      )}
     </Box>
   );
 }

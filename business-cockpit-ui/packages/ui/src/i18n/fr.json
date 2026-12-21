@@ -49,6 +49,7 @@
   "lists.loading": "La liste est en cours de chargement",
   "lists.myTasks": "Mes tâches",
   "lists.notLoaded": "La liste n'a pas pu être chargée. Veuillez réessayer.",
+  "lists.taskCannotBeOpenedHere": "Cette tâche ne peut pas être ouverte ici.",
   "menu.email": "E-mail : {email}",
   "menu.groups": "Groupes : {groups}",
   "menu.languages": "Langue",

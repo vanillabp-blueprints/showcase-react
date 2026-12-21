@@ -49,6 +49,7 @@
   "lists.loading": "Die Liste wird geladen",
   "lists.myTasks": "Meine Aufgaben",
   "lists.notLoaded": "Die Liste konnte nicht geladen werden. Bitte versuchen Sie es noch einmal.",
+  "lists.taskCannotBeOpenedHere": "Diese Aufgabe lässt sich hier nicht öffnen.",
   "menu.email": "E-Mail: {email}",
   "menu.groups": "Gruppen: {groups}",
   "menu.languages": "Sprache",

@@ -16,6 +16,8 @@ export interface UserTaskReport {
   workflowModuleId?: string;
   bpmnProcessId?: string;
   taskDefinition?: string;
+  uiUriPath?: string;
+  uiUriType?: string;
   businessId?: string;
   title?: Record<string, string>;
   workflowTitle?: Record<string, string>;

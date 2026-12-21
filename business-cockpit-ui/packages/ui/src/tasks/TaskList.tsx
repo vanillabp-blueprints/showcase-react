@@ -32,6 +32,7 @@ import { useRowsKeptUpToDate } from './useRowsKeptUpToDate';
 import { useChosenPrimaryFilter } from './useChosenPrimaryFilter';
 import { usePrimaryFilterCounts } from './usePrimaryFilterCounts';
 import { TaskTitleLink } from './TaskTitleLink';
+import { canBeOpenedHere, UnknownUiUriType } from '../lists/UnknownUiUriType';
 import { tasklistOf, useTaskPage, type TaskListName } from './useTaskPage';
 
 interface TaskCellProps {
@@ -61,7 +62,11 @@ function TaskCell({ column, userTask, selection, actions, claim }: TaskCellProps
     case 'caseKind':
       return textInLanguage(userTask.workflowTitle ?? {}, language) ?? '';
     case 'title':
-      return <TaskTitleLink userTaskId={userTask.id} title={title} state={stateOf(userTask)} />;
+      return canBeOpenedHere(userTask.uiUriType) ? (
+        <TaskTitleLink userTaskId={userTask.id} title={title} state={stateOf(userTask)} />
+      ) : (
+        <UnknownUiUriType title={title} note={texts('lists.taskCannotBeOpenedHere')} />
+      );
     case 'due':
       return <DateCell value={userTask.dueDate} />;
     case 'assignee':

@@ -159,3 +159,133 @@ test('EXT-011 a module without an entry causes no error', async ({ page, request
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+/** Moves to another screen the way a link of the cockpit does, without loading the page again. */
+async function moveWithoutReload(page: Page, path: string) {
+  await page.evaluate((path) => {
+    window.history.pushState({}, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, path);
+}
+
+test('EXT-016 workflow-module is asked once and every part goes through the loader', async ({ page }) => {
+  const errors = errorsOf(page);
+  const asked = moduleFilesAskedFor(page);
+  const askedForTheModules: string[] = [];
+  page.on('request', (request) => new URL(request.url()).pathname === '/gui/api/v1/workflow-module' && askedForTheModules.push(request.url()));
+  const userTaskIds = [await reportTaskOf(page, reactModule), await reportTaskOf(page, vueModule)];
+
+  await page.goto('/tasks');
+  await expect(page.locator('header').getByTestId('header-button')).toHaveCount(3);
+  for (const userTaskId of userTaskIds) {
+    await moveWithoutReload(page, `/tasks/${userTaskId}`);
+    await expect(page.getByTestId('task-form').locator('section[data-bc-area]').first()).toBeAttached();
+  }
+  await moveWithoutReload(page, '/my-tasks');
+  await expect(page.locator('header').getByTestId('header-button')).toHaveCount(3);
+
+  expect(askedForTheModules).toHaveLength(1);
+  // Each manifest is read once, each file once, and every file is one the manifest names or one
+  // of the module's own chunks. A component that loaded a part by itself would ask again.
+  for (const module of testModules) {
+    expect(asked.filter((path) => path === `/wm/${module.id}/bc-manifest.json`)).toHaveLength(1);
+  }
+  expect(new Set(asked).size).toBe(asked.length);
+  expect(errors).toEqual([]);
+});
+
+test('EXT-019 a module registered later is added with its first row', async ({ page, request }) => {
+  const errors = errorsOf(page);
+  const askedForOneModule: string[] = [];
+  page.on('request', (request) => new URL(request.url()).pathname.startsWith('/gui/api/v1/workflow-module/') && askedForOneModule.push(new URL(request.url()).pathname));
+  await forgetModule(request, angularModule.id);
+  await page.goto('/tasks');
+  await expect(page.locator('header').getByTestId('header-button')).toHaveCount(2);
+
+  // The module registers while the page is open, and a task of it comes in.
+  await registerModule(request, angularModule.id);
+  const userTaskId = await reportTaskOf(page, angularModule);
+  await moveWithoutReload(page, `/tasks/${userTaskId}`);
+  await expect(page.getByTestId('task-title')).toHaveText(`Task of ${angularModule.id}`);
+  expect(askedForOneModule).toEqual([`/gui/api/v1/workflow-module/${angularModule.id}`]);
+  expect(errors).toEqual([]);
+});
+
+test('EXT-021 an unknown uiUriType is shown and cannot be opened', async ({ page }) => {
+  const errors = errorsOf(page);
+  const asked = moduleFilesAskedFor(page);
+  const businessId = `B-${Math.random().toString(36).slice(2, 10)}`;
+  const userTaskId = await reportUserTask(page.request, {
+    workflowModuleId: reactModule.id,
+    candidateGroups: ['CUSTOMER_SERVICE'],
+    businessId,
+    title: { en: 'Task of another cockpit' },
+    bpmnProcessId: reactModule.process,
+    taskDefinition: reactModule.task,
+    uiUriType: 'MODULE_FEDERATION',
+  });
+
+  await page.goto('/tasks');
+  const row = page.locator('table[aria-label="All tasks"] tbody tr').filter({ hasText: businessId });
+  await expect(row).toContainText('Task of another cockpit');
+  await expect(row).toContainText('This task cannot be opened here.');
+  await expect(row.getByRole('link', { name: 'Task of another cockpit' })).toHaveCount(0);
+
+  await page.goto(`/tasks/${userTaskId}`);
+  await expect(page.getByText('This task cannot be opened here.')).toBeVisible();
+  await expect(page.getByTestId('task-form')).toHaveCount(0);
+  expect(asked).not.toContain(fileOfEntry(reactModule, 'UserTaskForm'));
+  expect(errors).toEqual([]);
+});
+
+test('EXT-026 an ES_MODULES row loads through the loader', async ({ page }) => {
+  const errors = errorsOf(page);
+  const asked: string[] = [];
+  page.on('request', (request) => asked.push(request.url()));
+  // The type decides, never the form of the address: a path, the root of the module and a whole address.
+  for (const uiUriPath of ['/bc-manifest.json', '/', 'https://loan-approval.example.com/bc-manifest.json']) {
+    const userTaskId = await reportUserTask(page.request, {
+      workflowModuleId: reactModule.id,
+      candidateGroups: ['CUSTOMER_SERVICE'],
+      title: { en: `Task at ${uiUriPath}` },
+      bpmnProcessId: reactModule.process,
+      taskDefinition: reactModule.task,
+      uiUriPath,
+      uiUriType: 'ES_MODULES',
+    });
+    await page.goto(`/tasks/${userTaskId}`);
+    await expect(page.getByTestId('task-title')).toHaveText(`Task at ${uiUriPath}`);
+  }
+  // Every part came from /wm/<id>/ of the cockpit, nothing from the whole address.
+  expect(asked.filter((url) => url.includes('loan-approval.example.com'))).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('EXT-027 the entry names have no ./ in front', async ({ page }) => {
+  const errors = errorsOf(page);
+  const asked = moduleFilesAskedFor(page);
+  // A manifest in the form of module federation names its entries with ./ in front. The cockpit
+  // looks the entries up by their plain names, so it finds none of them and loads nothing.
+  const manifest = JSON.parse(await (await page.request.get(`/wm/${vueModule.id}/bc-manifest.json`)).text());
+  const entriesWithDotSlash = Object.fromEntries(Object.entries(manifest.entries).map(([name, file]) => [`./${name}`, file]));
+  await page.route(`**/wm/${vueModule.id}/bc-manifest.json`, (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...manifest, entries: entriesWithDotSlash }) }),
+  );
+
+  await openTaskOf(page, reactModule);
+  await expect(page.locator('header').getByTestId('header-button')).toHaveCount(2);
+  expect(asked).toContain(fileOfEntry(reactModule, 'UserTaskForm'));
+  expect(asked).not.toContain(fileOfEntry(vueModule, 'Header'));
+  expect(errors).toEqual([]);
+});
+
+test('EXT-029 a page shows a Vue and an Angular part side by side', async ({ page }) => {
+  const errors = errorsOf(page);
+  await openTaskOf(page, vueModule);
+  // The React cockpit shows the form of the Vue module and the button of the Angular module.
+  const header = page.locator('header');
+  await expect(header.getByRole('button', { name: 'New rental' })).toBeVisible();
+  await expect(header.getByRole('button', { name: 'Order a taxi' })).toBeVisible();
+  await expect(page.getByTestId('task-form').getByTestId('task-title')).toBeVisible();
+  expect(errors).toEqual([]);
+});
