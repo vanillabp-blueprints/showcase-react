@@ -225,3 +225,44 @@ Where: `references/types.md`, section "The manifest and its check"
 Found while: building the three test modules after the comparison test of the kits had installed `@vanillabp/bc-module-kit` as a dev dependency of the UI repository
 The problem: both kits ship a `bin` named `bc-check-entries`. With both in one npm tree, npm linked the one of the VanillaBP kit, and the builds of the test modules ran it ("every entry is fine") instead of the cockpit's own check, which knows `Header`. Nothing failed, so the wrong check went unnoticed. The text does not warn about this, and blueprints-check.md asks for the exact version "in every package.json you write", which invites the dev dependency.
 The fix: types.md now says never to install both kits into one npm tree, and that a comparison test unpacks the VanillaBP kit with `npm pack` into a folder of its own.
+
+
+## F-31 The 404 of a missing manifest shows as a console error, and the skill names only the settings
+
+Where: `references/rough-edges.md`, section "A setting nobody wrote shows as a console error"
+Found while: drawing the parts of `Header` in the cockpit, which asks every module the user may see
+The problem: the section says that the 404 of a settings path is the one console line a test may
+leave out. A module with a web path but without `bc-manifest.json` also answers 404, which
+module-loading.md calls normal, and Chromium logs it as a console error on every page once the header
+asks every module. A module that one test registered and kept broke the console checks of all later
+tests of other screens. The skill did not say that tests take their modules back.
+The fix: added a paragraph to the section: the manifest 404 is the same case; a test that registers a
+module takes it back at its end; a test that needs a module without a manifest leaves out exactly
+the line of that manifest.
+
+## F-32 For ES_MODULES the skill says the address is the manifest, but the loader reads a fixed path
+
+Where: `references/module-loading.md`, section "Which data finds the part"
+Found while: writing the test of EXT-026, a row of the ES module type with a path, the root and a
+whole address as `uiUri`
+The problem: the section said "`ES_MODULES`: the address is the manifest of the module", built from
+`uiUri` by the rule of whole addresses and paths. The section "One registry and one loader" says the
+loader reads `/wm/<id>/bc-manifest.json`, one manifest per module, and "Self-contained ES modules"
+says every part comes from the origin of the cockpit. So it was open whether a row with a whole
+address loads from that address, and what a second row of the same module with another `uiUri`
+does. EXT-026 says "whatever the form of its address", which only fits the fixed path.
+The fix: the item of `ES_MODULES` in module-loading.md, and the same sentence in gui-api.md section "What the cockpit serves", now say that the loader keeps one manifest per module and reads
+`/wm/<workflowModuleId>/bc-manifest.json` whatever form `uiUri` has, and loads nothing from a whole
+address.
+
+## F-33 A constructor that throws does not make createElement throw
+
+Where: `references/module-loading.md`, section "Ask, load, draw"
+Found while: writing the test of EXT-037 for a web component whose constructor throws
+The problem: the table of the section names the error "creating the element throws", and the text
+of the draw step says only that the cockpit calls `document.createElement(name)`. That reads as a
+`try` around the call. But for a defined custom element, the browser catches an exception of the
+constructor, reports it to the page as an uncaught error, and returns an `HTMLUnknownElement`. A
+host that only catches never notices, draws a dead element and shows no note.
+The fix: added to the draw step that the error does not reach the caller, and that the host checks
+`element instanceof customElements.get(name)` to notice it.
