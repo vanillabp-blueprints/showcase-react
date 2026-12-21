@@ -318,3 +318,25 @@ Where: `references/gui-api.md`, section "What the cockpit serves", and `referenc
 Found while: building the address of an `EXTERNAL` task from its `uiUri` (TF-020)
 The problem: both pages said to put `/wm/<workflowModuleId>/` in front of the path. A module usually reports a path with a leading slash, such as `/bc-manifest.json`, so taken word for word the address gets two slashes, `/wm/<id>//review/7`. The text did not say how the two parts join.
 The fix: both places now say that a path with a leading slash keeps only one, with the example `/review/7` and its address `/wm/<workflowModuleId>/review/7`.
+
+
+## F-41 The look of the header for a state does not say how it fits a coloured bar
+
+Where: `references/behaviour.md`, section "The header while a task is open"
+Found while: generating the look of the header for the state of an open task (TF-042)
+The problem: The text said the header looks "the same as its row": grey for an ended task, lighter text for a suspended one. The colours of a row are made for the background of a list. The header has a coloured bar (here yellow with dark text, often a dark colour with white text). The lighter text colour of a row is dark grey, hard to read on a dark bar, and the text did not say which text colour goes on the grey bar, nor that the look ends when the page goes away.
+The fix: Added that an ended task turns the bar grey with the normal text colour, that a suspended task keeps the colour of the bar and makes the text of the bar partly opaque, and that the header gets its normal look back when the page goes away.
+
+## F-42 The fixed list of slices puts TF-024 before the case list exists
+
+Where: `references/working-in-stories.md`, section "The fixed list of slices"
+Found while: starting the story of the task tab
+The problem: The slice `task-tab` held `TF-024`, "a click on the title of a case opens its page in the same tab". The slice comes before `case-list`, so no title of a case exists yet when the story runs, and the test cannot be written. The cockpit has no other title of a case before the case list.
+The fix: Moved `TF-024` to the end of the slice `case-list`, and added a sentence that says why it is there.
+
+## F-43 The code of "back to the list" asks for every task the user holds, also an ended one
+
+Where: `references/behaviour.md`, section "Back to the list"
+Found while: generating the question before the task tab goes back to the list (TF-017)
+The problem: The text says the cockpit asks only while the task is active and the user is its assignee. The code below it had `return userTask.assignee === currentUser.id;`: it did not check the end, so a completed task of the user would ask. It also compared the `assignee` of the GUI API, an object with an `id`, with a string, so it would never ask.
+The fix: The code now reads `return !userTask.endedAt && userTask.assignee?.id === currentUser.id;`.
