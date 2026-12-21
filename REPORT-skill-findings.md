@@ -266,3 +266,18 @@ constructor, reports it to the page as an uncaught error, and returns an `HTMLUn
 host that only catches never notices, draws a dead element and shows no note.
 The fix: added to the draw step that the error does not reach the caller, and that the host checks
 `element instanceof customElements.get(name)` to notice it.
+
+
+## F-34 A name defined by the same build was taken for one of an earlier build
+
+Where: `references/module-loading.md`, section "Ask, load, draw"
+Found while: generating the test that ten header buttons of one visual entry load the file once
+The problem: The text said the loader notes the names once `whenDefined` resolved for them after it loaded a visual entry, and that a defined name the current build did not note is one of an earlier build. A visual entry defines all its web components at once, for example every button of the header, but only the names of the part that loaded it get noted. The second button was then refused with the note "the module was updated".
+The fix: The text now says that a defined name that was never noted belongs to the build the loader holds now, and only a name noted for another build is one of an earlier build.
+
+## F-35 One ask read the manifest several times, and ask and load could see two builds
+
+Where: `references/module-loading.md`, section "Ask, load, draw"
+Found while: generating the test that a failed read of the manifest is tried again at the next ask, and never more often
+The problem: The text said the loader reads the manifest again before it asks a part, and tries again at the next ask after a failed read. One ask calls the loader more than once: for the data entry and for the visual entry. After a failed read each call read the manifest again, and a manifest read between the two calls could give the visual entry of another build than the answer.
+The fix: The text now says that the load of the visual entry takes the manifest the ask step read and does not check it again, so one ask reads the manifest at most once and both come from the same build.
