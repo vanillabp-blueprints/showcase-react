@@ -374,3 +374,25 @@ Where: `references/rough-edges.md`, section "A MUI Snackbar closes on a click el
 Found while: generating the test "EXT-060 a toast lies above every dialog"
 The problem: The section named only the reason `clickaway`. A Snackbar also closes on `escapeKeyDown`, so the Escape that closes a dialog closes a sticky toast too. And a Snackbar is drawn inside the root of the page, which an open MUI Dialog marks `aria-hidden`: the toast shows above the dialog, but a screen reader and a test by role cannot reach its close button.
 The fix: Added both: close only on the reason `timeout`, and draw each Snackbar through a `Portal` into the body.
+
+
+## F-48 The kind of a target in the rights overview leaves open which hierarchy counts
+
+Where: `references/behaviour.md`, section "What it shows"
+Found while: generating the rows of the overview of roles and rights
+The problem: The text said a target is a "Role" if it "has an entry of its own in the hierarchy". With two modules, a group that module A gives may have its entry only in module B. The text did not say whether the table of A shows it as a role or a right, although a later paragraph says the cockpit merges the hierarchies.
+The fix: The kind is "Role" if the target has an entry in the hierarchy of any module of the answer, and the sentence names the merge as the reason.
+
+## F-49 The interval of the notifications in a test is not an ISO-8601 duration
+
+Where: `references/backend.md`, sections "The configuration" and "The integration tests of the backend"
+Found while: writing the integration test that waits for a notification mail in Mailpit
+The problem: Both sections said a test sets `business-cockpit.notification.interval` to `1s`. The cockpit 1.0.0 accepts only ISO-8601 durations for keys that hold a time and ends the start with `TimeIsNoIsoDurationException`: "'business-cockpit.notification.interval' is '1s'. Write it as an ISO-8601 duration: 'PT1S'."
+The fix: Both sections now say `PT1S`, and "The configuration" adds that every key of the library that holds a time takes an ISO-8601 duration only.
+
+## F-50 The skill does not say which users get a notification mail
+
+Where: `references/backend.md`, section "The integration tests of the backend"
+Found while: writing the integration test that waits for a notification mail in Mailpit
+The problem: The test logged Jane in, stored her settings and reported a task with her as a candidate, but no mail came. The cockpit 1.0.0 notifies only users with `lastLoggedIn` within `recipients-active-within` (90 days), and it writes `lastLoggedIn` only when `GET /gui/api/v1/app/current-user` answers a logged-in user (`UserLoginUpsertFilter`), not at the login. The skill said nothing about it, so a test that only logs in waits for a mail that never comes.
+The fix: The bullet about the notification mail now says that the cockpit mails only recently active users, that it notes the use at `GET /gui/api/v1/app/current-user`, and that the test calls it after the login.
