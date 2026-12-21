@@ -181,3 +181,25 @@ date as a date.
 The fix: a paragraph at the end of "Fixed columns": every fixed column sorts and filters by its
 path, except `id` and `candidateUsers` (neither) and the date columns (sort only).
 
+
+
+## F-25 The bulk data of the memory test names test modules that do not exist yet
+
+Where: `references/behaviour.md`, section "Memory that comes back"
+Found while: generating the 30,000 tasks for the memory and scrolling tests of the task list
+The problem: The text said to report the 30,000 rows "for the three test modules the TypeScript simulator serves". SKILL.md, "The order of building", writes these tests in step 4, and the test modules come only in step 6, so they do not exist yet. Registering modules of these ids would make the user interface try to load their parts. SKILL.md also says "three or four" modules, the section only three.
+The fix: The section now says three or four simulated modules, with the ids of the three test modules, not registered, because a task is listed without a registered module.
+
+## F-26 The notice row of a capped list names a style nobody defines
+
+Where: `references/behaviour.md`, section "The longest list (`Q-MAX-LIST-ENTRIES`)"
+Found while: generating the notice row after the last entry of a capped task list
+The problem: The text said the row "has the style of the theme for notes". No page of the skill defines such a style, neither the theme of project.md nor the interview answer `Q-THEME`, so every generator has to guess.
+The fix: The row now takes the colours the component library gives an information message, with MUI and PrimeNG as examples.
+
+## F-27 A style that changes while scrolling grows the DOM with every scroll position
+
+Where: `references/rough-edges.md`, new section "A style that changes while scrolling adds a CSS class each time"
+Found while: writing the measurement of the task list (`SRCH-031`)
+The problem: The skill warns about a component library that keeps destroyed rows, but not about the more common cause in a React or Vue cockpit with CSS-in-JS: the offset of the drawn rows given to `sx` creates a new CSS class for each scroll position, and the class stays. Scrolling once through 30,000 rows took the DOM from 3,100 to 22,000 nodes. The memory test (heap only) passed; only the DOM counters of the measurement caught it.
+The fix: A new section in rough-edges.md says to give values that change while scrolling to the `style` attribute.
