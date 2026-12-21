@@ -98,22 +98,30 @@ test('AUTH-006 no request runs in the background only to stay logged in', async 
   expect(laterRequests).toEqual([]);
 });
 
-test('AUTH-008 the groups come from current-user, not from the token', async ({ page, loginAs }) => {
+test('AUTH-008 the groups come from current-user, not from the token', async ({ page, context, loginAs }) => {
   await loginAs('mary');
-  // The login cookie of the simulator names only the user. A group that only the answer of
-  // current-user names shows that the user interface takes the groups from there.
-  await page.route('**/gui/api/v1/app/current-user', async (route) => {
-    const answer = await route.fetch();
-    const user = await answer.json();
-    await route.fulfill({ response: answer, json: { ...user, groups: [...user.groups, { id: 'ONLY_IN_CURRENT_USER' }] } });
-  });
+  // The login cookie of the simulator names only the user, as the token names no groups. So every
+  // group the menu shows comes from an answer of the backend, which asks the user directory.
+  const cookies = await context.cookies();
+  expect(cookies.length).toBeGreaterThan(0);
+  for (const cookie of cookies) {
+    expect(decodeURIComponent(cookie.value), cookie.name).not.toContain('LOAN_APPROVAL_USERS');
+  }
+  const currentUser = await (await page.request.get('/gui/api/v1/app/current-user')).json();
+  const groupsOfTheUserDirectory = (currentUser.groups as Array<{ id: string }>).map((group) => group.id);
+  expect(groupsOfTheUserDirectory).toEqual(['LOAN_APPROVAL_USERS']);
 
   await page.goto('/');
 
-  // The menu shows the groups on mouse-over of the name of the user.
+  // The overview of roles and rights opens on mouse-over of the name in the menu. The roles the
+  // organisation gives are the groups of current-user.
   await page.getByRole('button', { name: 'Open the menu' }).click();
   await page.getByRole('navigation', { name: 'Menu' }).getByText('Mary', { exact: true }).hover();
-  await expect(page.getByRole('tooltip')).toHaveText('Groups: LOAN_APPROVAL_USERS, ONLY_IN_CURRENT_USER');
+  const overview = page.getByRole('dialog', { name: 'Roles and rights' });
+  const rowsGivenByTheOrganisation = overview.locator('tbody tr').filter({ has: page.getByRole('cell', { name: 'Organisation', exact: true }) });
+  await expect(rowsGivenByTheOrganisation.first()).toBeVisible();
+  const namesGivenByTheOrganisation = new Set(await rowsGivenByTheOrganisation.locator('td:first-child').allTextContents());
+  expect([...namesGivenByTheOrganisation].sort()).toEqual(groupsOfTheUserDirectory);
 });
 
 test('AUTH-009 a deep link without a login gets the login before index.html', async ({ page }) => {
