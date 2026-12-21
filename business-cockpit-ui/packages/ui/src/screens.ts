@@ -4,6 +4,7 @@ export const pathOf = {
   allTasks: '/tasks',
   task: (userTaskId: string) => `/tasks/${encodeURIComponent(userTaskId)}`,
   cases: '/workflows',
+  workflow: (workflowId: string) => `/workflows/${encodeURIComponent(workflowId)}`,
   notifications: '/notifications',
 } as const;
 

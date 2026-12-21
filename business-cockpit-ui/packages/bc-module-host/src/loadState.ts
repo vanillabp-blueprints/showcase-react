@@ -5,6 +5,7 @@ import { BcManifestError } from '@acme/bc-module-kit';
 import { BAD_MANIFEST, BcHostError } from './errors.js';
 import type { ModuleHost } from './index.js';
 import type { DrawnPart } from './parts.js';
+import type { PlaceOfAPart } from './properties.js';
 
 /** The import of a data entry or a visual entry failed, or reading the manifest failed. */
 export const LOAD_FAILED = 'LOAD_FAILED';
@@ -45,6 +46,8 @@ export interface PartRequest {
   container: Element;
   /** Set on every web component, together with the properties of the host. */
   properties: Record<string, unknown>;
+  /** A page gives each web component its area; a dialog and any other part get none. By default a page. */
+  place?: PlaceOfAPart;
   /** Turns the answer of the data entry into what is drawn; an empty list when nothing is. */
   partsOf: (answer: unknown) => PartToDraw[];
   onState: (state: PartState) => void;
@@ -105,7 +108,7 @@ export function showStepByStep(host: StepsOfTheHost, request: PartRequest): Part
       step = 'draw';
       for (const part of parts) {
         entry = part.entry;
-        drawn.push(host.draw(moduleId, part.areas, request.container, request.properties));
+        drawn.push(host.draw(moduleId, part.areas, request.container, request.properties, request.place));
       }
       report({ status: 'shown' });
     } catch (error) {

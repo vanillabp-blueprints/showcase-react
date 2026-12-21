@@ -65,6 +65,7 @@
   "parts.asking": "Das Modul wird gefragt, was es hier zeigt",
   "parts.badManifest": "Das Modul {module} hat ein Manifest, das dieses Cockpit nicht verwenden kann.",
   "parts.createFailed": "Die Web-Komponente {element} des Moduls {module} ließ sich nicht erzeugen.",
+  "parts.dialog": "Ein Dialog des Moduls {module}",
   "parts.loadFailed": "Der Teil des Moduls {module} ließ sich nicht laden.",
   "parts.loading": "Der Teil des Moduls wird geladen",
   "parts.notDefinedInTime": "Das Modul {module} hat die Web-Komponente {element} des Eintrags {entry} nicht rechtzeitig definiert.",

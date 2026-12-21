@@ -6,6 +6,7 @@ import type { User } from '../api/generated/official-gui-api';
 import { loadTheUserOrGoToTheLogin } from '../auth/currentUser';
 import { AppHeader } from '../header/AppHeader';
 import { createTheModuleHost, ModuleHostContext } from '../modules/moduleHost';
+import { ModuleDialogs } from '../modules/ModuleDialogs';
 import { languagesOffered, useLanguage, useTexts } from '../i18n/i18n';
 import { ScreenRoutes } from '../routes';
 import { AppInformationContext } from './appInformation';
@@ -64,6 +65,7 @@ export function App() {
               <ScreenRoutes />
             </Box>
           </Box>
+          <ModuleDialogs />
         </ModuleHostContext.Provider>
       </CurrentUserContext.Provider>
     </AppInformationContext.Provider>

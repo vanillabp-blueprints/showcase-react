@@ -5,6 +5,7 @@ import type { BcManifest } from '@acme/bc-module-kit';
 import { createLoader, MANIFEST_RECHECK_MS, type Loader } from './loader.js';
 import { createRegistry, registrySourcesOfTheGuiApi, type Registry, type WorkflowModule } from './registry.js';
 import type { ActionHandler } from './answers.js';
+import type { OpenDialogFrame } from './actions.js';
 import { DEFAULT_WHEN_DEFINED_TIMEOUT_MS } from './errors.js';
 import { createBuildListeners, type NewBuildListener } from './builds.js';
 import { createParts, DEFAULT_AREAS } from './parts.js';
@@ -13,10 +14,12 @@ export { MANIFEST_RECHECK_MS } from './loader.js';
 export type { WorkflowModule } from './registry.js';
 export type { NewBuildListener } from './builds.js';
 export type { ActionContext, ActionHandler } from './answers.js';
+export type { DialogFrame, OpenDialogFrame } from './actions.js';
+export type { PlaceOfAPart } from './properties.js';
 export type { DrawnPart } from './parts.js';
 export { problemOfTheName } from './elementNameCheck.js';
 export { exportNameOf } from './entryNames.js';
-export { ALREADY_DEFINED, BAD_MANIFEST, BcHostError, BcRefusedError, CREATE_FAILED, DEFAULT_WHEN_DEFINED_TIMEOUT_MS, NOT_DEFINED_IN_TIME, WRONG_ELEMENT_NAME } from './errors.js';
+export { ALREADY_DEFINED, BAD_MANIFEST, BcActionError, BcHostError, BcRefusedError, CREATE_FAILED, DEFAULT_WHEN_DEFINED_TIMEOUT_MS, NOT_DEFINED_IN_TIME, WRONG_ELEMENT_NAME } from './errors.js';
 export { LOAD_FAILED, showStepByStep } from './loadState.js';
 export type { PartOnThePage, PartRequest, PartState, PartStep, PartToDraw } from './loadState.js';
 
@@ -39,6 +42,8 @@ export interface ModuleHostOptions {
   whenDefinedTimeoutMs?: number;
   /** The cockpit's answers to the actions of the parts, by action name. Others get UNKNOWN_ACTION. */
   actions?: Record<string, ActionHandler>;
+  /** Draws the modal frame of a dialog of a module. Without it, the dialogs get UNKNOWN_ACTION. */
+  openDialogFrame?: OpenDialogFrame;
   /** Set on every web component, for example language and currentUser. */
   properties?: Record<string, unknown>;
   /** The areas this cockpit lays out; by default those of the types library. */
@@ -80,6 +85,7 @@ export function createModuleHost(options: ModuleHostOptions = {}): ModuleHost {
     loader,
     whenDefinedTimeoutMs: options.whenDefinedTimeoutMs ?? DEFAULT_WHEN_DEFINED_TIMEOUT_MS,
     actions: options.actions ?? {},
+    openDialogFrame: options.openDialogFrame,
     properties: options.properties ?? {},
     areas: options.areas ?? DEFAULT_AREAS,
     logger: options.logger ?? console,

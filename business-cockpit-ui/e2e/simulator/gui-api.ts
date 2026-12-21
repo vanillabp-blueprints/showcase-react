@@ -432,6 +432,29 @@ function oneUserTask(store: SimulatorStore, user: TestUser, userTaskId: string):
   return { status: 200, json: userTaskAsTheCockpitAnswersIt(store, userTask, user.id) };
 }
 
+// The user tasks of one case, as a part of a module reads them with `getUserTasks`. With `llatcup`
+// only those the user may work on come, without it every user task of a case the user may see.
+function userTasksOfACase(store: SimulatorStore, user: TestUser, workflowId: string, body: unknown, query: URLSearchParams): GuiApiAnswer {
+  const groups = new Set(store.groupsWithHierarchy(user.groups));
+  const mode = (body as { mode?: UserTaskRetrieveMode } | undefined)?.mode ?? 'OpenTasksWithFollowUp';
+  if (!userTaskModes.includes(mode)) {
+    return badRequest;
+  }
+  const workflow = store.workflows.get(workflowId);
+  const ofTheCase = [...store.userTasks.values()].filter((userTask) => userTask.workflowId === workflowId);
+  const mayWorkOn = (userTask: StoredUserTask) => userTaskIsVisible(userTask, user.id, groups, 'everything');
+  const maySeeTheCase = (workflow && workflowIsVisible(workflow, user.id, groups)) || ofTheCase.some(mayWorkOn);
+  if (!maySeeTheCase) {
+    return { status: 404 };
+  }
+  const onlyThoseToWorkOn = query.get('llatcup') === 'true';
+  const now = new Date().toISOString();
+  const userTasks = ofTheCase
+    .filter((userTask) => (!onlyThoseToWorkOn || mayWorkOn(userTask)) && userTaskMatchesMode(userTask, mode, now))
+    .map((userTask) => userTaskAsTheCockpitAnswersIt(store, userTask, user.id));
+  return { status: 200, json: userTasks };
+}
+
 // The path below which a user interface reaches the module, as in the cockpit.
 export function workflowModuleAsTheCockpitAnswersIt(module: RegisteredWorkflowModule): WorkflowModule {
   return {
@@ -520,6 +543,10 @@ export function answerGuiApiRequest(
   }
   if (method === 'POST' && path === '/current-user/usertask/count') {
     return countUserTasks(store, currentUser, 'own', body);
+  }
+  const caseOfTheUserTasks = /^\/workflow\/([^/]+)\/usertasks$/.exec(path)?.[1];
+  if (method === 'POST' && caseOfTheUserTasks) {
+    return userTasksOfACase(store, currentUser, decodeURIComponent(caseOfTheUserTasks), body, query);
   }
   if (method === 'POST' && path === '/workflow/count') {
     return countWorkflows(store, currentUser, body);

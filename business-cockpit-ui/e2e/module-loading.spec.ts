@@ -1,7 +1,7 @@
 // The cockpit loads the parts of the workflow modules into its own pages: the forms of the user
 // tasks and the buttons of the header. The three test modules of e2e/modules, in React, Vue and
 // Angular, are registered with the simulator, which serves their built files below /wm/<id>/.
-import type { Page, Request } from '@playwright/test';
+import type { Locator, Page, Request } from '@playwright/test';
 import { expect, test } from './fixtures/login.ts';
 import { angularModule, fileOfEntry, forgetModule, moduleTester, reactModule, registerModule, testModules, vueModule, type TestModule } from './fixtures/modules.ts';
 import { forgetAllUserTasksAndCases, reportUserTask, suspendUserTask } from './fixtures/reports.ts';
@@ -970,3 +970,142 @@ test('EXT-053 two modules with one prefix give a warning', async ({ page, reques
   expect(warnings.filter((warning) => warning.includes('the same prefix'))).toEqual(aboutThePrefix);
   expect(errors).toEqual([]);
 });
+
+test('EXT-054 sendTo without a target answers NO_TARGET', async ({ page }) => {
+  const errors = errorsOf(page);
+  const userTaskId = await openTaskOf(page, reactModule);
+  const toNowhere = await sendRequest(page, 'page.sendTo', { target: 'nowhere', message: { complete: true } });
+  expect(toNowhere.answers).toEqual([expect.objectContaining({ requestId: toNowhere.requestId, ok: false, error: expect.objectContaining({ code: 'NO_TARGET' }) })]);
+
+  // A request that does not get through, here because the network drops the claim, is FAILED.
+  await page.route(`**/usertask/${userTaskId}/claim*`, (route) => route.abort('internetdisconnected'));
+  const lost = await sendRequest(page, 'userTask.claim', { userTaskId });
+  expect(lost.answers).toEqual([expect.objectContaining({ requestId: lost.requestId, ok: false, error: expect.objectContaining({ code: 'FAILED' }) })]);
+  // Chromium logs the dropped request itself.
+  expect(errors.filter((error) => !error.includes('ERR_INTERNET_DISCONNECTED'))).toEqual([]);
+});
+
+/** Reports a user task of the React test module in a case of its own, and opens its page. */
+async function openTaskInACase(page: Page, title: string) {
+  const workflowId = `workflow-of-${title.replaceAll(' ', '-')}-${Date.now()}`;
+  const userTaskId = await reportUserTask(page.request, {
+    workflowModuleId: reactModule.id,
+    workflowId,
+    candidateGroups: ['CUSTOMER_SERVICE'],
+    title: { en: title },
+    bpmnProcessId: reactModule.process,
+    taskDefinition: reactModule.task,
+  });
+  await page.goto(`/tasks/${userTaskId}`);
+  await expect(page.getByTestId('task-title')).toHaveText(title);
+  return { userTaskId, workflowId };
+}
+
+/** Sends a request and expects exactly one answer, which says ok. Gives back its result. */
+async function answeredWithOk(page: Page, action: string, args: Record<string, unknown>) {
+  const { requestId, answers } = await sendRequest(page, action, args);
+  expect(answers, action).toEqual([expect.objectContaining({ requestId, ok: true })]);
+  return answers[0].result;
+}
+
+const userTaskOnTheServer = async (page: Page, userTaskId: string) =>
+  (await (await page.request.get(`/gui/api/v1/usertask/${userTaskId}`)).json()) as { assignee?: { id: string }; candidateUsers?: Array<{ id: string }> };
+const assigneeOf = async (page: Page, userTaskId: string) => (await userTaskOnTheServer(page, userTaskId)).assignee?.id;
+const candidatesOf = async (page: Page, userTaskId: string) => ((await userTaskOnTheServer(page, userTaskId)).candidateUsers ?? []).map(({ id }) => id);
+
+test('EXT-055 the host answers every action of the minimum set', async ({ page }) => {
+  const errors = errorsOf(page);
+  const { userTaskId, workflowId } = await openTaskInACase(page, 'Minimum set');
+
+  // The four claim and assign actions resolve once the server has accepted the change. Assigning
+  // proposes the task to another user, who becomes a candidate.
+  await answeredWithOk(page, 'userTask.claim', { userTaskId });
+  expect(await assigneeOf(page, userTaskId)).toBe(moduleTester);
+  await answeredWithOk(page, 'userTask.unclaim', { userTaskId });
+  expect(await assigneeOf(page, userTaskId)).toBeUndefined();
+  await answeredWithOk(page, 'userTask.assign', { userTaskId, userId: 'jane' });
+  expect(await candidatesOf(page, userTaskId)).toEqual(['jane']);
+  await answeredWithOk(page, 'userTask.unassign', { userTaskId, userId: 'jane' });
+  expect(await candidatesOf(page, userTaskId)).toEqual([]);
+
+  const userTasks = (await answeredWithOk(page, 'workflow.getUserTasks', { workflowId, activeOnly: true, limitListAccordingToCurrentUsersPermissions: true })) as Array<{ id: string }>;
+  expect(userTasks.map(({ id }) => id)).toEqual([userTaskId]);
+
+  const { subscriptionId } = (await answeredWithOk(page, 'page.subscribe', {})) as { subscriptionId: string };
+  expect(subscriptionId).toEqual(expect.any(String));
+  await answeredWithOk(page, 'page.unsubscribe', { subscriptionId });
+  await answeredWithOk(page, 'page.sendTo', { target: 'actions', message: { complete: true } });
+  await expect(page.getByTestId('approve')).toBeEnabled();
+
+  await answeredWithOk(page, 'cockpit.showNotification', { level: 'warning', text: 'The rate changed.', sticky: true });
+  await expect(page.locator('[data-module-notification="warning"]')).toHaveText('The rate changed.');
+  await page.locator('[data-module-notification="warning"]').getByRole('button').click();
+  await expect(page.locator('[data-module-notification]')).toHaveCount(0);
+
+  // The form opens its dialog, the dialog closes with a result, and the form gets it.
+  await page.getByTestId('second-opinion').click();
+  await expect(page.getByTestId('module-dialog').getByTestId('question')).toHaveText('Is the risk of Minimum set fine?');
+  await page.getByTestId('agree').click();
+  await expect(page.getByTestId('module-dialog')).toHaveCount(0);
+  await expect(page.getByTestId('opinion')).toHaveText('agreed');
+  await expect(page.locator('[data-module-notification="success"]')).toHaveText('Your colleague agrees.');
+  // A dialog the user closes with Escape closes with no result.
+  await page.getByTestId('second-opinion').click();
+  await expect(page.getByTestId('second-opinion-dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('module-dialog')).toHaveCount(0);
+  await expect(page.getByTestId('opinion')).toHaveText('none');
+
+  // The three moves to another screen come last, as each leaves the page of the task.
+  const other = await reportTaskOf(page, reactModule, 'Another task');
+  await answeredWithOk(page, 'userTask.open', { userTaskId: other });
+  await expect(page).toHaveURL(new RegExp(`/tasks/${other}$`));
+  await expect(page.getByTestId('task-title')).toHaveText('Another task');
+  await page.goto(`/tasks/${userTaskId}`);
+  await expect(page.getByTestId('task-title')).toHaveText('Minimum set');
+  await answeredWithOk(page, 'userTask.navigateToWorkflow', { userTaskId });
+  await expect(page).toHaveURL(new RegExp(`/workflows/${workflowId}$`));
+  await page.goto(`/tasks/${userTaskId}`);
+  await expect(page.getByTestId('task-title')).toHaveText('Minimum set');
+  await answeredWithOk(page, 'workflow.navigateToWorkflow', { workflowId: 'another-case' });
+  await expect(page).toHaveURL(/\/workflows\/another-case$/);
+  expect(errors).toEqual([]);
+});
+
+/** The names of the props the web component handed to its part, as the React test module shows them. */
+const propsOf = (element: Locator) => element.evaluate((part) => (part as HTMLElement).dataset.props?.split(' '));
+/** The properties the host set on the web component. */
+const hostPropertiesOf = (element: Locator) =>
+  element.evaluate((part) =>
+    ['userTask', 'workflow', 'area', 'language', 'currentUser', 'workflowModule', 'data'].filter((name) => (part as unknown as Record<string, unknown>)[name] !== undefined),
+  );
+const functionsOfEveryPart = ['closeDialog', 'element', 'openDialog', 'receiveMessage', 'request', 'sendTo', 'showNotification'];
+
+test('EXT-056 each area gets its properties', async ({ page }) => {
+  const errors = errorsOf(page);
+  await openTaskInACase(page, 'Properties');
+
+  // An area of the page of a user task.
+  const body = page.locator('[data-testid="task-form"] section[data-bc-area="body"] > *');
+  expect(await hostPropertiesOf(body)).toEqual(['userTask', 'area', 'language', 'currentUser']);
+  expect(await propsOf(body)).toEqual([...functionsOfEveryPart, 'area', 'currentUser', 'language', 'userTask'].sort());
+  expect(await body.evaluate((part) => (part as unknown as { area: string }).area)).toBe('body');
+
+  // Another visual part: the button of the header.
+  const headerButton = page.locator('[data-testid="header-parts"] section > *', { has: page.getByText('New loan') });
+  await expect(headerButton).toBeAttached();
+  expect(await hostPropertiesOf(headerButton)).toEqual(['language', 'currentUser', 'workflowModule']);
+  expect(await propsOf(headerButton)).toEqual([...functionsOfEveryPart, 'currentUser', 'language', 'workflowModule'].sort());
+
+  // A dialog.
+  await page.getByTestId('second-opinion').click();
+  const dialog = page.locator('[data-testid="module-dialog"] section[data-bc-area] > *');
+  await expect(dialog).toBeAttached();
+  expect(await hostPropertiesOf(dialog)).toEqual(['language', 'currentUser', 'workflowModule', 'data']);
+  expect(await propsOf(dialog)).toEqual([...functionsOfEveryPart, 'currentUser', 'data', 'language', 'workflowModule'].sort());
+  expect(await dialog.evaluate((part) => (part as unknown as { workflowModule: { id: string } }).workflowModule.id)).toBe(reactModule.id);
+  await page.getByTestId('disagree').click();
+  await expect(page.getByTestId('opinion')).toHaveText('disagreed');
+  expect(errors).toEqual([]);
+});
+

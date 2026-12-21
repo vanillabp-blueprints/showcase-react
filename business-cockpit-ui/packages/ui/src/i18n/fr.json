@@ -65,6 +65,7 @@
   "parts.asking": "Le module est interrogé sur ce qu'il affiche ici",
   "parts.badManifest": "Le module {module} a un manifeste que ce cockpit ne peut pas utiliser.",
   "parts.createFailed": "Le composant web {element} du module {module} n'a pas pu être créé.",
+  "parts.dialog": "Une boîte de dialogue du module {module}",
   "parts.loadFailed": "La partie du module {module} n'a pas pu être chargée.",
   "parts.loading": "Chargement de la partie du module",
   "parts.notDefinedInTime": "Le module {module} n'a pas défini à temps le composant web {element} de l'entrée {entry}.",

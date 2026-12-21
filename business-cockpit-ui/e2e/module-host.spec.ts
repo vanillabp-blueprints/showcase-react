@@ -224,3 +224,19 @@ test('PKG-065 the Angular test module is built ahead of time with the Angular CL
   expect(inputs.some((input) => input.includes('@angular/compiler/'))).toBe(false);
   expect(inputs.some((input) => input.includes('@angular/core/'))).toBe(true);
 });
+
+test('EXT-056 an area of the page of a case gets its properties', async ({ page }) => {
+  const errors = await openTheTestPage(page);
+  expect(await showWithTheHost(page, 'workflow', 'react-test-module', aCase('react-test-module', 'LoanApproval'))).toEqual(['all']);
+  const all = page.locator('section[data-bc-area="all"] > *');
+  const hostProperties = await all.evaluate((part) =>
+    ['userTask', 'workflow', 'area', 'language', 'currentUser', 'workflowModule', 'data'].filter((name) => (part as unknown as Record<string, unknown>)[name] !== undefined),
+  );
+  expect(hostProperties).toEqual(['workflow', 'area', 'language', 'currentUser']);
+  // The web component of `all` gets `all` as its area, and every function of a part.
+  expect(await all.evaluate((part) => (part as unknown as { area: string }).area)).toBe('all');
+  expect(await all.evaluate((part) => (part as HTMLElement).dataset.props?.split(' '))).toEqual(
+    ['area', 'closeDialog', 'currentUser', 'element', 'language', 'openDialog', 'receiveMessage', 'request', 'sendTo', 'showNotification', 'workflow'],
+  );
+  expect(errors).toEqual([]);
+});

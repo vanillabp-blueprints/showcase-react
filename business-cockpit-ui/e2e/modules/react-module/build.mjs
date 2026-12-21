@@ -16,6 +16,7 @@ const sourceOfEntry = {
   AssessRiskForm: 'src/visual/assess-risk-form.jsx',
   LoanPage: 'src/visual/loan-page.jsx',
   HeaderButton: 'src/visual/header-button.jsx',
+  SecondOpinionDialog: 'src/visual/second-opinion-dialog.jsx',
 };
 
 process.chdir(moduleFolder);

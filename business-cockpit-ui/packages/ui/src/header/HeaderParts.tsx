@@ -32,6 +32,7 @@ function ButtonsOfOneModule({ workflowModule, user }: { workflowModule: Workflow
       dataEntry={HEADER}
       args={args}
       properties={properties}
+      place="other"
       partsOf={buttonsOf}
       label={texts('header.partsOfTheModules')}
       testId="header-parts"

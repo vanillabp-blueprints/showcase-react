@@ -14,6 +14,8 @@ export interface UserTaskReport {
   excludedCandidateUsers?: string[];
   admittedUsers?: string[];
   workflowModuleId?: string;
+  // The case the user task belongs to.
+  workflowId?: string;
   bpmnProcessId?: string;
   taskDefinition?: string;
   uiUriPath?: string;

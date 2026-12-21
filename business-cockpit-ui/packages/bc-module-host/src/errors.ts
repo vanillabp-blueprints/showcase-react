@@ -36,3 +36,14 @@ export class BcRefusedError extends Error {
     this.status = status;
   }
 }
+
+/** Thrown by an action of the host with one of the error codes of the protocol, for example NO_TARGET. */
+export class BcActionError extends Error {
+  readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = 'BcActionError';
+    this.code = code;
+  }
+}

@@ -12,11 +12,13 @@ import {
   type UserTask,
   type Workflow,
 } from '@acme/bc-module-kit';
+import { actionsOfTheDialogs, type OpenDialogFrame } from './actions.js';
 import { answerRequestsOfAPage, type ActionHandler } from './answers.js';
 import { problemOfTheName } from './elementNameCheck.js';
 import { exportNameOf } from './entryNames.js';
 import { ALREADY_DEFINED, BcHostError, CREATE_FAILED, NOT_DEFINED_IN_TIME, WRONG_ELEMENT_NAME } from './errors.js';
 import type { Loader } from './loader.js';
+import { propertiesOfThePart, type PlaceOfAPart } from './properties.js';
 import type { Registry } from './registry.js';
 
 export interface DrawnPart {
@@ -32,6 +34,8 @@ export interface PartsOptions {
   loader: Loader;
   whenDefinedTimeoutMs: number;
   actions: Record<string, ActionHandler>;
+  /** Draws the modal frame of a dialog. Without it, the host answers no action of the dialogs. */
+  openDialogFrame?: OpenDialogFrame;
   /** Set on every web component, for example language and currentUser. */
   properties: Record<string, unknown>;
   /** The areas this cockpit lays out, in their order. */
@@ -152,17 +156,23 @@ export function createParts(options: PartsOptions) {
   }
 
   /** Step 3: creates the web components, one per area, sets their properties and answers them. */
-  function draw(moduleId: string, areas: Record<string, string>, container: Element, properties: Record<string, unknown>): DrawnPart {
-    const page = answerRequestsOfAPage(moduleId, options.actions);
+  function draw(
+    moduleId: string,
+    areas: Record<string, string>,
+    container: Element,
+    properties: Record<string, unknown>,
+    place: PlaceOfAPart = 'page',
+  ): DrawnPart {
+    const page = answerRequestsOfAPage(moduleId, actions);
     const elements = new Map<string, HTMLElement>();
     for (const [area, name] of Object.entries(areas)) {
       const element = createTheElement(moduleId, name, () => elements.forEach((created) => created.parentElement?.remove()));
-      Object.assign(element, options.properties, properties, { area });
+      Object.assign(element, propertiesOfThePart(place, area, options.properties, properties));
       page.listenTo(element, area);
-      const place = document.createElement('section');
-      place.dataset.bcArea = area;
-      place.append(element);
-      container.append(place);
+      const section = document.createElement('section');
+      section.dataset.bcArea = area;
+      section.append(element);
+      container.append(section);
       elements.set(area, element);
     }
     return {
@@ -174,6 +184,9 @@ export function createParts(options: PartsOptions) {
       },
     };
   }
+
+  // The actions of the cockpit, and the dialogs, which the host opens with its own steps.
+  const actions: Record<string, ActionHandler> = { ...options.actions, ...actionsOfTheDialogs({ registry, load, draw }, options.openDialogFrame) };
 
   async function showPage(moduleId: string, entry: string, data: Record<string, unknown>, container: Element, properties = {}) {
     const parts = (await ask(moduleId, entry, Object.values(data))) as BcPageParts | undefined;
@@ -201,7 +214,7 @@ export function createParts(options: PartsOptions) {
         const refs = ((await ask(module.id, HEADER, [currentUser])) as BcElementRef[] | undefined) ?? [];
         for (const ref of refs) {
           await load(module.id, ref.entry, [ref.element]);
-          drawn.push(draw(module.id, { [AREA_ALL]: ref.element }, container, { workflowModule: module, currentUser }));
+          drawn.push(draw(module.id, { [AREA_ALL]: ref.element }, container, { workflowModule: module, currentUser }, 'other'));
         }
       }
       return drawn;

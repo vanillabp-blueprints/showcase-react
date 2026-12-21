@@ -1,6 +1,6 @@
 import { Box, type SxProps } from '@mui/material';
 import { useEffect, useRef, useState } from 'react';
-import { showStepByStep, type PartOnThePage, type PartState, type PartToDraw } from '@acme/bc-module-host';
+import { showStepByStep, type PartOnThePage, type PartState, type PartToDraw, type PlaceOfAPart } from '@acme/bc-module-host';
 import { useModuleHost } from './moduleHost';
 import { PartStatus } from './PartStatus';
 
@@ -11,6 +11,8 @@ export interface ModulePartProps {
   args: unknown[];
   /** Set on every web component, together with the properties of the host. */
   properties?: Record<string, unknown>;
+  /** A page gives each web component its area; any other part, such as a button of the header, gets none. */
+  place?: PlaceOfAPart;
   partsOf: (answer: unknown) => PartToDraw[];
   label: string;
   testId: string;
@@ -26,7 +28,7 @@ const noProperties = {};
 // step: ask, load, draw. React renders no children into the container, so the elements of the host
 // and the tree of React never mix. The state of the steps shows next to it. When the place leaves
 // the screen, or what it shows changes, the drawn parts are removed.
-export function ModulePart({ moduleId, dataEntry, args, properties = noProperties, partsOf, label, testId, notMine, size, sx }: ModulePartProps) {
+export function ModulePart({ moduleId, dataEntry, args, properties = noProperties, place = 'page', partsOf, label, testId, notMine, size, sx }: ModulePartProps) {
   const moduleHost = useModuleHost();
   const container = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<PartState>({ status: 'loading', step: 'ask' });
@@ -38,6 +40,7 @@ export function ModulePart({ moduleId, dataEntry, args, properties = noPropertie
       dataEntry,
       args,
       properties,
+      place,
       partsOf,
       container: container.current!,
       onState: (newState) => {
@@ -49,7 +52,7 @@ export function ModulePart({ moduleId, dataEntry, args, properties = noPropertie
     });
     setPartOnThePage(part);
     return () => part.remove();
-  }, [moduleHost, moduleId, dataEntry, args, properties, partsOf, label]);
+  }, [moduleHost, moduleId, dataEntry, args, properties, place, partsOf, label]);
 
   return (
     <>
