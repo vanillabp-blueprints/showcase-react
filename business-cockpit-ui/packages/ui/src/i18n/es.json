@@ -119,6 +119,7 @@
   "search.setFilter": "Aplicar el filtro",
   "task.barrierClaimFirst": "Asuma la tarea en el encabezado para trabajar en ella.",
   "task.barrierSuspended": "Esta tarea está suspendida. No se puede trabajar en ella hasta que vuelva a estar activa.",
+  "task.changedByOthers": "{name} ha cambiado esta tarea. Hable con esa persona antes de guardar o completar, para no perder datos.",
   "task.loading": "Cargando la tarea",
   "task.notLoaded": "No se pudo cargar la tarea.",
   "taskHeader.giveBack": "Devolver",

@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useRef, type ReactNode } from 'react';
 import { USER_TASK_LIST } from '@acme/bc-module-kit';
-import { OfficialTasklistApi } from '../api/clients';
 import type { UserTask, UserTaskRetrieveMode } from '../api/generated/official-gui-api';
 import { textInLanguage, useLanguage, useTexts } from '../i18n/i18n';
 import { AssigneeCell } from '../lists/cells/AssigneeCell';
@@ -9,10 +8,11 @@ import { CellText } from '../lists/cells/CellText';
 import { DateCell } from '../lists/cells/DateCell';
 import { NoteCell } from '../lists/cells/NoteCell';
 import { fixedTaskColumns, type FixedTaskColumnName } from '../lists/fixedColumns';
-import type { ListKind, PrimaryFilters, RowsOfTheList } from '../lists/listKind';
+import type { ChangeElsewhere, ListKind, PrimaryFilters, RowsOfTheList } from '../lists/listKind';
 import { RowList } from '../lists/RowList';
 import { stateOf } from '../lists/rowLook';
 import { canBeOpenedHere, UnknownUiUriType } from '../lists/UnknownUiUriType';
+import { isTheUsersOwnChange } from '../updates/changeByOthers';
 import { listenToUserTaskUpdates } from '../updates/updateStream';
 import { mayActOn } from './actionAvailability';
 import { useClaimThatAsksFirst } from './ConfirmClaimDialog';
@@ -115,26 +115,21 @@ function ToolsOfATaskList({ selectedRows, actions, searchTools }: { selectedRows
   return <TaskTools selectedTasks={selectedRows} actions={actions} claim={actions.claim} searchTools={searchTools} />;
 }
 
-// The actions and the reading of one task exist only below the first base path of the GUI API,
-// whichever list the user is in.
-const tasklist = new OfficialTasklistApi();
-
 // A task changes elsewhere when the update stream names it, or when the user changed it in its own
-// tab. The second is read again at once, without waiting for the update stream.
-function listenToChangedTasks(changed: (userTaskId: string) => void) {
+// tab. The second is read again at once, without waiting for the update stream, and it is the
+// user's own change. Whether a change of the stream is the user's own, its event says.
+function listenToChangedTasks(changed: (change: ChangeElsewhere) => void, currentUserId: string) {
   const stopListeningToTheStream = listenToUserTaskUpdates(({ event }) => {
     if (event.type !== 'RELOAD') {
-      changed(event.id);
+      changed({ id: event.id, isOwn: isTheUsersOwnChange(event, currentUserId) });
     }
   });
-  const stopListeningToTheTabs = listenToTasksChangedInOtherTabs(changed);
+  const stopListeningToTheTabs = listenToTasksChangedInOtherTabs((userTaskId) => changed({ id: userTaskId, isOwn: true }));
   return () => {
     stopListeningToTheStream();
     stopListeningToTheTabs();
   };
 }
-
-const readOneTask = (userTaskId: string) => tasklist.getUserTask({ userTaskId });
 
 function userTaskKindOf(list: TaskListName): ListKind<UserTask, UserTaskRetrieveMode, FixedTaskColumnName, TaskListActions> {
   const api = tasklistOf[list];
@@ -151,13 +146,16 @@ function userTaskKindOf(list: TaskListName): ListKind<UserTask, UserTaskRetrieve
         totalElements: answer.page.totalElements,
         serverTimestamp: answer.serverTimestamp,
       })),
+    askForTheTop: ({ knownIds, ...request }, initialTimestamp) =>
+      api
+        .getUserTasksUpdate({ userTasksUpdateRequest: { ...request, knownUserTasksIds: knownIds }, ...(initialTimestamp !== undefined && { initialTimestamp }) })
+        .then((answer) => ({ rows: answer.userTasks, totalElements: answer.page.totalElements, serverTimestamp: answer.serverTimestamp })),
     count: (filters) => api.countUserTasks({ userTaskCountsRequest: { filters } }).then((answer) => answer.counts),
     suggest: (query, searchQueries, startedAt) =>
       api
         .getUserTaskKwicResults({ query, initialTimestamp: startedAt, kwicRequest: { searchQueries } })
         .then((answer) => answer.result.map(({ item }) => item)),
     isUnread: (userTask) => !userTask.read,
-    readOne: readOneTask,
     listenToChanges: listenToChangedTasks,
     useActions: useActionsOnTasks,
     Cell: TaskCell,

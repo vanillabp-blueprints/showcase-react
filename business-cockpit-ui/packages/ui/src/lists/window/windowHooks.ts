@@ -11,6 +11,7 @@ const nothingLoaded: WindowContent<never> = {
   isCapped: false,
   isFirstLoadRunning: false,
   failedLoads: 0,
+  changes: { changedByOthers: new Set(), removed: new Set() },
 };
 
 // The pages of the window, for the part that draws the rows. It draws again for every page that

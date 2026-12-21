@@ -16,6 +16,7 @@ import { ListSurface } from './ListSurface';
 import { useModuleColumns } from './moduleColumns';
 import { PrimaryFilter } from './PrimaryFilter';
 import { stateOf } from './rowLook';
+import { markerOf, type RowMarker } from './rowMarkers';
 import { ColumnFilter } from './search/ColumnFilter';
 import { FullTextSearch } from './search/FullTextSearch';
 import { ResetSearchesTool } from './search/ResetSearchesTool';
@@ -81,6 +82,7 @@ interface OneRowProps<Row extends RowOfAList, Actions> {
   kind: AnyListKind<Row>;
   index: number;
   row: Row;
+  marker: RowMarker;
   columns: Array<ListColumn<string, string>>;
   widths: ColumnWidths;
   failedModules: ReadonlySet<string>;
@@ -92,10 +94,10 @@ interface OneRowProps<Row extends RowOfAList, Actions> {
 // One row of the list. A row draws again only when its data, its selection or its columns change,
 // not on every scroll of the list.
 const OneRow = memo(
-  function OneRow<Row extends RowOfAList, Actions>({ kind, index, row, columns, widths, failedModules, isSelected, selection, actions }: OneRowProps<Row, Actions>) {
+  function OneRow<Row extends RowOfAList, Actions>({ kind, index, row, marker, columns, widths, failedModules, isSelected, selection, actions }: OneRowProps<Row, Actions>) {
     const { Cell } = kind;
     return (
-      <ListRow id={row.id} index={index} state={stateOf(row)} isUnread={kind.isUnread(row)} isSelected={isSelected}>
+      <ListRow id={row.id} index={index} state={stateOf(row)} marker={marker} isUnread={kind.isUnread(row)} isSelected={isSelected}>
         {columns.map((column) => (
           <TableCell key={keyOf(column)} data-column={keyOf(column)} sx={lookOfTheColumn(column)} style={styleOfAColumnWidth(widthOfTheColumn(column, widths))}>
             {!isFixed(column) ? (
@@ -113,6 +115,7 @@ const OneRow = memo(
   (before, after) =>
     before.kind === after.kind &&
     before.row === after.row &&
+    before.marker === after.marker &&
     before.index === after.index &&
     before.isSelected === after.isSelected &&
     before.columns === after.columns &&
@@ -157,6 +160,7 @@ function Rows<Row extends RowOfAList, Actions>({ kind, pageWindow, 'aria-label':
             kind={kind}
             index={index}
             row={row}
+            marker={markerOf(row, content.changes)}
             columns={columns}
             widths={widths}
             failedModules={failedModules}
@@ -308,7 +312,7 @@ export function RowList<Row extends RowOfAList, Mode extends string, ColumnName 
     columns.filter(canBeResized).map(({ path }) => path),
   );
   const titleOf = useTitleOfAModuleColumn();
-  useRowsKeptUpToDate(kind, rows.pageWindow, rows.changeRows);
+  useRowsKeptUpToDate(kind, rows.pageWindow);
   const selection = useSelection<Row>();
   const selectedRows = useSelectedRows(rows.pageWindow, selection);
   // The rows draw again only when their own data changes. So the actions they get stay the same

@@ -27,7 +27,7 @@ function askForThePage<Row extends RowOfAList, Mode extends string>(
 }
 
 // What the window of pages needs of the kind of its rows.
-type KindOfThePages<Row extends RowOfAList, Mode extends string> = Pick<ListKind<Row, Mode, string, unknown>, 'settings' | 'askForAPage'>;
+type KindOfThePages<Row extends RowOfAList, Mode extends string> = Pick<ListKind<Row, Mode, string, unknown>, 'settings' | 'askForAPage' | 'askForTheTop'>;
 
 export interface ListPage<Row> extends WindowSummary {
   // The pages around the visible area. The part that draws the rows reads them.
@@ -83,6 +83,12 @@ export function useListPage<Row extends RowOfAList, Mode extends string>(
     return new PageWindow<Row>({
       queryKey: JSON.stringify([kind.settings, primaryFilter, queryAsText]),
       askForAPage: (pageNumber, startedAt) => askForThePage(kind, requestOf(pageNumber, primaryFilter, parsedQuery), startedAt),
+      askForTheTop:
+        kind.askForTheTop &&
+        ((size, knownIds, startedAt) => {
+          const { pageNumber: _pageNumber, pageSize: _pageSize, ...filtersAndSort } = requestOf(0, primaryFilter, parsedQuery);
+          return kind.askForTheTop!({ ...filtersAndSort, size, knownIds }, startedAt);
+        }),
       whenALoadFails: (error) => {
         const isARefusedSort = parsedQuery.sort !== undefined && error instanceof GuiApiError && error.status === 400;
         if (isARefusedSort && typeof error.body === 'string') {

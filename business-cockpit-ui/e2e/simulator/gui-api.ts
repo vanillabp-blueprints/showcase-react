@@ -109,14 +109,17 @@ function userTaskIsVisible(userTask: StoredUserTask, userId: string, groups: Set
     || (userTask.admittedUsers ?? []).includes(userId);
 }
 
+// `now` is the start timestamp of the list. A task that ended after it still comes along in the
+// lists of open tasks, so the list does not move under the reader.
 function userTaskMatchesMode(userTask: StoredUserTask, mode: UserTaskRetrieveMode, now: string) {
   const hasEnded = userTask.endedAt !== undefined;
+  const hasEndedBeforeTheStart = hasEnded && userTask.endedAt! <= now;
   const waitsForFollowUp = userTask.followUpDate !== undefined && userTask.followUpDate > now;
   switch (mode) {
     case 'All': return true;
-    case 'OpenTasksWithFollowUp': return !hasEnded;
-    case 'OpenTasksWithoutFollowUp': return !hasEnded && !waitsForFollowUp;
-    case 'OpenTaskOnlyFollowUp': return !hasEnded && waitsForFollowUp;
+    case 'OpenTasksWithFollowUp': return !hasEndedBeforeTheStart;
+    case 'OpenTasksWithoutFollowUp': return !hasEndedBeforeTheStart && !waitsForFollowUp;
+    case 'OpenTaskOnlyFollowUp': return !hasEndedBeforeTheStart && waitsForFollowUp;
     case 'ClosedTasksOnly': return hasEnded;
   }
 }
@@ -278,6 +281,32 @@ function pageOfUserTasks(store: SimulatorStore, user: TestUser, list: UserTaskLi
     page: { number: pageNumber, size: pageSize, totalElements: rows.length, totalPages: Math.ceil(rows.length / pageSize) },
     userTasks: rows.slice(pageNumber * pageSize, (pageNumber + 1) * pageSize)
       .map((userTask) => userTaskAsTheCockpitAnswersIt(store, userTask, user.id)),
+  };
+  return { status: 200, json: page };
+}
+
+// The second form of the query of a task list (`PUT`): the first `size` rows, in the order of the
+// list, with the same filters as `POST`. A row the client names in `knownUserTasksIds` comes back as
+// a shell with its id and `version` 0, every other row in full.
+function updateOfUserTasks(store: SimulatorStore, user: TestUser, list: UserTaskList, body: unknown, initialTimestamp: string | null): GuiApiAnswer {
+  const request = body as (PathsOfAQuery & { size?: number; knownUserTasksIds?: string[]; mode?: UserTaskRetrieveMode; sortAscending?: boolean }) | undefined;
+  const size = request?.size;
+  const mode = request?.mode ?? 'OpenTasksWithFollowUp';
+  if (typeof size !== 'number' || size < 1 || !Array.isArray(request?.knownUserTasksIds) || !userTaskModes.includes(mode)) {
+    return badRequest;
+  }
+  const refusal = whyThePathsAreRefused(request);
+  if (refusal) {
+    return { status: 400, text: refusal };
+  }
+  const now = initialTimestamp ?? new Date().toISOString();
+  const rows = rowsOfTheList(store, user, list, mode, now, request).slice(0, size);
+  const known = new Set(request.knownUserTasksIds);
+  const page: UserTasks = {
+    serverTimestamp: now,
+    page: { number: 0, size: rows.length, totalElements: rowsOfTheList(store, user, list, mode, now, request).length, totalPages: 1 },
+    userTasks: rows.map((userTask) =>
+      known.has(userTask.userTaskId) ? ({ id: userTask.userTaskId, version: 0 } as UserTask) : userTaskAsTheCockpitAnswersIt(store, userTask, user.id)),
   };
   return { status: 200, json: page };
 }
@@ -623,6 +652,12 @@ export function answerGuiApiRequest(
   }
   if (method === 'POST' && path === '/current-user/usertask') {
     return pageOfUserTasks(store, currentUser, 'own', body, query.get('initialTimestamp'));
+  }
+  if (method === 'PUT' && path === '/usertask') {
+    return updateOfUserTasks(store, currentUser, 'everything', body, query.get('initialTimestamp'));
+  }
+  if (method === 'PUT' && path === '/current-user/usertask') {
+    return updateOfUserTasks(store, currentUser, 'own', body, query.get('initialTimestamp'));
   }
   if (method === 'OPTIONS' && path === '/usertask') {
     return suggestionsForUserTasks(store, currentUser, 'everything', body, query);

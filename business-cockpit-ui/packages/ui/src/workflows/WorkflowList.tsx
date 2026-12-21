@@ -138,7 +138,6 @@ const caseKind: ListKind<Workflow, WorkflowRetrieveMode, FixedCaseColumnName, Ca
       .getKwicResults({ query, initialTimestamp: startedAt, kwicRequest: { searchQueries } })
       .then((answer) => answer.result.map(({ item }) => item)),
   isUnread: () => false,
-  readOne: (workflowId) => workflowlist.getWorkflow({ workflowId }),
   listenToChanges: listenToChangedCases,
   useActions: useActionsOnCases,
   Cell: CaseCell,

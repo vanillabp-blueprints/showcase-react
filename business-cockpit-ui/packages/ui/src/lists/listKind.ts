@@ -9,6 +9,7 @@ export interface RowOfAList {
   id: string;
   title: Record<string, string>;
   workflowModuleId: string;
+  createdAt: string;
   endedAt?: string;
   endReason?: EndReason;
   suspendedAt?: string;
@@ -29,6 +30,20 @@ export interface ListPageRequest<Mode extends string> {
   searchQueries?: SearchQuery[];
   sort?: string;
   sortAscending?: boolean;
+}
+
+// The request of the second form of the query. It has the filters and the sort of the pages, and
+// in place of a page the number of rows and the ids the list knows already.
+export interface ListTopRequest<Mode extends string> extends Omit<ListPageRequest<Mode>, 'pageNumber' | 'pageSize'> {
+  size: number;
+  knownIds: string[];
+}
+
+// A row that changed elsewhere, and whether the change was the user's own. That comes from the event
+// of the update stream, never from the row read again.
+export interface ChangeElsewhere {
+  id: string;
+  isOwn: boolean;
 }
 
 export interface CountFilter<Mode extends string> {
@@ -78,9 +93,12 @@ export interface ListKind<Row extends RowOfAList, Mode extends string, ColumnNam
   suggest: (query: string, searchQueries: SearchQuery[], startedAt: string | undefined) => Promise<string[]>;
   // Only a user task can be unread. A case has no read marker.
   isUnread: (row: Row) => boolean;
-  readOne: (id: string) => Promise<Row>;
-  // Calls back with the id of a row that changed elsewhere, and returns how to stop.
-  listenToChanges: (changed: (id: string) => void) => () => void;
+  // Asks for the first rows of the list in the second form of the query (`PUT`): rows of `knownIds`
+  // come back as a shell, every other row in full. Without it, the list reads its pages again.
+  askForTheTop?: (request: ListTopRequest<Mode>, initialTimestamp: string | undefined) => Promise<PageOfAList<Row>>;
+  // Calls back with each row that changed elsewhere, and returns how to stop. The id of the current
+  // user tells the user's own changes from the others.
+  listenToChanges: (changed: (change: ChangeElsewhere) => void, currentUserId: string) => () => void;
   // The actions on the rows. `dialogs` are the questions the actions may ask.
   useActions: (rows: RowsOfTheList<Row>, tellTheUser: (text: string) => void) => { actions: Actions; dialogs?: ReactNode };
   // The content of a fixed cell, apart from the checkbox of the selection.

@@ -39,15 +39,23 @@ export function keepTheStatusOfEveryError(client: Pick<Client, 'interceptors'>) 
 // page is still there, the request fails as it would at once.
 const waitBeforeAFailure = 250;
 let isThePageGoingAway = false;
-window.addEventListener('pagehide', () => {
-  isThePageGoingAway = true;
-});
-// The browser may keep the page and show it again, for example after "back".
-window.addEventListener('pageshow', () => {
-  isThePageGoingAway = false;
-});
+let isWatchingThePage = false;
+
+function watchWhetherThePageGoesAway() {
+  // Tests of single functions run without a browser and so without a page.
+  if (isWatchingThePage || typeof window === 'undefined') return;
+  isWatchingThePage = true;
+  window.addEventListener('pagehide', () => {
+    isThePageGoingAway = true;
+  });
+  // The browser may keep the page and show it again, for example after "back".
+  window.addEventListener('pageshow', () => {
+    isThePageGoingAway = false;
+  });
+}
 
 export function staySilentWhileThePageGoesAway(client: Pick<Client, 'setConfig'>) {
+  watchWhetherThePageGoesAway();
   client.setConfig({
     fetch: async (...request: Parameters<typeof fetch>) => {
       try {

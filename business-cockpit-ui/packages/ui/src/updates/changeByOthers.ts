@@ -23,3 +23,9 @@ export function shortNameOf(userId: string, personsOfThePage: Array<Person | und
   const person = personsOfThePage.find((known) => known?.id === userId);
   return person?.displayShort ?? userId;
 }
+
+// A change is the user's own when a user made it and that user is the current one. A change by the
+// workflow module or by the cockpit is never the user's own.
+export function isTheUsersOwnChange({ initiatorKind, initiator }: WhoMadeTheChange, currentUserId: string): boolean {
+  return initiatorKind === 'USER' && initiator === currentUserId;
+}

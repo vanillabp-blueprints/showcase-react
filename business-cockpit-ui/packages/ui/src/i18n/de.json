@@ -119,6 +119,7 @@
   "search.setFilter": "Filter setzen",
   "task.barrierClaimFirst": "Übernehmen Sie die Aufgabe in der Kopfzeile, um sie zu bearbeiten.",
   "task.barrierSuspended": "Diese Aufgabe ist angehalten. Sie kann erst bearbeitet werden, wenn sie wieder aktiv ist.",
+  "task.changedByOthers": "{name} hat diese Aufgabe geändert. Bitte sprechen Sie mit dieser Person, bevor Sie speichern oder abschließen, damit keine Daten verloren gehen.",
   "task.loading": "Die Aufgabe wird geladen",
   "task.notLoaded": "Die Aufgabe konnte nicht geladen werden.",
   "taskHeader.giveBack": "Zurückgeben",

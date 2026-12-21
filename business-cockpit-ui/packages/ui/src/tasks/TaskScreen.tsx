@@ -1,5 +1,5 @@
 import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams } from 'react-router';
 import { UI_URI_TYPE_ES_MODULES, USER_TASK_FORM, type BcPageParts } from '@acme/bc-module-kit';
@@ -15,6 +15,8 @@ import { visuallyHidden } from '../lists/visuallyHidden';
 import { ModulePart } from '../modules/ModulePart';
 import { useModuleHost } from '../modules/moduleHost';
 import { useCurrentUser } from '../shell/currentUser';
+import { ChangeByOthersToast } from '../updates/ChangeByOthersToast';
+import { otherUserWhoChanged, shortNameOf } from '../updates/changeByOthers';
 import { listenToUserTaskUpdates } from '../updates/updateStream';
 import { useDocumentTitle } from '../useDocumentTitle';
 import { ActionToast } from './ActionToast';
@@ -31,9 +33,13 @@ const tasklist = new OfficialTasklistApi();
 // changed task as their property instead.
 type LoadOfTheTask = { state: 'loading' } | { state: 'failed' } | { state: 'loaded'; userTask: UserTask; taskAsLoaded: UserTask };
 
+// The persons the page has of a task, for the name in the toast about a change by others.
+const personsOf = (userTask: UserTask | undefined) => [userTask?.assignee, ...(userTask?.candidateUsers ?? [])];
+
 // Loads the user task and marks it as read, and tells the lists in other tabs that it is read now.
-// A failed load can be tried again.
-function useTaskMarkedAsRead(userTaskId: string | undefined) {
+// A failed load can be tried again. `tellAboutAChangeBy` gets the name of another user who changed
+// the open task.
+function useTaskMarkedAsRead(userTaskId: string | undefined, tellAboutAChangeBy: (name: string) => void) {
   const [load, setLoad] = useState<LoadOfTheTask>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
 
@@ -65,17 +71,39 @@ function useTaskMarkedAsRead(userTaskId: string | undefined) {
   const tryAgain = useCallback(() => setAttempt((before) => before + 1), []);
 
   // An update event of this task, for example when the BPMS activated it again: the page reads the
-  // task again, without marking it as read, and the parts get the new task.
+  // task again, without marking it as read, and the parts get the new task. When another user made
+  // the change, the user hears of it at once, decided from the event alone. The name comes from the
+  // persons of the task, before or after reading it again.
+  const currentUserId = useCurrentUser().id;
+  const taskBefore = useRef<UserTask>(undefined);
+  taskBefore.current = load.state === 'loaded' ? load.userTask : undefined;
   useEffect(() => {
     if (userTaskId === undefined) return;
-    return listenToUserTaskUpdates(({ event }) => {
+    // An answer that comes after the user left the task changes nothing.
+    let isLeft = false;
+    const stopListening = listenToUserTaskUpdates(({ event }) => {
       if (event.type === 'RELOAD' || event.id !== userTaskId) return;
+      const otherUser = otherUserWhoChanged(event, currentUserId);
+      const personsBefore = personsOf(taskBefore.current);
+      const tellTheUser = (taskAfter?: UserTask) => otherUser && tellAboutAChangeBy(shortNameOf(otherUser, [...personsBefore, ...personsOf(taskAfter)]));
       tasklist.getUserTask({ userTaskId }).then(
-        (userTask) => change(() => userTask),
-        (error: unknown) => console.error(`The user task ${userTaskId} could not be read again after an update.`, error),
+        (userTask) => {
+          if (isLeft) return;
+          change(() => userTask);
+          tellTheUser(userTask);
+        },
+        (error: unknown) => {
+          if (isLeft) return;
+          console.error(`The user task ${userTaskId} could not be read again after an update.`, error);
+          tellTheUser();
+        },
       );
     });
-  }, [userTaskId, change]);
+    return () => {
+      isLeft = true;
+      stopListening();
+    };
+  }, [userTaskId, change, currentUserId, tellAboutAChangeBy]);
   return { load, change, tryAgain };
 }
 
@@ -111,7 +139,10 @@ export function TaskScreen() {
   const headerPlace = usePageHeaderPlace();
   const currentUser = useCurrentUser();
   const { userTaskId } = useParams();
-  const { load, change, tryAgain } = useTaskMarkedAsRead(userTaskId);
+  const [changeByOthers, setChangeByOthers] = useState<string>();
+  const closeChangeByOthers = useCallback(() => setChangeByOthers(undefined), []);
+  const tellAboutAChangeBy = useCallback((name: string) => setChangeByOthers(texts('task.changedByOthers', { name })), [texts]);
+  const { load, change, tryAgain } = useTaskMarkedAsRead(userTaskId, tellAboutAChangeBy);
   const [toast, setToast] = useState<string>();
   const closeToast = useCallback(() => setToast(undefined), []);
   const openTask = useMemo(
@@ -186,6 +217,7 @@ export function TaskScreen() {
         </Alert>
       )}
       <ActionToast message={toast} close={closeToast} />
+      <ChangeByOthersToast message={changeByOthers} close={closeChangeByOthers} />
       {questionBeforeClaim}
     </Box>
   );
