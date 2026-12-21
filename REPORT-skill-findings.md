@@ -351,3 +351,11 @@ and the text then says "The same holds for the open page of a case". A case has 
 the text gave no source for the name on the case page.
 The fix: Added that on the case page the persons are the `initiator` of the case and the persons
 in its `accessibleToUsers`, of the case before and after the event.
+
+
+## F-45 The acknowledge button has no place and no state
+
+Where: `references/behaviour.md`, section "How it looks (`Q-LIVE-MODE` is `live`)"
+Found while: generating the acknowledge button of the live lists (LIVE-007)
+The problem: the text said only "A button acknowledges the changes". It did not say where the button stands or when it can be used, so each generated cockpit would put it somewhere else.
+The fix: the button stands in the status line next to the legend, and it is active only while a row of the list has a marker.
