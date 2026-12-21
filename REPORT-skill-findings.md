@@ -396,3 +396,37 @@ Where: `references/backend.md`, section "The integration tests of the backend"
 Found while: writing the integration test that waits for a notification mail in Mailpit
 The problem: The test logged Jane in, stored her settings and reported a task with her as a candidate, but no mail came. The cockpit 1.0.0 notifies only users with `lastLoggedIn` within `recipients-active-within` (90 days), and it writes `lastLoggedIn` only when `GET /gui/api/v1/app/current-user` answers a logged-in user (`UserLoginUpsertFilter`), not at the login. The skill said nothing about it, so a test that only logs in waits for a mail that never comes.
 The fix: The bullet about the notification mail now says that the cockpit mails only recently active users, that it notes the use at `GET /gui/api/v1/app/current-user`, and that the test calls it after the login.
+
+## F-51 The dev shell is said to have no event protocol, but it builds its host elements with defineBcElement
+
+Where: `references/dev-shell.md`, section "Where the data comes from"
+Found while: generating the three dev shell packages (React, Vue, Angular)
+The problem: The section said the functions on `BcUserTask` and `BcWorkflow` call the API directly and that there is no event protocol in the dev shell, because the components are not wrapped. The section "What surrounds a part in the cockpit" says the dev shell builds the host element with `defineBcElement` of the module kit. That helper wraps the component, and the kit sends every function of a part as a request event on the host element. Both cannot hold.
+The fix: The section now says that the dev shell answers the request events itself, on the host element it created, by calling the API directly, and that there is no module host in the dev shell.
+
+## F-52 The skill does not say that a component the dev shell imports must sit in a file that defines nothing
+
+Where: `references/dev-shell.md`, section "The entry point"
+Found while: making the three test modules usable by the dev shells
+The problem: The map `components-by-name` was described, but not that the components it names must come from files without side effects. The visual entries of the test modules defined their web components in the same file as the components. Importing such a file into the dev shell takes the name first, and the dev shell's own `defineBcElement` then throws. The style text the dev shell must write was not exported either.
+The fix: The paragraph about the map now says that a component sits in a file of its own that exports it and defines nothing, that the visual entry imports it and calls `defineBcElement`, and that the style sits in a file of its own as well.
+
+## F-53 The Angular dev shell cannot run the Angular test module without a bridge between two Angular versions
+
+Where: `references/project.md`, section "The dev shell libraries"
+Found while: starting the test application of the Angular dev shell with the Angular test module
+The problem: The test modules take the newest Angular release (22), the Angular dev shell takes the version of `Q-MODULE-FRAMEWORKS` (20) and Angular Material 20.2, which does not accept Angular 22. The skill said nothing about how the test application of a dev shell gets a module. With the sources of the test module imported as they are, the page held two Angular copies and failed with NG0203.
+The fix: A paragraph now says that each dev shell's test application runs the test module of its framework from source, and that the Angular one maps `@angular/*` to the dev shell's Angular with `paths` in its `tsconfig.json` and turns off `prebundle` of `ng serve`.
+
+## F-54 The test modules are said to cover the extension points together, but each dev shell tries only its own module
+
+Where: references/project.md, section "The three test modules".
+Found while: writing the end-to-end test of messages between areas for the Angular dev shell.
+The problem: The skill says the three test modules together cover every extension point and area.
+A dev shell runs only the test module of its framework, so a feature the dev shell tests need
+(messages between two areas, a dialog, a case page that asks for its user tasks) must be in each
+module. The Angular test module had only pages without areas, so its dev shell could not show
+sendTo and receiveMessage at all.
+The fix: The section now says that each test module on its own brings what the tests of its dev
+shell try, and that it may add such parts for a process of its own so the cockpit tests stay as
+they are.
