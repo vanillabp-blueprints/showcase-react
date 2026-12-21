@@ -2,9 +2,10 @@
 // the address follows the language of the viewer, and the choice of the language, like every other
 // setting, holds in another browser.
 import { readFileSync } from 'node:fs';
-import type { Browser, Page } from '@playwright/test';
+import { request as requestOfPlaywright, type Browser, type Page } from '@playwright/test';
 import { isANormal404 } from './fixtures/console.ts';
 import { listGrid, waitUntilEveryRowHasItsData } from './fixtures/lists.ts';
+import { elementPrefix } from '@acme/bc-module-kit';
 import { expect, test } from './fixtures/login.ts';
 import { forgetModule, moduleTester, reactModule, registerModule } from './fixtures/modules.ts';
 import { forgetAllUserTasksAndCases, reportUserTask, reportWorkflow } from './fixtures/reports.ts';
@@ -263,4 +264,65 @@ test('SET-003 a setting holds in another browser', async ({ page, browser, baseU
   await second.context().close();
   expect(errors).toEqual([]);
   expect(errorsOfTheSecond).toEqual([]);
+});
+
+/** Sends a request of the event protocol from a web component, as the wrapper of a module does, and waits for its answer. */
+function sendFrom(page: Page, selector: string, action: string, args: Record<string, unknown>) {
+  return page.locator(selector).first().evaluate(
+    (part, { action, args }) =>
+      new Promise<{ ok: boolean }>((resolve) => {
+        const requestId = `request-${Math.random()}`;
+        part.addEventListener('bc-response', (event) => {
+          const answer = (event as CustomEvent).detail;
+          if (answer.requestId === requestId) resolve(answer);
+        });
+        part.dispatchEvent(new CustomEvent('bc-request', { detail: { requestId, action, args } }));
+      }),
+    { action, args },
+  );
+}
+
+/** Fills the placeholders of a text of the language files, for example `{name}`. */
+const filledIn = (text: string, values: Record<string, string>) => text.replace(/\{(\w+)\}/g, (_placeholder, name: string) => values[name]);
+
+test('I18N-008 every toast is in the language of the user', async ({ page }) => {
+  const errors = errorsOf(page);
+  await storeTheLanguage(page, 'de');
+  const userTaskId = await reportUserTask(page.request, {
+    workflowModuleId: reactModule.id,
+    candidateGroups: ['CUSTOMER_SERVICE'],
+    candidateUsers: ['jane'],
+    title: { en: 'Assess the risk' },
+    bpmnProcessId: reactModule.process,
+    taskDefinition: reactModule.task,
+  });
+  await page.goto(`/aufgaben/${userTaskId}`);
+  await expect(page.getByTestId('task-title')).toHaveText('Assess the risk');
+  await page.waitForTimeout(500);
+  const formOfTheModule = '[data-testid="task-form"] > section[data-bc-area="body"] > :not([data-bc-barrier])';
+
+  // A module gets the language of the user and passes its text in that language. The cockpit shows it as it comes.
+  expect(await page.locator(formOfTheModule).evaluate((part) => (part as unknown as { language: string }).language)).toBe('de');
+  await sendFrom(page, formOfTheModule, 'cockpit.showNotification', { level: 'info', text: 'Der Zinssatz hat sich geändert.', sticky: true });
+  const toastOfTheModule = page.locator('[data-module-notification="info"]');
+  await expect(toastOfTheModule).toHaveText('Der Zinssatz hat sich geändert.');
+  await toastOfTheModule.getByRole('button').click();
+
+  // The cockpit's own toast about a change by somebody else comes from the German language file.
+  const jane = await requestOfPlaywright.newContext({ baseURL: test.info().project.use.baseURL });
+  expect((await jane.post('/dev-shell/user/jane')).status()).toBe(200);
+  const nameOfJane = ((await (await page.request.get(`/gui/api/v1/usertask/${userTaskId}`)).json()) as { candidateUsers: Array<{ displayShort: string }> }).candidateUsers[0].displayShort;
+  expect((await jane.patch(`/gui/api/v1/usertask/${userTaskId}/note`, { data: { text: 'Jane schaut auch' } })).status()).toBe(200);
+  await jane.dispose();
+  const toastOfTheCockpit = page.locator('[data-change-by-others]');
+  await expect(toastOfTheCockpit).toHaveText(filledIn(textsOf.de['task.changedByOthers'], { name: nameOfJane }));
+  await toastOfTheCockpit.getByRole('button').click();
+
+  // The cockpit's note about a dialog it refuses to show is a toast in German as well.
+  const wrongName = 'another-module--dialog';
+  expect(await sendFrom(page, formOfTheModule, 'cockpit.openDialog', { element: wrongName, entry: 'SecondOpinionDialog' })).toEqual(expect.objectContaining({ ok: false }));
+  await expect(page.locator('[data-module-notification="error"]')).toHaveText(
+    filledIn(textsOf.de['parts.wrongName'], { module: reactModule.id, element: wrongName, prefix: elementPrefix(reactModule.id) }),
+  );
+  expect(errors.filter((error) => !error.includes(`'${wrongName}'`))).toEqual([]);
 });
