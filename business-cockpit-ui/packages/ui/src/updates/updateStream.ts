@@ -1,4 +1,5 @@
 import { guiApiBasePath } from '../api/basePath';
+import { loadThePageAgainForTheLogin, unauthorized } from '../api/client';
 import type { UserTaskUpdate, WorkflowUpdate } from '../api/generated/cockpit-gui-api';
 
 // A `RELOAD` of the stream, with the connection it came on. Every connection starts with one.
@@ -19,65 +20,108 @@ const listenersOf = {
 };
 export type NameOfAnEvent = keyof typeof listenersOf;
 
-let stream: EventSource | undefined;
 // Counts the connections, so a list can tell the first `RELOAD` of the connection it started with.
 let connection = 0;
+let isConnecting = false;
 let isOpen = false;
+// After a 401 the page goes to the login, and the stream tries no more.
+let hasLostTheLogin = false;
+let nextTry: ReturnType<typeof setTimeout> | undefined;
 const kindsWithAReloadOnThisConnection = new Set<NameOfAnEvent>();
 const firstPause = 1000;
 const longestPause = 15000;
-let pauseAfterAFailedTry = firstPause;
+let pauseBeforeTheNextTry = firstPause;
 
 const hasListeners = () => Object.values(listenersOf).some(({ updates, deliveries }) => updates.size > 0 || deliveries.size > 0);
 
-function tellTheListenersOf(name: NameOfAnEvent) {
-  return (message: MessageEvent<string>) => {
-    const updates = JSON.parse(message.data) as Array<UserTaskUpdate & WorkflowUpdate>;
-    for (const update of updates) {
-      let reload: ReloadOfTheStream | undefined;
-      if (update.event.type === 'RELOAD') {
-        reload = { connection, isTheFirstOfTheConnection: !kindsWithAReloadOnThisConnection.has(name) };
-        kindsWithAReloadOnThisConnection.add(name);
-      }
-      listenersOf[name].updates.forEach((listener) => listener(update, reload));
+function tellTheListenersOf(name: NameOfAnEvent, data: string) {
+  const updates = JSON.parse(data) as Array<UserTaskUpdate & WorkflowUpdate>;
+  for (const update of updates) {
+    let reload: ReloadOfTheStream | undefined;
+    if (update.event.type === 'RELOAD') {
+      reload = { connection, isTheFirstOfTheConnection: !kindsWithAReloadOnThisConnection.has(name) };
+      kindsWithAReloadOnThisConnection.add(name);
     }
-    listenersOf[name].deliveries.forEach((listener) => listener());
-  };
+    listenersOf[name].updates.forEach((listener) => listener(update, reload));
+  }
+  listenersOf[name].deliveries.forEach((listener) => listener());
 }
 
-// One stream per browser tab. A stream ends in order when its login expires or the server shuts
-// down. That is normal, and the tab connects again at once, not after the pause of the browser. A
-// try that fails waits before the next one, longer after each failure, up to 15 seconds.
-function connect() {
+// One event of the stream, as the lines between two empty lines carry it: its name and its data.
+function takeTheEvent(lines: string) {
+  let name = 'message';
+  const data: string[] = [];
+  for (const line of lines.split(/\r?\n/)) {
+    const field = line.slice(0, line.indexOf(':') < 0 ? line.length : line.indexOf(':'));
+    const value = line.slice(field.length + 1).replace(/^ /, '');
+    if (field === 'event') name = value;
+    if (field === 'data') data.push(value);
+  }
+  if (name in listenersOf && data.length > 0) {
+    tellTheListenersOf(name as NameOfAnEvent, data.join('\n'));
+  }
+}
+
+// Reads the events until the server ends the stream. A lost connection throws.
+async function readTheEvents(body: ReadableStream<Uint8Array>) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let rest = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    const events = (rest + decoder.decode(value, { stream: true })).split(/\r?\n\r?\n/);
+    rest = events.pop() ?? '';
+    events.forEach(takeTheEvent);
+  }
+}
+
+function tryAgainIn(pause: number) {
+  nextTry = setTimeout(() => {
+    nextTry = undefined;
+    if (hasListeners()) void connect();
+  }, pause);
+}
+
+// One stream per browser tab, read with `fetch`, so the tab sees the status of the answer and can
+// tell an end in order from a lost connection. A stream ends in order when its login expires or the
+// server shuts down. That is normal, and the tab connects again at once. After a lost connection or
+// a failed try it waits, 1 second first and twice as long after each failure, up to 15 seconds. A
+// 401 means the login is gone: the stream stops, and the page goes to the login like on any other
+// 401.
+async function connect() {
   connection += 1;
+  isConnecting = true;
   isOpen = false;
   kindsWithAReloadOnThisConnection.clear();
-  const thisStream = new EventSource(`${guiApiBasePath}/updates`);
-  stream = thisStream;
-  thisStream.addEventListener('UserTask', tellTheListenersOf('UserTask'));
-  thisStream.addEventListener('Workflow', tellTheListenersOf('Workflow'));
-  thisStream.addEventListener('open', () => {
-    isOpen = true;
-    pauseAfterAFailedTry = firstPause;
-  });
-  thisStream.addEventListener('error', () => {
-    if (stream !== thisStream) return;
-    const wasOpen = isOpen;
-    thisStream.close();
-    stream = undefined;
-    isOpen = false;
-    const pause = wasOpen ? 0 : pauseAfterAFailedTry;
-    if (!wasOpen) {
-      pauseAfterAFailedTry = Math.min(pauseAfterAFailedTry * 2, longestPause);
+  try {
+    const answer = await fetch(`${guiApiBasePath}/updates`, { headers: { Accept: 'text/event-stream' }, cache: 'no-store' });
+    if (answer.status === unauthorized) {
+      hasLostTheLogin = true;
+      loadThePageAgainForTheLogin();
+      return;
     }
-    setTimeout(() => hasListeners() && !stream && connect(), pause);
-  });
+    if (!answer.ok || !answer.body) {
+      throw new Error(`The update stream answered ${answer.status}.`);
+    }
+    isOpen = true;
+    pauseBeforeTheNextTry = firstPause;
+    await readTheEvents(answer.body);
+    isOpen = false;
+    tryAgainIn(0);
+  } catch {
+    isOpen = false;
+    tryAgainIn(pauseBeforeTheNextTry);
+    pauseBeforeTheNextTry = Math.min(pauseBeforeTheNextTry * 2, longestPause);
+  } finally {
+    isConnecting = false;
+  }
 }
 
 function listenTo<Listener>(listeners: Set<Listener>, listener: Listener) {
   listeners.add(listener);
-  if (!stream) {
-    connect();
+  if (!isConnecting && !isOpen && nextTry === undefined && !hasLostTheLogin) {
+    void connect();
   }
   return () => {
     listeners.delete(listener);

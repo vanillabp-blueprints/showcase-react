@@ -4,14 +4,19 @@
 // address meanwhile, and brings the browser back to the same screen afterwards. No error is shown.
 import type { Client } from './generated/official-gui-api/client';
 
-const unauthorized = 401;
+export const unauthorized = 401;
+
+// Also for an answer that comes past the generated client, such as the update stream.
+export function loadThePageAgainForTheLogin() {
+  window.location.assign(window.location.href);
+}
 
 export function loadThePageAgainOnEvery401(client: Pick<Client, 'interceptors'>) {
   client.interceptors.response.use((response) => {
     if (response.status !== unauthorized) {
       return response;
     }
-    window.location.assign(window.location.href);
+    loadThePageAgainForTheLogin();
     // The page leaves. An answer that never comes keeps the caller from showing an error.
     return new Promise<Response>(() => {});
   });

@@ -13,8 +13,14 @@ const openStreams = new Set<ServerResponse>();
 // While a test holds the events back, changes reach no stream, as in the gap of a lost connection.
 let areTheEventsHeldBack = false;
 
+// Like the cockpit, the simulator indents the JSON, so the data of one event spans several
+// `data:` lines.
 function send(response: ServerResponse, name: string, data: unknown) {
-  response.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
+  const dataLines = JSON.stringify(data, null, 2)
+    .split('\n')
+    .map((line) => `data: ${line}\n`)
+    .join('');
+  response.write(`event: ${name}\n${dataLines}\n`);
 }
 
 function userTaskUpdate(id: string, type: UserTaskUpdate['event']['type'], initiatorKind?: InitiatorKind, initiator?: string): UserTaskUpdate {
@@ -51,6 +57,14 @@ export function sendReload(kind: 'UserTask' | 'Workflow') {
 export function endAllStreams() {
   for (const response of openStreams) {
     response.end();
+  }
+  openStreams.clear();
+}
+
+// Breaks every stream off, as a lost connection does: the browser sees no end in order.
+export function breakAllStreams() {
+  for (const response of openStreams) {
+    response.destroy();
   }
   openStreams.clear();
 }

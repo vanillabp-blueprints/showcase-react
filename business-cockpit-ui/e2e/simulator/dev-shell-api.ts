@@ -8,7 +8,7 @@
 import { reportBulkData } from './bulkData.ts';
 import { workflowModuleAsTheCockpitAnswersIt } from './gui-api.ts';
 import type { SimulatorStore } from './store.ts';
-import { endAllStreams, holdTheEventsBack, sendReload } from './update-stream.ts';
+import { breakAllStreams, endAllStreams, holdTheEventsBack, sendReload } from './update-stream.ts';
 import { testUserById, testUsers, type TestUser } from './users.ts';
 
 export const signOutUserId = '---';
@@ -93,6 +93,10 @@ export function answerDevShellRequest(
   }
   if (method === 'POST' && path === '/simulator-api/updates/end') {
     endAllStreams();
+    return { status: 204 };
+  }
+  if (method === 'POST' && path === '/simulator-api/updates/break') {
+    breakAllStreams();
     return { status: 204 };
   }
   if (method === 'POST' && path === '/simulator-api/updates/hold-back') {

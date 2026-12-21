@@ -2,9 +2,11 @@
 // `live`). The simulator sends an event on its update stream for each change: for every report of
 // the BPMS API, and for every change a user makes over the GUI API.
 import { randomUUID } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { request as requestOfPlaywright, type Page } from '@playwright/test';
 import { isANormal404 } from './fixtures/console.ts';
-import { listGrid, pathOfTheTaskLists, recordListRequests, rowHeight, scrollTo, waitUntilEveryRowHasItsData } from './fixtures/lists.ts';
+import { listGrid, pageSize, pagesInTheWindow, pathOfTheTaskLists, recordListRequests, rowHeight, scrollTo, scrollToTheRow, waitUntilEveryRowHasItsData } from './fixtures/lists.ts';
 import { expect, test } from './fixtures/login.ts';
 import { forgetModule, moduleTester, reactModule, registerModule, testModules } from './fixtures/modules.ts';
 import { forgetAllUserTasksAndCases, reportUserTask, reportWorkflow, suspendUserTask, type UserTaskReport } from './fixtures/reports.ts';
@@ -317,7 +319,7 @@ test('LIVE-007 acknowledge loads again with a new timestamp', async ({ page }) =
 });
 
 /** Steers the update stream of the simulator. */
-async function steerTheStream(page: Page, what: 'reload' | 'end' | 'hold-back', query = '') {
+async function steerTheStream(page: Page, what: 'reload' | 'end' | 'break' | 'hold-back', query = '') {
   const answer = await page.request.post(`/simulator-api/updates/${what}${query}`);
   expect(answer.status(), await answer.text()).toBe(204);
 }
@@ -387,13 +389,19 @@ test('LIVE-011 a task whose follow-up day has come appears in Open', async ({ pa
   expect(errors).toEqual([]);
 });
 
-test('LIVE-012 an ended stream connects again within a second', async ({ page }) => {
-  const errors = errorsOf(page);
-  const known = await reportTask(page, 'Known before');
+/** Writes down when the page asks for the update stream. */
+function recordTheStreamsOpened(page: Page) {
   const streamsOpened: number[] = [];
   page.on('request', (request) => {
     if (new URL(request.url()).pathname === '/gui/api/v1/updates') streamsOpened.push(Date.now());
   });
+  return streamsOpened;
+}
+
+test('LIVE-012 an ended stream connects again within a second', async ({ page }) => {
+  const errors = errorsOf(page);
+  const known = await reportTask(page, 'Known before');
+  const streamsOpened = recordTheStreamsOpened(page);
   await openTheListWith(page, known);
   const streamsBefore = streamsOpened.length;
 
@@ -408,6 +416,196 @@ test('LIVE-012 an ended stream connects again within a second', async ({ page })
   await page.waitForTimeout(500);
   const created = await reportTask(page, 'Created after the new connection');
   await expect(rowOf(page, created)).toHaveAttribute('data-row-marker', 'NEW');
+  expect(errors).toEqual([]);
+});
+
+test('LIVE-013 a lost connection retries with a pause up to 15 seconds', async ({ page }) => {
+  const errors = errorsOf(page);
+  // The pauses are long, so the test runs the clock of the page itself.
+  await page.clock.install();
+  const known = await reportTask(page, 'Known before');
+  const streamsOpened = recordTheStreamsOpened(page);
+  await openTheListWith(page, known);
+  await page.clock.pauseAt(Date.now() + 1_000);
+
+  // The connection breaks off, and every further try fails. The pause before each try grows,
+  // 1, 2, 4 and 8 seconds, and then stays at 15 seconds.
+  await page.route('**/gui/api/v1/updates', (route) => route.abort());
+  await steerTheStream(page, 'break');
+  for (const pause of [1_000, 2_000, 4_000, 8_000, 15_000, 15_000]) {
+    const triesBefore = streamsOpened.length;
+    // Real time for the page to take the failure, while its clock stands still.
+    await page.waitForTimeout(300);
+    await page.clock.fastForward(pause - 200);
+    await page.waitForTimeout(300);
+    expect(streamsOpened.length, `no try before the pause of ${pause} ms is over`).toBe(triesBefore);
+    await page.clock.fastForward(400);
+    await expect.poll(() => streamsOpened.length, { message: `a try after the pause of ${pause} ms` }).toBe(triesBefore + 1);
+  }
+
+  // When the server answers again, the stream works again.
+  await page.unroute('**/gui/api/v1/updates');
+  await page.waitForTimeout(300);
+  await page.clock.fastForward(15_200);
+  await page.waitForTimeout(500);
+  const created = await reportTask(page, 'Created after the connection came back');
+  await expect(rowOf(page, created)).toHaveAttribute('data-row-marker', 'NEW');
+  // The browser writes each refused try into the console. That is the test, not a fault.
+  expect(errors.filter((error) => !error.includes('/gui/api/v1/updates'))).toEqual([]);
+});
+
+test('LIVE-014 a 401 on reconnect sends to the login', async ({ page }) => {
+  const errors = errorsOf(page);
+  const known = await reportTask(page, 'Known before');
+  const streamsOpened = recordTheStreamsOpened(page);
+  await openTheListWith(page, known);
+
+  // The login ends, and with it the stream. Connecting again answers 401: the page goes to the
+  // login, and the stream tries no more.
+  expect((await page.request.post('/dev-shell/user/---')).status()).toBe(200);
+  const triesBefore = streamsOpened.length;
+  await steerTheStream(page, 'end');
+  await expect(page.getByRole('heading', { name: 'Simulated login' })).toBeVisible();
+  await page.waitForTimeout(3_000);
+  expect(streamsOpened.length).toBe(triesBefore + 1);
+  // The answer 401 itself shows in the console of the browser.
+  expect(errors.filter((error) => !error.includes('401'))).toEqual([]);
+});
+
+test('LIVE-015 the selection stays on updates', async ({ page }) => {
+  const errors = errorsOf(page);
+  const titles = Array.from({ length: 90 }, (_, index) => `Task ${String(index).padStart(2, '0')}`);
+  const ids: string[] = [];
+  for (const title of titles) {
+    ids.push(await reportTask(page, title));
+  }
+  await openTheListWith(page, ids[0]);
+  const select = (index: number) => listGrid(page).getByRole('checkbox', { name: `Select ${titles[index]}` });
+  await select(1).check();
+  await select(4).check();
+
+  // Rows change, come and leave while the user watches. The selected rows stay selected.
+  // A new task sorts to the end of the list, far below the window; the count shows it came.
+  await reportTask(page, 'Created meanwhile');
+  await expect(page.getByRole('group', { name: 'Show tasks' }).getByRole('button', { pressed: true })).toHaveText('Open (91)');
+  const jane = await anotherUser('jane');
+  await writeTheNote(jane, ids[1], 'Jane changed a selected task');
+  await expect(rowOf(page, ids[1])).toContainText('Jane changed a selected task');
+  await giveToAnotherGroup(page, ids[2], titles[2]);
+  await expect(rowOf(page, ids[2])).toHaveAttribute('data-row-marker', 'REMOVED_FROM_LIST');
+  await expect(rowOf(page, ids[1])).toHaveAttribute('aria-selected', 'true');
+  await expect(rowOf(page, ids[4])).toHaveAttribute('aria-selected', 'true');
+  await expect(rowOf(page, ids[0])).toHaveAttribute('aria-selected', 'false');
+
+  // The selected rows leave the window, change meanwhile, and come back still selected.
+  await scrollTo(page, Number.MAX_SAFE_INTEGER);
+  await waitUntilEveryRowHasItsData(page);
+  await expect(rowOf(page, ids[1])).toHaveCount(0);
+  await writeTheNote(jane, ids[4], 'Jane changed it while it was out of sight');
+  await jane.dispose();
+  await page.waitForTimeout(500);
+  await scrollTo(page, 0);
+  await waitUntilEveryRowHasItsData(page);
+  await expect(rowOf(page, ids[4])).toContainText('Jane changed it while it was out of sight');
+  await expect(rowOf(page, ids[1])).toHaveAttribute('aria-selected', 'true');
+  await expect(rowOf(page, ids[4])).toHaveAttribute('aria-selected', 'true');
+  expect(errors).toEqual([]);
+});
+
+test('LIVE-016 an update reads only the rows of the window', async ({ page }) => {
+  const errors = errorsOf(page);
+  const numberOfTasks = 200;
+  const ids: string[] = [];
+  for (let index = 0; index < numberOfTasks; index++) {
+    ids.push(await reportTask(page, `Task ${String(index).padStart(3, '0')}`));
+  }
+  await openTheListWith(page, ids[0]);
+  const isTheTaskList = (request: { url: () => string }) => pathOfTheTaskLists.test(new URL(request.url()).pathname);
+
+  // At the top, the list asks with the second form for the rows of its window plus one page. The
+  // rows it knows come back as shells; only the changed one comes in full.
+  const pagesInTheWindowAtTheTop = await pagesInTheWindow(page);
+  const readAtTheTop = page.waitForRequest((request) => request.method() === 'PUT' && isTheTaskList(request));
+  const jane = await anotherUser('jane');
+  await writeTheNote(jane, ids[3], 'Changed at the top');
+  const body = (await readAtTheTop).postDataJSON() as { size: number; knownUserTasksIds: string[] };
+  expect(body.size).toBe((pagesInTheWindowAtTheTop.length + 1) * pageSize);
+  expect(body.size).toBeLessThan(numberOfTasks);
+  expect(body.knownUserTasksIds).not.toContain(ids[3]);
+  expect(body.knownUserTasksIds).toContain(ids[0]);
+  await expect(rowOf(page, ids[3])).toContainText('Changed at the top');
+
+  // Further down, the list reads only the pages of its window again, with the first form.
+  await scrollToTheRow(page, 120);
+  await waitUntilEveryRowHasItsData(page);
+  const windowFurtherDown = await pagesInTheWindow(page);
+  expect(windowFurtherDown).not.toContain(0);
+  const requests = recordListRequests(page);
+  const secondForms: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'PUT' && isTheTaskList(request)) secondForms.push(request.url());
+  });
+  await writeTheNote(jane, ids[121], 'Changed further down');
+  await jane.dispose();
+  await expect(rowOf(page, ids[121])).toContainText('Changed further down');
+  expect(secondForms).toEqual([]);
+  expect(requests.map(({ pageNumber }) => pageNumber).sort((first, second) => first - second)).toEqual(windowFurtherDown);
+  expect(errors).toEqual([]);
+});
+
+test('LIVE-017 event types come from the generated client', async ({ page }) => {
+  const sourceOf = (file: string) => readFileSync(join('packages', 'ui', 'src', file), 'utf8');
+  const stream = sourceOf('updates/updateStream.ts');
+  // The types of the events come from the generated client of the cockpit's own API file.
+  expect(stream).toMatch(/import type \{[^}]*\bUserTaskUpdate\b[^}]*\bWorkflowUpdate\b[^}]*\} from '\.\.\/api\/generated\/cockpit-gui-api'/);
+  expect(stream).not.toMatch(/(interface|type) \w*(UserTaskUpdate|WorkflowUpdate)\b/);
+  // The stream is opened with `fetch` and a reader on the body, not with the generated method,
+  // which waits for the end of an answer that never ends.
+  expect(stream).toMatch(/await fetch\(`\$\{guiApiBasePath\}\/updates`/);
+  expect(stream).toMatch(/\.getReader\(\)/);
+  const sources = readdirSync(join('packages', 'ui', 'src'), { recursive: true, encoding: 'utf8' }).filter(
+    (file) => /\.tsx?$/.test(file) && !file.startsWith(join('api', 'generated')),
+  );
+  const usersOfTheGeneratedStream = sources.filter((file) => /\bnew UpdatesApi\b|\.getUpdates\(|\.sse\./.test(sourceOf(file)));
+  expect(usersOfTheGeneratedStream).toEqual([]);
+
+  // The simulator writes the data of an event over several `data:` lines, as the cockpit does.
+  // The list still reads every event.
+  const errors = errorsOf(page);
+  const known = await reportTask(page, 'Known before');
+  await openTheListWith(page, known);
+  const created = await reportTask(page, 'Created meanwhile');
+  await expect(rowOf(page, created)).toHaveAttribute('data-row-marker', 'NEW');
+  expect(errors).toEqual([]);
+});
+
+test('LIVE-018 a filtered list shows only matching rows after an update', async ({ page }) => {
+  const errors = errorsOf(page);
+  const matching = await reportTask(page, 'Matching before', { detailsFulltextSearch: 'Anna Meier loan' });
+  const other = await reportTask(page, 'Other before', { detailsFulltextSearch: 'Bert Huber loan' });
+  await openTheListWith(page, matching);
+  const searchField = page.getByRole('toolbar', { name: 'Tools' }).getByRole('combobox', { name: 'Search' });
+  await searchField.fill('Meier');
+  await searchField.press('Enter');
+  await expect(rowOf(page, other)).toHaveCount(0);
+  await page.waitForTimeout(500);
+
+  // New tasks come and an old one changes. The list reads its rows again with its search, so only
+  // rows that match show. A row that matched and no longer does stays in place, marked as removed.
+  const newMatching = await reportTask(page, 'Matching meanwhile', { detailsFulltextSearch: 'Carla Meier loan' });
+  const newOther = await reportTask(page, 'Other meanwhile', { detailsFulltextSearch: 'Dora Huber loan' });
+  await expect(rowOf(page, newMatching)).toHaveAttribute('data-row-marker', 'NEW');
+  const jane = await anotherUser('jane');
+  await writeTheNote(jane, other, 'Jane was here');
+  await jane.dispose();
+  const answer = await page.request.post(`/bpms/api/v1_1/usertask/${matching}/updated`, {
+    data: { id: `event-${randomUUID()}`, userTaskId: matching, timestamp: new Date().toISOString(), uiUriPath: '/', uiUriType: 'ES_MODULES', ...taskReport('Matching before', { detailsFulltextSearch: 'Anna Schmidt loan' }) },
+  });
+  expect(answer.status(), await answer.text()).toBe(200);
+  await expect(rowOf(page, matching)).toHaveAttribute('data-row-marker', 'REMOVED_FROM_LIST');
+  await expect(rowOf(page, newOther)).toHaveCount(0);
+  await expect(rowOf(page, other)).toHaveCount(0);
+  await expect(listGrid(page).locator('tbody tr[data-row-id]')).toHaveCount(2);
   expect(errors).toEqual([]);
 });
 
