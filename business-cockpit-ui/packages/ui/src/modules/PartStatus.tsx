@@ -5,7 +5,11 @@ import { useTexts, type TextKey } from '../i18n/i18n';
 
 type FailedState = Extract<PartState, { status: 'failed' }>;
 
-function noteOf(state: FailedState, texts: ReturnType<typeof useTexts>) {
+/** What went wrong with a part, as much as a note to the user needs. */
+export type ProblemOfAPart = Pick<FailedState, 'problem' | 'moduleId' | 'element' | 'entry'>;
+
+/** The note to the user about a part that cannot be shown, on a page or in a dialog. */
+export function noteOf(state: ProblemOfAPart, texts: ReturnType<typeof useTexts>) {
   const values = { module: state.moduleId, element: state.element ?? '', entry: state.entry, prefix: elementPrefix(state.moduleId) };
   const keyOfTheProblem: Record<string, TextKey> = {
     [LOAD_FAILED]: 'parts.loadFailed',

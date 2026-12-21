@@ -101,6 +101,9 @@ export function createTheModuleHost(currentUser: User, language: string): Module
     ...registrySources,
     actions: { ...actionsOnUserTasks, ...actionsOnCases, ...actionsOnTheCockpit },
     openDialogFrame: cockpitSurface.openDialogFrame,
+    // A fault of the module, which the user cannot fix, so the note stays until it is clicked away.
+    whenADialogFails: ({ problem, moduleId, entry, element }) =>
+      cockpitSurface.showNotification({ level: 'error', problem: { problem, moduleId, entry, element }, sticky: true }),
     properties: { currentUser, language },
   });
 }

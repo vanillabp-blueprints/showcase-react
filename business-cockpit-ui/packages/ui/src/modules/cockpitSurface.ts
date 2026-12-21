@@ -2,13 +2,17 @@
 // of the modules and the frames of their dialogs. The host is created before the screens are
 // drawn, so it hands its wishes to this store, and the component ModuleDialogs shows them.
 import type { DialogFrame } from '@acme/bc-module-host';
+import type { ProblemOfAPart } from './PartStatus';
 
 export type NotificationLevel = 'info' | 'success' | 'warning' | 'error';
 
 export interface ModuleNotification {
   id: number;
   level: NotificationLevel;
-  text: string;
+  /** The text a part passed, in the language it got. */
+  text?: string;
+  /** A part the cockpit could not show. The toast says it in the language the user works in. */
+  problem?: ProblemOfAPart;
   sticky: boolean;
 }
 

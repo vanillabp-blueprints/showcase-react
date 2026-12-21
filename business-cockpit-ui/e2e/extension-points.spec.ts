@@ -3,10 +3,10 @@
 // the toasts of the parts lie above everything. The three test modules of e2e/modules, in React,
 // Vue and Angular, are registered with the simulator.
 import type { Locator, Page } from '@playwright/test';
-import { THEME_TOKENS } from '@acme/bc-module-kit';
+import { elementPrefix, THEME_TOKENS } from '@acme/bc-module-kit';
 import { isANormal404 } from './fixtures/console.ts';
 import { expect, test } from './fixtures/login.ts';
-import { angularModule, forgetModule, moduleTester, reactModule, registerModule, testModules, vueModule, type TestModule } from './fixtures/modules.ts';
+import { angularModule, fileOfEntry, forgetModule, moduleTester, reactModule, registerModule, testModules, vueModule, type TestModule } from './fixtures/modules.ts';
 import { reportUserTask, reportWorkflow } from './fixtures/reports.ts';
 
 test.beforeEach(async ({ request, loginAs }) => {
@@ -30,6 +30,16 @@ function errorsOf(page: Page) {
   });
   page.on('pageerror', (error) => errors.push(error.message));
   return errors;
+}
+
+/** Collects the paths below /wm/ the page asks for. */
+function moduleFilesAskedFor(page: Page) {
+  const paths: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith('/wm/')) paths.push(path);
+  });
+  return paths;
 }
 
 /** The web components of the modules in the header, one per button. */
@@ -261,4 +271,142 @@ test('EXT-060 a toast lies above every dialog', async ({ page }) => {
   await expect(page.getByTestId('module-dialog')).toHaveCount(0);
   await expect(page.getByTestId('opinion')).toHaveText('agreed');
   expect(errors).toEqual([]);
+});
+
+/** The part of an area on the page of a user task. */
+const areaOfTheTask = (page: Page, area: string) => page.locator(`[data-testid="task-form"] > section[data-bc-area="${area}"] > :not([data-bc-barrier])`);
+
+/** Collects the messages the host dispatches on a web component, from now on. */
+async function collectMessagesOn(element: Locator) {
+  await element.evaluate((part) => {
+    const collected: unknown[] = [];
+    (part as unknown as { collectedMessages: unknown[] }).collectedMessages = collected;
+    part.addEventListener('bc-message', (event) => collected.push((event as CustomEvent).detail));
+  });
+  return () => element.evaluate((part) => (part as unknown as { collectedMessages: Array<{ subscriptionId: string; from: string; message: unknown }> }).collectedMessages);
+}
+
+test('EXT-024 subscribe answers a subscriptionId and unsubscribe stops it', async ({ page }) => {
+  const errors = errorsOf(page);
+  await openTaskOf(page, reactModule, 'Messages');
+  const information = areaOfTheTask(page, 'information');
+  const body = areaOfTheTask(page, 'body');
+  const messagesOnInformation = await collectMessagesOn(information);
+
+  const subscribed = await sendFrom(information, 'page.subscribe', {});
+  expect(subscribed).toEqual(expect.objectContaining({ ok: true, result: { subscriptionId: expect.any(String) } }));
+  const { subscriptionId } = subscribed.result as { subscriptionId: string };
+
+  expect(await sendFrom(body, 'page.sendTo', { target: 'information', message: { step: 1 } })).toEqual(expect.objectContaining({ ok: true }));
+  await expect.poll(messagesOnInformation).toContainEqual({ subscriptionId, from: 'body', message: { step: 1 } });
+
+  // After unsubscribe the host delivers nothing more to this subscription.
+  expect(await sendFrom(information, 'page.unsubscribe', { subscriptionId })).toEqual(expect.objectContaining({ ok: true }));
+  await sendFrom(body, 'page.sendTo', { target: 'information', message: { step: 2 } });
+  await page.waitForTimeout(500);
+  expect((await messagesOnInformation()).map(({ message }) => message)).toEqual([{ step: 1 }]);
+  expect(errors).toEqual([]);
+});
+
+/** The React module's button in the header, and the name of the dialog of the same build. */
+async function theReactButtonAndItsDialog(page: Page) {
+  const button = headerParts(page).filter({ hasText: 'New loan' });
+  const nameOfTheButton = await button.evaluate((element) => element.localName);
+  return { button, nameOfTheDialog: nameOfTheButton.replace(/new-loan$/, 'second-opinion') };
+}
+
+/** Asks for a dialog from a web component and keeps the answer, which comes once the dialog closes. */
+async function openADialogFrom(element: Locator, args: Record<string, unknown>) {
+  await element.evaluate((part, args) => {
+    const requestId = `open-${Math.random()}`;
+    const holder = part as unknown as { answerOfTheDialog?: unknown };
+    holder.answerOfTheDialog = undefined;
+    part.addEventListener('bc-response', (event) => {
+      const answer = (event as CustomEvent).detail;
+      if (answer.requestId === requestId) holder.answerOfTheDialog = answer;
+    });
+    part.dispatchEvent(new CustomEvent('bc-request', { detail: { requestId, action: 'cockpit.openDialog', args } }));
+  }, args);
+  return () => element.evaluate((part) => (part as unknown as { answerOfTheDialog?: { ok: boolean; result?: unknown; error?: { code: string; message: string } } }).answerOfTheDialog);
+}
+
+test('EXT-039 openDialog loads the visual entry and shows it', async ({ page }) => {
+  const errors = errorsOf(page);
+  const asked = moduleFilesAskedFor(page);
+  await page.goto('/tasks');
+  await expect(headerParts(page)).toHaveCount(3);
+  const { button, nameOfTheDialog } = await theReactButtonAndItsDialog(page);
+  // The header loaded the entry of its buttons, and not the one of the dialog.
+  const fileOfTheDialog = fileOfEntry(reactModule, 'SecondOpinionDialog');
+  expect(asked).not.toContain(fileOfTheDialog);
+
+  const answerOfTheDialog = await openADialogFrom(button, { element: nameOfTheDialog, entry: 'SecondOpinionDialog', data: { question: 'Start a new loan?' } });
+  await expect(page.getByTestId('module-dialog').getByTestId('question')).toHaveText('Start a new loan?');
+  expect(asked).toContain(fileOfTheDialog);
+  await expect(dialogPart(page)).toHaveJSProperty('localName', nameOfTheDialog);
+
+  await page.getByTestId('agree').click();
+  await expect(page.getByTestId('module-dialog')).toHaveCount(0);
+  await expect.poll(answerOfTheDialog).toEqual(expect.objectContaining({ ok: true, result: { agreed: true } }));
+
+  // The second time the entry is loaded already, and the dialog shows at once.
+  await openADialogFrom(button, { element: nameOfTheDialog, entry: 'SecondOpinionDialog', data: { question: 'Again?' } });
+  await expect(page.getByTestId('module-dialog').getByTestId('question')).toHaveText('Again?');
+  expect(asked.filter((path) => path === fileOfTheDialog)).toHaveLength(1);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('module-dialog')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('EXT-042 closeDialog is answered before the dialog leaves', async ({ page }) => {
+  const errors = errorsOf(page);
+  await openTaskOf(page, reactModule, 'Close the dialog');
+  await page.getByTestId('second-opinion').click();
+  await expect(dialogPart(page)).toBeAttached();
+
+  // The dialog asks to close itself. Its answer comes while its web component is still on the page.
+  const answer = await dialogPart(page).evaluate(
+    (part) =>
+      new Promise<{ ok: boolean; isConnected: boolean }>((resolve) => {
+        const requestId = `close-${Math.random()}`;
+        part.addEventListener('bc-response', (event) => {
+          const response = (event as CustomEvent).detail;
+          if (response.requestId === requestId) resolve({ ok: response.ok, isConnected: part.isConnected });
+        });
+        part.dispatchEvent(new CustomEvent('bc-request', { detail: { requestId, action: 'cockpit.closeDialog', args: { result: { agreed: false } } } }));
+      }),
+  );
+  expect(answer).toEqual({ ok: true, isConnected: true });
+  await expect(page.getByTestId('module-dialog')).toHaveCount(0);
+  await expect(page.getByTestId('opinion')).toHaveText('disagreed');
+
+  // The same through the kit: the promise of closeDialog resolves and does not fail with DISCONNECTED.
+  await page.getByTestId('second-opinion').click();
+  await page.getByTestId('agree').click();
+  await expect(page.getByTestId('opinion')).toHaveText('agreed');
+  expect(errors).toEqual([]);
+});
+
+test('EXT-044 openDialog refuses a name without the prefix of its module', async ({ page }) => {
+  const errors = errorsOf(page);
+  const asked = moduleFilesAskedFor(page);
+  await page.goto('/tasks');
+  await expect(headerParts(page)).toHaveCount(3);
+  const { button } = await theReactButtonAndItsDialog(page);
+  const prefix = elementPrefix(reactModule.id);
+  const wrongName = 'another-module--dialog';
+
+  const answerOfTheDialog = await openADialogFrom(button, { element: wrongName, entry: 'SecondOpinionDialog' });
+  await expect.poll(answerOfTheDialog).toEqual(expect.objectContaining({ ok: false }));
+  // The cockpit loads nothing, opens no dialog, and shows a note naming the module, the name and the prefix.
+  expect(asked).not.toContain(fileOfEntry(reactModule, 'SecondOpinionDialog'));
+  await expect(page.getByTestId('module-dialog')).toHaveCount(0);
+  await expect(page.locator('[data-module-notification="error"]')).toHaveText(
+    `The module ${reactModule.id} names the web component ${wrongName}. Its name must start with ${prefix}- and with no prefix of another module.`,
+  );
+  // The console says the same, with the same check as for every other part.
+  const consoleError = errors.find((error) => error.includes(`'${wrongName}'`));
+  expect(consoleError).toContain(`module ${reactModule.id}`);
+  expect(consoleError).toContain(`'${prefix}-'`);
+  expect(errors.filter((error) => !error.includes(`'${wrongName}'`))).toEqual([]);
 });

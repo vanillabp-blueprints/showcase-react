@@ -67,7 +67,8 @@ export interface PartOnThePage {
 
 type StepsOfTheHost = Pick<ModuleHost, 'ask' | 'load' | 'draw' | 'readTheManifestAgain'>;
 
-function problemOf(error: unknown) {
+/** The problem a failed step reports: the code of a BcHostError, BAD_MANIFEST or LOAD_FAILED. */
+export function problemOf(error: unknown) {
   if (error instanceof BcHostError) return error.code;
   return error instanceof BcManifestError ? BAD_MANIFEST : LOAD_FAILED;
 }

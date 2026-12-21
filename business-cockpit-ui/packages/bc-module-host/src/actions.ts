@@ -8,6 +8,7 @@ import type { DrawnPart } from './parts.js';
 import type { PlaceOfAPart } from './properties.js';
 import { propertiesOfADialog } from './properties.js';
 import type { Registry } from './registry.js';
+import { problemOf } from './loadState.js';
 
 /** The modal frame of a dialog, which the cockpit draws. The host puts the web component into `container`. */
 export interface DialogFrame {
@@ -22,6 +23,19 @@ export interface DialogFrame {
  */
 export type OpenDialogFrame = (moduleId: string, whenDismissed: () => void) => DialogFrame | Promise<DialogFrame>;
 
+/** A dialog the host could not show, for example because its name lacks the prefix of its module. */
+export interface DialogFailure {
+  /** The code of the problem, as a part on a page reports it, for example WRONG_ELEMENT_NAME. */
+  problem: string;
+  moduleId: string;
+  entry: string;
+  element: string;
+  error: unknown;
+}
+
+/** Shows the user a note about a dialog the host could not show. */
+export type WhenADialogFails = (failure: DialogFailure) => void;
+
 interface StepsForADialog {
   registry: Registry;
   load(moduleId: string, entry: string, names: string[]): Promise<void>;
@@ -29,7 +43,11 @@ interface StepsForADialog {
 }
 
 /** The actions `cockpit.openDialog` and `cockpit.closeDialog`; none without a frame of the cockpit. */
-export function actionsOfTheDialogs(steps: StepsForADialog, openDialogFrame: OpenDialogFrame | undefined): Record<string, ActionHandler> {
+export function actionsOfTheDialogs(
+  steps: StepsForADialog,
+  openDialogFrame: OpenDialogFrame | undefined,
+  whenADialogFails: WhenADialogFails = () => {},
+): Record<string, ActionHandler> {
   if (!openDialogFrame) {
     return {};
   }
@@ -38,7 +56,15 @@ export function actionsOfTheDialogs(steps: StepsForADialog, openDialogFrame: Ope
 
   const openDialog: ActionHandler = async ({ element, entry, data }, { moduleId }) => {
     const name = String(element);
-    await steps.load(moduleId, String(entry), [name]);
+    // The part that asked gets the error as its answer. The user gets a note from the cockpit, as for
+    // any part that cannot be shown, because the part may not show one.
+    const tellTheUser = (error: unknown) => whenADialogFails({ problem: problemOf(error), moduleId, entry: String(entry), element: name, error });
+    try {
+      await steps.load(moduleId, String(entry), [name]);
+    } catch (error) {
+      tellTheUser(error);
+      throw error;
+    }
     const workflowModule = await steps.registry.get(moduleId);
     return new Promise((resolve, reject) => {
       let isClosed = false;
@@ -62,6 +88,7 @@ export function actionsOfTheDialogs(steps: StepsForADialog, openDialogFrame: Ope
         })
         .catch((error: unknown) => {
           frame?.close();
+          tellTheUser(error);
           reject(error);
         });
     });

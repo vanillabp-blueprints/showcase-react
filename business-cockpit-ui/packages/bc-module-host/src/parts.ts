@@ -12,7 +12,7 @@ import {
   type UserTask,
   type Workflow,
 } from '@acme/bc-module-kit';
-import { actionsOfTheDialogs, type OpenDialogFrame } from './actions.js';
+import { actionsOfTheDialogs, type OpenDialogFrame, type WhenADialogFails } from './actions.js';
 import { answerRequestsOfAPage, type ActionHandler } from './answers.js';
 import { problemOfTheName } from './elementNameCheck.js';
 import { exportNameOf } from './entryNames.js';
@@ -36,6 +36,8 @@ export interface PartsOptions {
   actions: Record<string, ActionHandler>;
   /** Draws the modal frame of a dialog. Without it, the host answers no action of the dialogs. */
   openDialogFrame?: OpenDialogFrame;
+  /** Shows a note about a dialog that cannot be shown. */
+  whenADialogFails?: WhenADialogFails;
   /** Set on every web component, for example language and currentUser. */
   properties: Record<string, unknown>;
   /** The areas this cockpit lays out, in their order. */
@@ -202,7 +204,7 @@ export function createParts(options: PartsOptions) {
   }
 
   // The actions of the cockpit, and the dialogs, which the host opens with its own steps.
-  const actions: Record<string, ActionHandler> = { ...options.actions, ...actionsOfTheDialogs({ registry, load, draw }, options.openDialogFrame) };
+  const actions: Record<string, ActionHandler> = { ...options.actions, ...actionsOfTheDialogs({ registry, load, draw }, options.openDialogFrame, options.whenADialogFails) };
 
   async function showPage(moduleId: string, entry: string, data: Record<string, unknown>, container: Element, properties = {}) {
     const parts = (await ask(moduleId, entry, Object.values(data))) as BcPageParts | undefined;

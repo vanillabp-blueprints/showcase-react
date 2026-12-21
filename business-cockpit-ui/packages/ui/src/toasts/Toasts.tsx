@@ -1,7 +1,9 @@
 import { Alert, Portal, Snackbar, type SnackbarCloseReason, type SnackbarOrigin } from '@mui/material';
 import type { ReactElement } from 'react';
 import { useSyncExternalStore } from 'react';
+import { useTexts } from '../i18n/i18n';
 import { cockpitSurface, type ModuleNotification } from '../modules/cockpitSurface';
+import { noteOf } from '../modules/PartStatus';
 
 // A toast that does not stay goes away after this time, as the toasts of the cockpit itself do.
 export const toastShownForMs = 8000;
@@ -35,6 +37,7 @@ export function ToastAboveEveryDialog({ open, close, autoHideDuration, anchorOri
 }
 
 function NotificationOfAModule({ notification }: { notification: ModuleNotification }) {
+  const texts = useTexts();
   const remove = () => cockpitSurface.removeNotification(notification.id);
   return (
     <ToastAboveEveryDialog
@@ -44,13 +47,14 @@ function NotificationOfAModule({ notification }: { notification: ModuleNotificat
       anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
     >
       <Alert severity={notification.level} variant="filled" onClose={remove} data-module-notification={notification.level}>
-        {notification.text}
+        {notification.problem ? noteOf(notification.problem, texts) : notification.text}
       </Alert>
     </ToastAboveEveryDialog>
   );
 }
 
-// The toasts the parts of the modules ask for with `cockpit.showNotification`, through the module host.
+// The toasts the parts of the modules ask for with `cockpit.showNotification`, through the module
+// host, and the notes about dialogs of the modules the cockpit could not show.
 export function ModuleToasts() {
   const { notifications } = useSyncExternalStore(cockpitSurface.subscribe, cockpitSurface.whatIsShown);
   return (
