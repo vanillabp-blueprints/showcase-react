@@ -3,7 +3,10 @@ package com.acme.cockpit;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
+import java.util.stream.Stream;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -41,27 +44,43 @@ final class CockpitWithKeycloak {
     }
 
     static void start() {
+        start(List.of());
+    }
+
+    /**
+     * @param moreArguments arguments a test needs on top, for example the address of a mail server.
+     *     An argument with a key of the defaults replaces the default.
+     */
+    static void start(final List<String> moreArguments) {
         MONGODB.start();
         KEYCLOAK.start();
-        cockpit = new SpringApplicationBuilder(CockpitApplication.class)
-                .run(
-                        "--server.port=0",
-                        "--spring.main.banner-mode=off",
-                        "--spring.mongodb.uri=" + MONGODB.getReplicaSetUrl("business-cockpit"),
-                        "--spring.mail.host=localhost",
-                        "--business-cockpit.application-uri=http://localhost",
-                        "--business-cockpit.jwt.hmacSHA256-base64=" + Base64.getEncoder().encodeToString(new byte[32]),
-                        "--business-cockpit.notification.smtp.from=cockpit@localhost",
-                        // the secrets of keycloak/realm.json, the same as in application-local.yaml
-                        "--KEYCLOAK_URL=" + keycloak(""),
-                        "--KEYCLOAK_CLIENT_SECRET=business-cockpit-local",
-                        "--KEYCLOAK_DIRECTORY_SECRET=business-cockpit-directory-local",
-                        "--user-interface.uri=http://127.0.0.1:1",
-                        "--bpms-api.username=workflow-modules",
-                        "--bpms-api.password={noop}reporting-secret",
-                        "--actuator.username=operations",
-                        "--actuator.password=operations-secret");
+        final var arguments = new ArrayList<>(Stream.of(
+                "--server.port=0",
+                "--spring.main.banner-mode=off",
+                "--spring.mongodb.uri=" + MONGODB.getReplicaSetUrl("business-cockpit"),
+                "--spring.mail.host=localhost",
+                "--business-cockpit.application-uri=http://localhost",
+                "--business-cockpit.jwt.hmacSHA256-base64=" + Base64.getEncoder().encodeToString(new byte[32]),
+                "--business-cockpit.notification.smtp.from=cockpit@localhost",
+                // the secrets of keycloak/realm.json, the same as in application-local.yaml
+                "--KEYCLOAK_URL=" + keycloak(""),
+                "--KEYCLOAK_CLIENT_SECRET=business-cockpit-local",
+                "--KEYCLOAK_DIRECTORY_SECRET=business-cockpit-directory-local",
+                "--user-interface.uri=http://127.0.0.1:1",
+                "--bpms-api.username=workflow-modules",
+                "--bpms-api.password={noop}reporting-secret",
+                "--actuator.username=operations",
+                "--actuator.password=operations-secret")
+                // Spring joins two values of one key with a comma, so a key given on top replaces its default.
+                .filter(argument -> moreArguments.stream().noneMatch(more -> keyOf(more).equals(keyOf(argument))))
+                .toList());
+        arguments.addAll(moreArguments);
+        cockpit = new SpringApplicationBuilder(CockpitApplication.class).run(arguments.toArray(String[]::new));
         port = ((WebServerApplicationContext) cockpit).getWebServer().getPort();
+    }
+
+    private static String keyOf(final String argument) {
+        return argument.substring(0, argument.indexOf('='));
     }
 
     static void stop() {

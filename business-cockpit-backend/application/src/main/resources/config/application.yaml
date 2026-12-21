@@ -114,6 +114,19 @@ business-cockpit:
     hmacSHA256-base64: ${COCKPIT_JWT_KEY}
   notification:
     interval: PT1M
+    # The links of a mail use the paths of the user interface in the language of the recipient.
+    # Without these keys the mail would link /task/<id> and /aufgabe/<id>. The user interface
+    # still opens those for an older mail.
+    task-path:
+      default: tasks
+      de: aufgaben
+      fr: taches
+      es: tareas
+    task-list-path:
+      default: tasks
+      de: aufgaben
+      fr: taches
+      es: tareas
     smtp:
       enabled: true
       from: ${MAIL_FROM}

@@ -18,6 +18,7 @@ import type {
   Workflows,
 } from './generated/official-gui-api/types.gen.ts';
 import { caseList, matchesAllSearchQueries, sortedInTheOrderOfTheCockpit, suggestedWords, theRuleOfAPath, whyThePathsAreRefused, type PathsOfAQuery } from './list-query.ts';
+import { answerNotificationRequest } from './notifications-api.ts';
 import type { RegisteredWorkflowModule, SimulatorStore, StoredUserTask, StoredWorkflow } from './store.ts';
 import { testUserById, testUsers, type TestUser } from './users.ts';
 
@@ -755,6 +756,11 @@ export function answerGuiApiRequest(
   const workflowToRead = /^\/workflow\/([^/]+)$/.exec(path)?.[1];
   if (method === 'GET' && workflowToRead) {
     return oneWorkflow(store, currentUser, decodeURIComponent(workflowToRead));
+  }
+  if (path.startsWith('/notifications/')) {
+    const groups = new Set(store.groupsWithHierarchy(currentUser.groups));
+    const visibleUserTasks = () => [...store.userTasks.values()].filter((userTask) => userTaskIsVisible(userTask, currentUser.id, groups, 'everything'));
+    return answerNotificationRequest(currentUser, method, path, body, visibleUserTasks);
   }
   return undefined;
 }

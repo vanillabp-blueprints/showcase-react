@@ -21,6 +21,12 @@ const wordsOfEachLanguage: Record<string, WordsOfTheLists> = {
   es: { allTasks: 'tareas', myTasks: 'mis-tareas', cases: 'casos', notifications: 'notificaciones' },
 };
 
+// The page of a task as the mail of the cockpit library links it without the paths of `Q-ROUTES`:
+// `/aufgabe/<id>` in German and `/task/<id>` in every other language. An older mail, or a backend
+// without the keys, still carries them, so they open the page of the task as well. The lists of
+// the library, `/tasks` and `/aufgaben`, are paths of `Q-ROUTES` already.
+const wordsOfATaskInTheMailsOfTheLibrary = ['task', 'aufgabe'];
+
 const wordsIn = (language: string) => wordsOfEachLanguage[language] ?? wordsOfEachLanguage[defaultLanguage];
 
 export interface PathsOfTheScreens {
@@ -55,6 +61,9 @@ export interface ScreenOfAnAddress {
 export function screenOfThePath(pathname: string): ScreenOfAnAddress | undefined {
   const [first, id, ...rest] = pathname.split('/').filter(Boolean);
   if (first === undefined || rest.length > 0) return undefined;
+  if (id !== undefined && wordsOfATaskInTheMailsOfTheLibrary.includes(first)) {
+    return { screen: 'task', id: decodeURIComponent(id) };
+  }
   for (const words of Object.values(wordsOfEachLanguage)) {
     if (id === undefined) {
       const list = (Object.keys(words) as Array<keyof WordsOfTheLists>).find((screen) => words[screen] === first);
@@ -93,5 +102,6 @@ export function routePatternsOf(screen: Screen): string[] {
     if (screen === 'workflow') return `/${words.cases}/:workflowId`;
     return `/${words[screen]}`;
   });
-  return [...new Set(patterns)];
+  const patternsOfTheMails = screen === 'task' ? wordsOfATaskInTheMailsOfTheLibrary.map((word) => `/${word}/:userTaskId`) : [];
+  return [...new Set([...patterns, ...patternsOfTheMails])];
 }
