@@ -9,11 +9,15 @@ import {
   type BcNotification,
   type BcRequest,
   type BcWorkflowModule,
+  type Column,
   type CurrentUser,
   type UserTask,
   type Workflow,
 } from '@acme/bc-module-kit';
 import type { DevShellUser } from '../dev-shell-simulator-api';
+import { cellOf, type CellOfAColumn } from './cellText';
+import { problemOfTheDevShellPages } from './devShellPages';
+import { MemorySettings } from './memorySettings';
 import { createDevShellClients, statusOf, type DevShellClients } from './clients';
 import { PageMessages } from './messages';
 import { problemOfTheName } from './nameCheck';
@@ -49,8 +53,37 @@ export type PageOfAnEntry =
   | { status: 'ready'; kind: 'userTask'; userTask: UserTask; parts: PartsOfThePage; problems: string[] }
   | { status: 'ready'; kind: 'workflow'; workflow: Workflow; parts: PartsOfThePage; problems: string[] };
 
+/** Where the start page leads for a part of the module. */
+export type WayToAPart = { kind: 'page'; path: string } | { kind: 'header' } | { kind: 'none' };
+
+/** The columns one function of the module returns for the first block of entries, as a table. */
+export interface TableOfColumns {
+  columns: { title: string; path: string }[];
+  /** `cells` is undefined when the function returned undefined for the entry. */
+  rows: { id: string; title: string; cells?: CellOfAColumn[] }[];
+}
+
+export type ColumnsOfAKind = { status: 'no-function' } | { status: 'ready'; table: TableOfColumns };
+
+export type ColumnsPage = { status: 'loading' } | { status: 'no-user' } | { status: 'ready'; userTasks: ColumnsOfAKind; workflows: ColumnsOfAKind };
+
+/** What the start page shows besides the parts: the modules the user sees and the ways to the parts. */
+export interface StartPage {
+  /** undefined while they load. */
+  modules?: BcWorkflowModule[];
+  waysToTheParts: Record<string, WayToAPart>;
+  newestUserTaskPath?: string;
+  newestWorkflowPath?: string;
+}
+
 export interface DevShellState {
   route: DevShellRoute;
+  /** A wrong option stops the dev shell before it draws anything; this note says why. */
+  stopNote?: string;
+  /** The workflow module whose entries the drop-down and the page of the columns show. */
+  chosenModuleId: string;
+  startPage?: StartPage;
+  columnsPage?: ColumnsPage;
   users: DevShellUser[];
   chosenUserId?: string;
   currentUser?: CurrentUser;
@@ -81,6 +114,24 @@ export function extensionPointsOf(options: DevShellOptions<unknown>): ExtensionP
   return [...served.filter(([, entry]) => entry !== undefined).map(([point]) => point), 'dialog'];
 }
 
+/** One table of the page of the columns: a row per entry, a column per column the module returned. */
+function tableOfColumns<Entry extends UserTask | Workflow>(entries: Entry[], columnsOf: (entry: Entry) => Column[] | undefined, language: string): TableOfColumns {
+  const answers = entries.map((entry) => ({ entry, columns: columnsOf(entry) }));
+  const columnsByPath = new Map<string, Column>();
+  for (const column of answers.flatMap(({ columns }) => columns ?? [])) {
+    if (!columnsByPath.has(column.path)) columnsByPath.set(column.path, column);
+  }
+  const columns = [...columnsByPath.values()];
+  return {
+    columns: columns.map((column) => ({ title: translated(column.title, language, column.path), path: column.path })),
+    rows: answers.map(({ entry, columns: ofTheEntry }) => ({
+      id: entry.id,
+      title: translated(entry.title, language, entry.id),
+      cells: ofTheEntry && columns.map((column) => (ofTheEntry.some(({ path }) => path === column.path) ? cellOf(entry, column, language) : { hasNoValue: true as const })),
+    })),
+  };
+}
+
 /** A toast that is not sticky goes away after this time. */
 const toastDuration = 6000;
 
@@ -93,6 +144,7 @@ export class DevShell<Component> {
   readonly #clients: DevShellClients;
   readonly #listeners = new Set<() => void>();
   readonly #openDialogs = new Map<number, (result: unknown) => void>();
+  readonly #settings = new MemorySettings();
   #state: DevShellState;
   #pageRequest = 0;
 
@@ -102,8 +154,10 @@ export class DevShell<Component> {
     this.#clients = createDevShellClients(options.guiApiAddress, options.simulatorAddress);
     this.#state = {
       route: routeOf(window.location.pathname),
+      stopNote: problemOfTheDevShellPages(options.devShellPages ?? []),
+      chosenModuleId: options.workflowModuleId,
       users: [],
-      language: languagesOfTheCockpit[0],
+      language: this.#settings.read('bc:language', languagesOfTheCockpit[0]),
       entryKind: 'userTask',
       headerButtons: [],
       workflowModule: { id: options.workflowModuleId },
@@ -135,6 +189,10 @@ export class DevShell<Component> {
   }
 
   async start(): Promise<void> {
+    if (this.#state.stopNote) {
+      console.error(this.#state.stopNote);
+      return;
+    }
     putTheLayoutIntoThePage();
     window.addEventListener('popstate', () => this.#showRoute(routeOf(window.location.pathname)));
     try {
@@ -169,7 +227,17 @@ export class DevShell<Component> {
   };
 
   chooseLanguage = (language: string): void => {
+    this.#settings.write('bc:language', language);
     this.#change({ language });
+    if (this.#state.route.page === 'columns') {
+      void this.#showRoute(this.#state.route);
+    }
+  };
+
+  /** Chooses the workflow module whose entries the drop-down and the page of the columns show. */
+  chooseModule = (workflowModuleId: string): void => {
+    this.#change({ chosenModuleId: workflowModuleId });
+    void this.#showRoute(this.#state.route);
   };
 
   chooseEntryKind = (entryKind: EntryKind): void => {
@@ -200,6 +268,16 @@ export class DevShell<Component> {
   async #showRoute(route: DevShellRoute) {
     const pageRequest = ++this.#pageRequest;
     const isStillWanted = () => pageRequest === this.#pageRequest;
+    if (route.page === 'start') {
+      this.#change({ route, page: undefined });
+      await this.#showTheStartPage(isStillWanted);
+      return;
+    }
+    if (route.page === 'columns') {
+      this.#change({ route, page: undefined });
+      await this.#showTheColumns(isStillWanted);
+      return;
+    }
     if (route.page !== 'userTask' && route.page !== 'workflow') {
       this.#change({ route, page: undefined });
       return;
@@ -260,27 +338,117 @@ export class DevShell<Component> {
     return textWith('wrongName', this.#state.language, { module: moduleId, element: name, prefix: elementPrefix(moduleId) });
   }
 
-  /** One block of the user tasks or the cases of the module, with the primary filter `All`. */
-  findEntries = async (kind: EntryKind, text: string, blockNumber: number): Promise<{ entries: EntryChoice[]; hasMore: boolean }> => {
-    const language = this.#state.language;
-    const query = {
+  /** The query of the drop-down: the primary filter `All`, blocks of 20, the newest first. */
+  #queryOf(text: string, blockNumber: number) {
+    return {
       mode: 'All' as const,
       pageNumber: blockNumber,
       pageSize: entriesPerBlock,
       sort: 'createdAt',
       sortAscending: false,
-      workflowModuleIds: [this.options.workflowModuleId],
-      searchQueries: text.trim() === '' ? [] : [{ path: `title.${language}`, query: text.trim(), caseInsensitive: true }],
+      workflowModuleIds: [this.#state.chosenModuleId],
+      searchQueries: text.trim() === '' ? [] : [{ path: `title.${this.#state.language}`, query: text.trim(), caseInsensitive: true }],
     };
+  }
+
+  async #blockOfUserTasks(text: string, blockNumber: number) {
+    const answer = await this.#clients.userTasks.getUserTasks({ userTasksRequest: this.#queryOf(text, blockNumber) });
+    return { userTasks: answer.userTasks, hasMore: answer.page.number + 1 < answer.page.totalPages };
+  }
+
+  async #blockOfWorkflows(text: string, blockNumber: number) {
+    const answer = await this.#clients.workflows.getWorkflows({ workflowsRequest: this.#queryOf(text, blockNumber) });
+    return { workflows: answer.workflows, hasMore: answer.page.number + 1 < answer.page.totalPages };
+  }
+
+  /** One block of the user tasks or the cases of the module, with the primary filter `All`. */
+  findEntries = async (kind: EntryKind, text: string, blockNumber: number): Promise<{ entries: EntryChoice[]; hasMore: boolean }> => {
+    const language = this.#state.language;
     if (kind === 'userTask') {
-      const answer = await this.#clients.userTasks.getUserTasks({ userTasksRequest: query });
-      const entries = answer.userTasks.map((userTask) => ({ kind, id: userTask.id, title: translated(userTask.title, language, userTask.id) }));
-      return { entries, hasMore: answer.page.number + 1 < answer.page.totalPages };
+      const { userTasks, hasMore } = await this.#blockOfUserTasks(text, blockNumber);
+      return { entries: userTasks.map((userTask) => ({ kind, id: userTask.id, title: translated(userTask.title, language, userTask.id) })), hasMore };
     }
-    const answer = await this.#clients.workflows.getWorkflows({ workflowsRequest: query });
-    const entries = answer.workflows.map((workflow) => ({ kind, id: workflow.id, title: translated(workflow.title, language, workflow.id) }));
-    return { entries, hasMore: answer.page.number + 1 < answer.page.totalPages };
+    const { workflows, hasMore } = await this.#blockOfWorkflows(text, blockNumber);
+    return { entries: workflows.map((workflow) => ({ kind, id: workflow.id, title: translated(workflow.title, language, workflow.id) })), hasMore };
   };
+
+  // The start page gets the modules the user sees again after every change of the user, and finds
+  // for each part the newest user task or case that shows it.
+  async #showTheStartPage(isStillWanted: () => boolean) {
+    if (this.#state.chosenUserId === undefined) {
+      this.#change({ startPage: undefined });
+      return;
+    }
+    this.#change({ startPage: { waysToTheParts: this.#state.startPage?.waysToTheParts ?? {} } });
+    try {
+      const [{ modules }, { userTasks }, { workflows }] = await Promise.all([
+        this.#clients.workflowModules.getWorkflowModules(),
+        this.#blockOfUserTasks('', 0),
+        this.#blockOfWorkflows('', 0),
+      ]);
+      if (!isStillWanted()) return;
+      const { userTaskForm, workflowPage } = this.options.entries;
+      const userTaskShown = userTasks.find((userTask) => userTaskForm?.(userTask) !== undefined);
+      const workflowShown = workflows.find((workflow) => workflowPage?.(workflow) !== undefined);
+      this.#change({
+        startPage: {
+          modules: modules.map(({ id, version, uri }) => ({ id, version, uri })),
+          waysToTheParts: this.#waysToTheParts(userTasks, workflows),
+          newestUserTaskPath: userTaskShown && pathOf({ page: 'userTask', userTaskId: userTaskShown.id }),
+          newestWorkflowPath: workflowShown && pathOf({ page: 'workflow', workflowId: workflowShown.id }),
+        },
+      });
+    } catch (error) {
+      if (isStillWanted()) this.#report(`The simulator does not answer the start page: ${String(error)}`);
+    }
+  }
+
+  #waysToTheParts(userTasks: UserTask[], workflows: Workflow[]): Record<string, WayToAPart> {
+    const { userTaskForm, workflowPage } = this.options.entries;
+    const ways: Record<string, WayToAPart> = {};
+    const headerNames = new Set(this.#state.headerButtons.map((button) => button.element));
+    const pathsOfTheNames = new Map<string, string>();
+    for (const userTask of userTasks) {
+      for (const name of namesOf(partsOfThePage(userTaskForm?.(userTask)))) {
+        if (!pathsOfTheNames.has(name)) pathsOfTheNames.set(name, pathOf({ page: 'userTask', userTaskId: userTask.id }));
+      }
+    }
+    for (const workflow of workflows) {
+      for (const name of namesOf(partsOfThePage(workflowPage?.(workflow)))) {
+        if (!pathsOfTheNames.has(name)) pathsOfTheNames.set(name, pathOf({ page: 'workflow', workflowId: workflow.id }));
+      }
+    }
+    for (const name of Object.keys(this.options.componentsByName)) {
+      const path = pathsOfTheNames.get(name);
+      ways[name] = path ? { kind: 'page', path } : headerNames.has(name) ? { kind: 'header' } : { kind: 'none' };
+    }
+    return ways;
+  }
+
+  // The page of the columns calls the column functions for the first block of user tasks and of
+  // cases of the chosen module, with the same query as the drop-down.
+  async #showTheColumns(isStillWanted: () => boolean) {
+    if (this.#state.chosenUserId === undefined) {
+      this.#change({ columnsPage: { status: 'no-user' } });
+      return;
+    }
+    this.#change({ columnsPage: { status: 'loading' } });
+    const { userTaskListColumns, workflowListColumns } = this.options.entries;
+    const language = this.#state.language;
+    try {
+      const [{ userTasks }, { workflows }] = await Promise.all([this.#blockOfUserTasks('', 0), this.#blockOfWorkflows('', 0)]);
+      if (!isStillWanted()) return;
+      this.#change({
+        columnsPage: {
+          status: 'ready',
+          userTasks: userTaskListColumns ? { status: 'ready', table: tableOfColumns(userTasks, userTaskListColumns, language) } : { status: 'no-function' },
+          workflows: workflowListColumns ? { status: 'ready', table: tableOfColumns(workflows, workflowListColumns, language) } : { status: 'no-function' },
+        },
+      });
+    } catch (error) {
+      if (isStillWanted()) this.#report(`The simulator does not answer the page of the columns: ${String(error)}`);
+    }
+  }
 
   openEntry = (entry: Pick<EntryChoice, 'kind' | 'id'>): void => {
     this.navigate(pathOf(entry.kind === 'userTask' ? { page: 'userTask', userTaskId: entry.id } : { page: 'workflow', workflowId: entry.id }));

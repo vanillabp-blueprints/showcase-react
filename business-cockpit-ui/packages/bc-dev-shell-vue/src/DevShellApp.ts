@@ -1,8 +1,10 @@
 // The dev shell in Vue with Vuetify: a bar with the dev shell's own controls, the header with the
 // buttons of the module, and the page of the address.
 import { computed, defineComponent, h, onBeforeUnmount, shallowRef, type Component, type PropType } from 'vue';
-import { VAlert, VDialog, VList, VListItem, VProgressCircular, VSnackbar, VCard, VCardText, VToolbar, VBtn } from 'vuetify/components';
-import { DevShell, extensionPointsOf, textOf, translated, type DevShellOptions, type DevShellState, type PageOfAnEntry, type PartPlace } from './generated/shared';
+import { VAlert, VDialog, VProgressCircular, VSnackbar, VCard, VCardText, VToolbar, VBtn } from 'vuetify/components';
+import { ColumnsPage } from './ColumnsPage';
+import { StartPage } from './StartPage';
+import { DevShell, textOf, translated, type DevShellOptions, type DevShellState, type PageOfAnEntry, type PartPlace } from './generated/shared';
 import { ChoiceOfLanguage, ChoiceOfUser, EntryPicker } from './DevShellControls';
 import { PartBox } from './PartBox';
 import { vueRenderer } from './vueRenderer';
@@ -45,19 +47,16 @@ const HeaderOfTheCockpit = defineComponent({
   },
 });
 
-const StartPage = defineComponent({
-  props: shellProps,
+// A page of `devShellPages`, drawn by the dev shell itself and not in a shadow root: it is a tool
+// of the developer. It gets the user chosen and the language.
+const DevShellPageView = defineComponent({
+  props: { ...shellProps, pageId: { type: String, required: true } },
   setup(props) {
-    return () =>
-      h('div', [
-        props.state.chosenUserId === undefined ? h(VAlert, { type: 'info' }, () => textOf('chooseAUser', props.state.language)) : null,
-        h('h2', textOf('partsOfTheModule', props.state.language)),
-        h(VList, { 'data-testid': 'parts-of-the-module' }, () => Object.keys(props.shell.options.componentsByName).map((name) => h(VListItem, { key: name }, () => name))),
-        h('h2', textOf('extensionPoints', props.state.language)),
-        h(VList, { 'data-testid': 'extension-points' }, () =>
-          extensionPointsOf(props.shell.options).map((point) => h(VListItem, { key: point, 'data-extension-point': point }, () => textOf(point, props.state.language))),
-        ),
-      ]);
+    return () => {
+      const page = props.shell.options.devShellPages?.find(({ id }) => id === props.pageId);
+      if (!page) return h(VAlert, { type: 'warning' }, () => textOf('notFound', props.state.language));
+      return h(page.component, { currentUser: props.state.currentUser, language: props.state.language });
+    };
   },
 });
 
@@ -158,6 +157,9 @@ export const DevShellApp = defineComponent({
     void shell.start();
     return () => {
       const current = state.value;
+      if (current.stopNote) {
+        return h(VAlert, { type: 'error', 'data-testid': 'dev-shell-stopped' }, () => current.stopNote);
+      }
       const isPageOfAnEntry = current.route.page === 'userTask' || current.route.page === 'workflow';
       return h('div', { class: 'bc-dev-shell-frame' }, [
         h(VToolbar, { 'data-testid': 'dev-shell-bar', density: 'comfortable', style: { gap: '16px', padding: '0 16px' } }, () => [
@@ -182,6 +184,8 @@ export const DevShellApp = defineComponent({
           h('main', { class: 'bc-dev-shell-page', 'data-testid': 'dev-shell-page', 'data-page': current.route.page }, [
             current.route.page === 'start' ? h(StartPage, { shell, state: current }) : null,
             isPageOfAnEntry ? h(PageOfAnEntryView, { shell, state: current, page: current.page }) : null,
+            current.route.page === 'columns' ? h(ColumnsPage, { state: current }) : null,
+            current.route.page === 'devShellPage' ? h(DevShellPageView, { shell, state: current, pageId: current.route.pageId }) : null,
           ]),
         ]),
         h(Toasts, { shell, state: current }),

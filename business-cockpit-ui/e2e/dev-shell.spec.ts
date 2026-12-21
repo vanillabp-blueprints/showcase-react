@@ -610,3 +610,193 @@ for (const devShell of devShells) {
     });
   });
 }
+
+// A value for the first column each test module returns for its user tasks, and the text the cockpit
+// draws for it. The second column of each module gets no value in the tests.
+const firstColumnOfTheModule = {
+  react: { path: 'details.amount', value: 1234.5, text: '1,234.5', details: { amount: 1234.5 } },
+  vue: { path: 'details.car', value: 'Fiat 500', text: 'Fiat 500', details: { car: 'Fiat 500' } },
+  angular: { path: 'details.fare', value: 42, text: '42', details: { fare: 42 } },
+};
+
+for (const devShell of devShells) {
+  test.describe(`the ${devShell.framework} dev shell and its start page`, () => {
+    /** The ids of the workflow modules the choice of the start page offers, or none with its note. */
+    async function modulesOffered(page: Page) {
+      const choice = page.getByTestId('module-choice');
+      const noModule = page.getByTestId('no-module-seen');
+      await expect(choice.or(noModule)).toBeVisible();
+      if (await noModule.isVisible()) return [];
+      // The menu of the user choice may still be closing, so its options must be gone first.
+      await expect(page.getByRole('option')).toHaveCount(0);
+      await choice.getByRole('combobox').first().click();
+      await expect(page.getByRole('option').first()).toBeVisible();
+      const ids = (await page.getByRole('option').allTextContents()).map((text) => text.trim());
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('option')).toHaveCount(0);
+      return ids;
+    }
+
+    test('DS-022 the start page leads to each part and offers no user', async ({ page }) => {
+      const errors = collectConsoleErrors(page);
+      const now = Date.now();
+      const workflowId = await reportWorkflowOfTheModule(page, devShell, `Start case ${devShell.framework} ${now}`);
+      const userTaskId = await reportUserTaskOfTheModule(page, devShell, `Start task ${devShell.framework} ${now}`, workflowId);
+      await openTheDevShell(page, devShell);
+      await page.getByTestId('user-choice').getByRole('combobox').first().click();
+      await expect(page.getByRole('option', { name: 'No user', exact: true }), 'the choice of the user has "no user"').toBeVisible();
+      await page.keyboard.press('Escape');
+      await chooseTheUser(page, devShellTester);
+
+      // The extension points of the pages lead to the newest user task and case of the module.
+      const points = page.getByTestId('extension-points');
+      await points.locator('[data-extension-point="userTaskPage"]').getByRole('link').click();
+      await expect(page).toHaveURL(`${devShell.address}/tasks/${userTaskId}`);
+      await page.getByTestId('dev-shell-start').click();
+      await points.locator('[data-extension-point="workflowPage"]').getByRole('link').click();
+      await expect(page).toHaveURL(`${devShell.address}/workflows/${workflowId}`);
+      await page.getByTestId('dev-shell-start').click();
+      await expect(points.locator('[data-extension-point="header"]')).toContainText('Header');
+      await expect(points.locator('[data-extension-point="dialog"]')).toContainText('openDialog');
+
+      // Each part of a page leads to a page that draws it; the others say where they show.
+      const parts = page.getByTestId('parts-of-the-module').locator('[data-part]');
+      await expect(parts.getByRole('link').first()).toBeVisible();
+      const names = await parts.evaluateAll((items) => items.map((item) => item.getAttribute('data-part')!));
+      expect(names.length).toBeGreaterThan(0);
+      for (const name of names) {
+        const part = parts.and(page.locator(`[data-part="${name}"]`));
+        const whereItShows = part.getByText(/in the header above|no user task or case/);
+        // The start page draws the ways once it has asked the simulator.
+        await expect(part.getByRole('link').or(whereItShows), `${name} has a link or says where it shows`).toBeVisible();
+        if (await whereItShows.isVisible()) {
+          continue;
+        }
+        await part.getByRole('link').click();
+        await expect(page).toHaveURL(new RegExp(`${devShell.address}/(tasks|workflows)/`));
+        await expect(page.getByTestId('dev-shell-areas').locator(name), `the link of ${name} leads to a page with the part`).toBeAttached();
+        await page.getByTestId('dev-shell-start').click();
+      }
+      expect(errors).toEqual([]);
+    });
+
+    test('DS-023 settings stay in memory', async ({ page }) => {
+      const errors = collectConsoleErrors(page);
+      const settingRequests: string[] = [];
+      page.on('request', (request) => request.url().includes('/settings') && settingRequests.push(request.url()));
+      await openTheDevShell(page, devShell);
+      await chooseTheUser(page, devShellTester);
+
+      await chooseTheLanguage(page, 'de');
+      await expect(page.getByTestId('dev-shell-start')).toHaveText('Startseite');
+      // Inside the page the setting stays.
+      await page.getByTestId('link-to-the-columns').click();
+      await expect(page).toHaveURL(`${devShell.address}/columns`);
+      await expect(page.getByTestId('dev-shell-start')).toHaveText('Startseite');
+      expect(settingRequests, 'no setting goes to the simulator').toEqual([]);
+      expect(await page.evaluate(() => localStorage.length + sessionStorage.length), 'nothing goes to the storage of the browser').toBe(0);
+
+      // A reload starts with the defaults again.
+      await openTheDevShell(page, devShell);
+      await expect(page.getByTestId('dev-shell-start')).toHaveText('Start page');
+      expect(errors).toEqual([]);
+    });
+
+    test('DS-024 the start page lists only the modules the user sees', async ({ page }) => {
+      const errors = collectConsoleErrors(page);
+      const askedForTheModules: string[] = [];
+      page.on('request', (request) => new URL(request.url()).pathname === '/official-api/gui/api/v1/workflow-module' && askedForTheModules.push(request.url()));
+      await registerModule(page.request, devShell.module.id, [groupOfTheDevShellTester]);
+      try {
+        await openTheDevShell(page, devShell);
+        await chooseTheUser(page, devShellTester);
+        expect(await modulesOffered(page), 'the tester is in the group of the module').toContain(devShell.module.id);
+
+        // A user in none of the groups sees no module, and the start page says so.
+        const askedBefore = askedForTheModules.length;
+        await chooseTheUser(page, 'visitor');
+        await expect(page.getByTestId('no-module-seen')).toHaveText('The user sees no workflow module.');
+        expect(askedForTheModules.length, 'the modules are asked again after the change of the user').toBeGreaterThan(askedBefore);
+
+        // A module that registered no groups is seen by nobody.
+        await registerModule(page.request, devShell.module.id, []);
+        await chooseTheUser(page, devShellTester);
+        expect(await modulesOffered(page)).not.toContain(devShell.module.id);
+      } finally {
+        await forgetModule(page.request, devShell.module.id);
+      }
+      expect(errors).toEqual([]);
+    });
+
+    test('DS-025 devShellPages add pages with their titles', async ({ page }) => {
+      const errors = collectConsoleErrors(page);
+      await openTheDevShell(page, devShell);
+      await chooseTheUser(page, devShellTester);
+
+      const pages = page.getByTestId('dev-shell-pages');
+      for (const [language, title] of Object.entries({ en: 'Test data', de: 'Testdaten', fr: 'Données de test', es: 'Datos de prueba' })) {
+        await chooseTheLanguage(page, language);
+        await expect(pages.getByRole('link'), `the title in ${language}`).toHaveText([title]);
+      }
+      await pages.getByRole('link', { name: 'Datos de prueba' }).click();
+      await expect(page).toHaveURL(`${devShell.address}/dev-shell-pages/test-data`);
+      await expect(page.getByTestId('test-data-user'), 'the page gets the user chosen').toHaveText(devShellTester);
+      await expect(page.getByTestId('test-data-language'), 'the page gets the language').toHaveText('es');
+      expect(errors).toEqual([]);
+
+      // A wrong id stops the dev shell before it draws anything, with a note that names the id.
+      for (const [list, id] of [
+        ['id-twice', "'test-data'"],
+        ['not-short', "'Test Data'"],
+      ]) {
+        const errorsOfTheWrongList = collectConsoleErrors(page);
+        await page.goto(`${devShell.address}/?dev-shell-pages=${list}`);
+        await expect(page.getByTestId('dev-shell-stopped'), `the list ${list} is refused`).toContainText(id);
+        await expect(page.getByTestId('dev-shell-bar')).toHaveCount(0);
+        expect(errorsOfTheWrongList.filter((error) => !error.includes(id))).toEqual([]);
+      }
+    });
+
+    test('DS-026 the page columns shows the module columns', async ({ page }) => {
+      const errors = collectConsoleErrors(page);
+      const now = Date.now();
+      const firstColumn = firstColumnOfTheModule[devShell.framework];
+      const withColumns = await reportUserTask(page.request, {
+        workflowModuleId: devShell.module.id,
+        bpmnProcessId: devShell.module.process,
+        taskDefinition: devShell.module.task,
+        candidateGroups: [groupOfTheDevShellTester],
+        title: { en: `Columns ${devShell.framework} ${now}` },
+        details: firstColumn.details,
+      });
+      const withoutColumns = await reportUserTask(page.request, {
+        workflowModuleId: devShell.module.id,
+        bpmnProcessId: 'ProcessWithoutColumns',
+        taskDefinition: 'anything',
+        candidateGroups: [groupOfTheDevShellTester],
+        title: { en: `No columns ${devShell.framework} ${now}` },
+      });
+      await openTheDevShell(page, devShell);
+      await chooseTheUser(page, devShellTester);
+      await page.getByTestId('link-to-the-columns').click();
+      await expect(page).toHaveURL(`${devShell.address}/columns`);
+
+      const table = page.getByTestId('columns-of-user-tasks');
+      const headers = table.locator('thead th[data-path]');
+      await expect(headers.first()).toBeVisible();
+      const paths = await headers.evaluateAll((cells) => cells.map((cell) => cell.getAttribute('data-path')!));
+      expect(paths[0]).toBe(firstColumn.path);
+      expect(paths.length, 'the second column of the module is there too').toBeGreaterThan(1);
+      await expect(headers.first(), 'a column shows its title and its path').toHaveText(new RegExp(`\\(${firstColumn.path.replace('.', '\\.')}\\)$`));
+
+      const row = table.locator(`tr[data-entry="${withColumns}"]`);
+      await expect(row.locator('th')).toHaveText(`Columns ${devShell.framework} ${now}`);
+      const cells = row.locator('td');
+      await expect(cells.first(), 'the value is drawn by its type').toHaveText(firstColumn.text);
+      await expect(cells.nth(1), 'a path without a value shows a marked empty cell').toHaveAttribute('data-has-no-value', 'true');
+      await expect(table.locator(`tr[data-entry="${withoutColumns}"] td`), 'an entry without columns says so').toHaveText('The module has no columns for this entry.');
+      await expect(page.getByTestId('columns-of-cases'), 'the cases have their table too').toBeVisible();
+      expect(errors).toEqual([]);
+    });
+  });
+}

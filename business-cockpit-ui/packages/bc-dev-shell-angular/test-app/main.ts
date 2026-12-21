@@ -12,7 +12,8 @@ import { workflowListColumns } from '../../../e2e/modules/angular-module/src/dat
 import { workflowPage } from '../../../e2e/modules/angular-module/src/data/workflow-page';
 import { componentsByName } from '../../../e2e/modules/angular-module/src/visual/components-by-name';
 import { style } from '../../../e2e/modules/angular-module/src/visual/style';
-import { entriesForTheTests } from '../../../e2e/modules/dev-shell-test-entries';
+import { devShellPagesForTheTests, entriesForTheTests } from '../../../e2e/modules/dev-shell-test-entries';
+import { TestDataPage } from './test-data-page.component';
 
 bootstrapDevShell({
   workflowModuleId: WORKFLOW_MODULE_ID,
@@ -20,4 +21,5 @@ bootstrapDevShell({
   entries: entriesForTheTests(WORKFLOW_MODULE_ID, { userTaskForm, workflowPage, header, userTaskListColumns, workflowListColumns }),
   componentsByName,
   style,
+  devShellPages: devShellPagesForTheTests(TestDataPage),
 }).catch((error: unknown) => console.error('The dev shell did not start', error));

@@ -10,7 +10,8 @@ import { workflowListColumns } from '../../../e2e/modules/react-module/src/data/
 import { workflowPage } from '../../../e2e/modules/react-module/src/data/workflow-page.js';
 import { componentsByName } from '../../../e2e/modules/react-module/src/visual/components-by-name.js';
 import { style } from '../../../e2e/modules/react-module/src/visual/style.js';
-import { entriesForTheTests } from '../../../e2e/modules/dev-shell-test-entries.ts';
+import { devShellPagesForTheTests, entriesForTheTests } from '../../../e2e/modules/dev-shell-test-entries.ts';
+import { TestDataPage } from './TestDataPage.jsx';
 
 bootstrapDevShell('dev-shell', {
   workflowModuleId: WORKFLOW_MODULE_ID,
@@ -18,4 +19,5 @@ bootstrapDevShell('dev-shell', {
   entries: entriesForTheTests(WORKFLOW_MODULE_ID, { userTaskForm, workflowPage, header, userTaskListColumns, workflowListColumns }),
   componentsByName,
   style,
+  devShellPages: devShellPagesForTheTests(TestDataPage),
 });

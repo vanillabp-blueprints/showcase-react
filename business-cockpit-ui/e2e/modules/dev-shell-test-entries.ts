@@ -51,3 +51,23 @@ export function entriesForTheTests<Entries extends EntriesOfTheModule>(workflowM
     workflowPage: workflowPage && ((workflow: Workflow) => remember({ entry: 'workflowPage', id: workflow.id, answer: workflowPage(workflow) })),
   };
 }
+
+/** The title of the page of `devShellPages` the test applications hand over, in each language. */
+export const titleOfTheTestPage = { en: 'Test data', de: 'Testdaten', fr: 'Données de test', es: 'Datos de prueba' };
+
+/**
+ * The pages of `devShellPages` of a test application: one page with the component of the test. A
+ * test that opens the dev shell with `?dev-shell-pages=id-twice` or `?dev-shell-pages=not-short`
+ * gets a list with a wrong id instead, to see that the dev shell refuses it.
+ */
+export function devShellPagesForTheTests<Component>(component: Component) {
+  const page = { id: 'test-data', title: titleOfTheTestPage, component };
+  switch (new URLSearchParams(window.location.search).get('dev-shell-pages')) {
+    case 'id-twice':
+      return [page, { ...page, title: { en: 'Test data again' } }];
+    case 'not-short':
+      return [{ ...page, id: 'Test Data' }];
+    default:
+      return [page];
+  }
+}

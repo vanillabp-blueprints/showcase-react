@@ -1,8 +1,10 @@
 // The dev shell in React with MUI: a bar with the dev shell's own controls, the header with the
 // buttons of the module, and the page of the address.
 import { useMemo, useSyncExternalStore, type ComponentType } from 'react';
-import { Alert, AppBar, Box, CircularProgress, CssBaseline, Dialog, DialogContent, Link, List, ListItem, Snackbar, ThemeProvider, Toolbar, Typography } from '@mui/material';
-import { extensionPointsOf, textOf, translated, type DevShell, type DevShellState, type PageOfAnEntry } from './generated/shared';
+import { Alert, AppBar, CircularProgress, CssBaseline, Dialog, DialogContent, Link, Snackbar, ThemeProvider, Toolbar } from '@mui/material';
+import { textOf, translated, type DevShell, type DevShellState, type PageOfAnEntry } from './generated/shared';
+import { ColumnsPage } from './ColumnsPage';
+import { StartPage } from './StartPage';
 import { ChoiceOfLanguage, ChoiceOfUser, EntryPicker } from './DevShellControls';
 import { PartBox } from './PartBox';
 import { devShellTheme } from './theme';
@@ -12,6 +14,16 @@ type ReactDevShell = DevShell<ComponentType<any>>;
 
 export function DevShellApp({ shell }: { shell: ReactDevShell }) {
   const state = useSyncExternalStore(shell.subscribe, shell.getState);
+  if (state.stopNote) {
+    return (
+      <ThemeProvider theme={devShellTheme}>
+        <CssBaseline />
+        <Alert severity="error" data-testid="dev-shell-stopped">
+          {state.stopNote}
+        </Alert>
+      </ThemeProvider>
+    );
+  }
   return (
     <ThemeProvider theme={devShellTheme}>
       <CssBaseline />
@@ -31,6 +43,8 @@ export function DevShellApp({ shell }: { shell: ReactDevShell }) {
           <main className="bc-dev-shell-page" data-testid="dev-shell-page" data-page={state.route.page}>
             {state.route.page === 'start' && <StartPage shell={shell} state={state} />}
             {(state.route.page === 'userTask' || state.route.page === 'workflow') && <PageOfAnEntryView shell={shell} state={state} page={state.page} />}
+            {state.route.page === 'columns' && <ColumnsPage state={state} />}
+            {state.route.page === 'devShellPage' && <DevShellPageView shell={shell} state={state} pageId={state.route.pageId} />}
           </main>
         </div>
       </div>
@@ -66,30 +80,15 @@ function HeaderOfTheCockpit({ shell, state }: { shell: ReactDevShell; state: Dev
   );
 }
 
-function StartPage({ shell, state }: { shell: ReactDevShell; state: DevShellState }) {
-  return (
-    <Box>
-      {state.chosenUserId === undefined && <Alert severity="info">{textOf('chooseAUser', state.language)}</Alert>}
-      <Typography variant="h6" component="h2">
-        {textOf('partsOfTheModule', state.language)}
-      </Typography>
-      <List data-testid="parts-of-the-module">
-        {Object.keys(shell.options.componentsByName).map((name) => (
-          <ListItem key={name}>{name}</ListItem>
-        ))}
-      </List>
-      <Typography variant="h6" component="h2">
-        {textOf('extensionPoints', state.language)}
-      </Typography>
-      <List data-testid="extension-points">
-        {extensionPointsOf(shell.options).map((point) => (
-          <ListItem key={point} data-extension-point={point}>
-            {textOf(point, state.language)}
-          </ListItem>
-        ))}
-      </List>
-    </Box>
-  );
+// A page of `devShellPages`, drawn by the dev shell itself and not in a shadow root: it is a tool
+// of the developer. It gets the user chosen and the language.
+function DevShellPageView({ shell, state, pageId }: { shell: ReactDevShell; state: DevShellState; pageId: string }) {
+  const page = shell.options.devShellPages?.find(({ id }) => id === pageId);
+  if (!page) {
+    return <Alert severity="warning">{textOf('notFound', state.language)}</Alert>;
+  }
+  const Component = page.component;
+  return <Component currentUser={state.currentUser} language={state.language} />;
 }
 
 function PageOfAnEntryView({ shell, state, page }: { shell: ReactDevShell; state: DevShellState; page?: PageOfAnEntry }) {

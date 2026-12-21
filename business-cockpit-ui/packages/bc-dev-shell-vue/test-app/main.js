@@ -11,7 +11,8 @@ import { workflowListColumns } from '../../../e2e/modules/vue-module/src/data/wo
 import { workflowPage } from '../../../e2e/modules/vue-module/src/data/workflow-page.js';
 import { componentsByName } from '../../../e2e/modules/vue-module/src/visual/components-by-name.js';
 import { style } from '../../../e2e/modules/vue-module/src/visual/style.js';
-import { entriesForTheTests } from '../../../e2e/modules/dev-shell-test-entries.ts';
+import { devShellPagesForTheTests, entriesForTheTests } from '../../../e2e/modules/dev-shell-test-entries.ts';
+import { TestDataPage } from './TestDataPage.js';
 
 const options = {
   workflowModuleId: WORKFLOW_MODULE_ID,
@@ -19,6 +20,7 @@ const options = {
   entries: entriesForTheTests(WORKFLOW_MODULE_ID, { userTaskForm, workflowPage, header, userTaskListColumns, workflowListColumns }),
   componentsByName,
   style,
+  devShellPages: devShellPagesForTheTests(TestDataPage),
 };
 
 createApp(DevShellApp, { options }).use(devShellVuetify).mount('#dev-shell');

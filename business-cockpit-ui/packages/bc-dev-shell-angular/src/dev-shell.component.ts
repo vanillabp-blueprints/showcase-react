@@ -1,17 +1,18 @@
 // The dev shell in Angular with Angular Material: a bar with the dev shell's own controls, the
 // header with the buttons of the module, and the page of the address.
 import { Component, DestroyRef, computed, effect, inject, signal, untracked, type Type } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
+import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogContent, type MatDialogRef } from '@angular/material/dialog';
-import { MatList, MatListItem } from '@angular/material/list';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { MAT_SNACK_BAR_DATA, MatSnackBar, MatSnackBarAction, MatSnackBarActions, MatSnackBarLabel, MatSnackBarRef } from '@angular/material/snack-bar';
 import { MatToolbar } from '@angular/material/toolbar';
-import { DevShell, extensionPointsOf, textOf, translated, type DevShellState, type ExtensionPoint, type PartsOfThePage, type DevShellToast, type PartPlace, type PartProperties } from './generated/shared';
+import { DevShell, textOf, translated, type DevShellState, type PartsOfThePage, type DevShellToast, type PartPlace, type PartProperties } from './generated/shared';
 import { createAngularRenderer } from './angularRenderer';
 import { DEV_SHELL_OPTIONS } from './options';
 import { ChoiceOfLanguageComponent, ChoiceOfUserComponent, EntryPickerComponent } from './dev-shell-controls.component';
 import { PartBoxComponent } from './part-box.component';
+import { ColumnsPageComponent } from './columns-page.component';
+import { StartPageComponent } from './start-page.component';
 
 type AngularDevShell = DevShell<Type<unknown>>;
 
@@ -56,8 +57,11 @@ class DialogOfAPartComponent {
 // has the same chain of elements up to <html> in both.
 @Component({
   selector: 'div[bc-dev-shell]',
-  imports: [NgTemplateOutlet, MatToolbar, MatList, MatListItem, MatProgressSpinner, PartBoxComponent, EntryPickerComponent, ChoiceOfUserComponent, ChoiceOfLanguageComponent],
+  imports: [NgComponentOutlet, NgTemplateOutlet, MatToolbar, MatProgressSpinner, PartBoxComponent, EntryPickerComponent, ChoiceOfUserComponent, ChoiceOfLanguageComponent, StartPageComponent, ColumnsPageComponent],
   template: `
+    @if (state().stopNote; as stopNote) {
+      <p role="alert" data-testid="dev-shell-stopped">{{ stopNote }}</p>
+    } @else {
     <div class="bc-dev-shell-frame">
       <mat-toolbar data-testid="dev-shell-bar" class="dev-shell-bar">
         <a href="/" data-testid="dev-shell-start" (click)="$event.preventDefault(); shell.navigate('/')">{{ text('startPage') }}</a>
@@ -81,23 +85,17 @@ class DialogOfAPartComponent {
         <main class="bc-dev-shell-page" data-testid="dev-shell-page" [attr.data-page]="state().route.page">
           @switch (state().route.page) {
             @case ('start') {
-              <div>
-                @if (state().chosenUserId === undefined) {
-                  <p role="status">{{ text('chooseAUser') }}</p>
-                }
-                <h2>{{ text('partsOfTheModule') }}</h2>
-                <mat-list data-testid="parts-of-the-module">
-                  @for (name of namesOfTheParts; track name) {
-                    <mat-list-item>{{ name }}</mat-list-item>
-                  }
-                </mat-list>
-                <h2>{{ text('extensionPoints') }}</h2>
-                <mat-list data-testid="extension-points">
-                  @for (point of extensionPoints; track point) {
-                    <mat-list-item [attr.data-extension-point]="point">{{ text(point) }}</mat-list-item>
-                  }
-                </mat-list>
-              </div>
+              <bc-dev-shell-start-page [shell]="shell" [state]="state()" />
+            }
+            @case ('columns') {
+              <bc-dev-shell-columns-page [state]="state()" />
+            }
+            @case ('devShellPage') {
+              @if (devShellPage(); as page) {
+                <ng-container *ngComponentOutlet="page.component; inputs: { currentUser: currentUser(), language: state().language }" />
+              } @else {
+                <p role="status">{{ text('notFound') }}</p>
+              }
             }
             @case ('userTask') {
               <ng-container *ngTemplateOutlet="pageOfAnEntry" />
@@ -109,6 +107,7 @@ class DialogOfAPartComponent {
         </main>
       </div>
     </div>
+    }
     <ng-template #pageOfAnEntry>
       @let page = state().page;
       @if (!page || page.status === 'loading') {
@@ -140,8 +139,6 @@ class DialogOfAPartComponent {
 export class DevShellComponent {
   readonly shell: AngularDevShell;
   readonly state = signal<DevShellState>(undefined as unknown as DevShellState);
-  readonly namesOfTheParts: string[];
-  readonly extensionPoints: ExtensionPoint[];
   readonly headerPlace: PartPlace = { area: 'all' };
   private readonly language = computed(() => this.state().language);
   readonly currentUser = computed(() => this.state().currentUser);
@@ -168,8 +165,6 @@ export class DevShellComponent {
   constructor() {
     const options = inject(DEV_SHELL_OPTIONS);
     this.shell = new DevShell(options, createAngularRenderer());
-    this.namesOfTheParts = Object.keys(options.componentsByName);
-    this.extensionPoints = extensionPointsOf(options);
     this.state.set(this.shell.state);
     const stopListening = this.shell.subscribe(() => this.state.set(this.shell.state));
     inject(DestroyRef).onDestroy(stopListening);
@@ -177,6 +172,13 @@ export class DevShellComponent {
     this.showTheDialog();
     void this.shell.start();
   }
+
+  // A page of devShellPages is drawn by the dev shell itself and not in a shadow root: it is a tool
+  // of the developer. It gets the user chosen and the language.
+  readonly devShellPage = computed(() => {
+    const route = this.state().route;
+    return route.page === 'devShellPage' ? this.shell.options.devShellPages?.find(({ id }) => id === route.pageId) : undefined;
+  });
 
   readonly titleOfThePage = computed(() => {
     const page = this.page();
