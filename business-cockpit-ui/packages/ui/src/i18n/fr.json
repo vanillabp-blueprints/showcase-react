@@ -98,6 +98,7 @@
   "search.removeFilter": "Retirer le filtre",
   "search.resetAll": "Réinitialiser recherches et filtres",
   "search.setFilter": "Appliquer le filtre",
+  "task.loading": "Chargement de la tâche",
   "task.notLoaded": "La tâche n'a pas pu être chargée.",
   "taskHeader.giveBack": "Rendre",
   "taskHeader.title": "Actions sur la tâche",

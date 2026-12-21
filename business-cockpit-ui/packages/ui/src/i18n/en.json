@@ -98,6 +98,7 @@
   "search.removeFilter": "Remove filter",
   "search.resetAll": "Reset searches and filters",
   "search.setFilter": "Set filter",
+  "task.loading": "Loading the task",
   "task.notLoaded": "The task could not be loaded.",
   "taskHeader.giveBack": "Give back",
   "taskHeader.title": "Actions on the task",

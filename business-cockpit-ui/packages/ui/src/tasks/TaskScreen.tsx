@@ -101,7 +101,7 @@ export function TaskScreen() {
       <Typography variant="h5" component="h1" sx={visuallyHidden}>
         {texts('screens.task')}
       </Typography>
-      {load.state === 'loading' && <CircularProgress aria-label={texts('app.loading')} />}
+      {load.state === 'loading' && <CircularProgress aria-label={texts('task.loading')} />}
       {load.state === 'failed' && (
         <Alert
           severity="error"

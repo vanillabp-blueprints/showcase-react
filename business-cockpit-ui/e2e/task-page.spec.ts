@@ -4,9 +4,10 @@
 import type { Locator, Page } from '@playwright/test';
 import { isANormal404 } from './fixtures/console.ts';
 import { expect, test } from './fixtures/login.ts';
-import { angularModule, forgetModule, moduleTester, reactModule, registerModule, testModules, vueModule, type TestModule } from './fixtures/modules.ts';
+import { angularModule, fileOfEntry, forgetModule, moduleTester, reactModule, registerModule, testModules, vueModule, type TestModule } from './fixtures/modules.ts';
 import { forgetAllUserTasksAndCases, reportEndedUserTask, reportUserTask, type UserTaskReport } from './fixtures/reports.ts';
 import { listGrid } from './fixtures/lists.ts';
+import { definitionsOf, serveABuildOfTheReactModule, userTaskFormAnsweringBy } from './fixtures/builds.ts';
 
 test.beforeEach(async ({ request, loginAs }) => {
   await forgetAllUserTasksAndCases(request);
@@ -386,3 +387,202 @@ test('TF-023 the note is an input field in the header', async ({ page }) => {
   await page.reload();
   await expect(page.getByRole('banner').getByRole('textbox', { name: 'Note' })).toHaveValue('Customer calls back on Monday');
 });
+
+/** Lets the answers of the given addresses wait until the test lets them go. */
+async function holdBack(page: Page, address: string) {
+  let letGo = () => {};
+  const isLetGo = new Promise<void>((resolve) => (letGo = resolve));
+  await page.route(address, async (route) => {
+    await isLetGo;
+    await route.continue();
+  });
+  return letGo;
+}
+
+test('TF-025 the task page shows its loading states', async ({ page }) => {
+  const userTaskId = await reportTaskOf(page, reactModule);
+  const letTheTaskGo = await holdBack(page, `**/gui/api/v1/usertask/${userTaskId}?*`);
+  const letTheDataEntryGo = await holdBack(page, `**${fileOfEntry(reactModule, 'UserTaskForm')}`);
+  const letTheVisualEntryGo = await holdBack(page, `**${fileOfEntry(reactModule, 'AssessRiskForm')}`);
+  await page.goto(`/tasks/${userTaskId}`);
+  const main = page.getByRole('main');
+
+  // Each step shows its own state, one after the other.
+  await expect(main.getByRole('progressbar', { name: 'Loading the task' })).toBeVisible();
+  letTheTaskGo();
+  await expect(main.getByRole('progressbar', { name: 'Asking the module what it shows here' })).toBeVisible();
+  await expect(main.getByRole('progressbar', { name: 'Loading the task' })).toHaveCount(0);
+  letTheDataEntryGo();
+  await expect(main.getByRole('progressbar', { name: 'Loading the part of the module' })).toBeVisible();
+  letTheVisualEntryGo();
+  await expect(page.getByTestId('task-title')).toHaveText(`Task of ${reactModule.id}`);
+  await expect(main.getByRole('progressbar')).toHaveCount(0);
+});
+
+test('TF-026 each failure shows its own note', async ({ page }) => {
+  test.setTimeout(45_000);
+  const main = page.getByRole('main');
+
+  // The task does not load: a note, and trying again loads it.
+  const userTaskId = await reportTaskOf(page, reactModule);
+  await page.route(`**/gui/api/v1/usertask/${userTaskId}?*`, (route) => route.fulfill({ status: 500 }));
+  await page.goto(`/tasks/${userTaskId}`);
+  await expect(main.getByRole('alert')).toContainText('The task could not be loaded.');
+  await page.unrouteAll();
+  await main.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByTestId('task-title')).toHaveText(`Task of ${reactModule.id}`);
+
+  // The module has no form for the task.
+  const taskOfNobody = await reportTaskOf(page, reactModule, { bpmnProcessId: 'NoProcessOfThisModule', taskDefinition: 'none' });
+  await page.goto(`/tasks/${taskOfNobody}`);
+  await expect(main.getByRole('alert')).toHaveText(`The module ${reactModule.id} has no form for this task.`);
+  await expect(main.getByRole('button')).toHaveCount(0);
+
+  // The data entry or the visual entry does not load: a note with a button that tries again.
+  for (const entry of ['UserTaskForm', 'AssessRiskForm']) {
+    await page.route(`**${fileOfEntry(reactModule, entry)}`, (route) => route.abort());
+    await page.goto(`/tasks/${userTaskId}`);
+    await expect(main.getByRole('alert')).toContainText(`The part of the module ${reactModule.id} could not be loaded.`);
+    await page.unrouteAll();
+    await main.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByTestId('task-title')).toHaveText(`Task of ${reactModule.id}`);
+  }
+
+  // A web component is not defined in time: the note names the module, the entry and the web component.
+  await page.route(`**${fileOfEntry(reactModule, 'AssessRiskForm')}`, (route) => route.fulfill({ contentType: 'text/javascript', body: 'export {};' }));
+  await page.goto(`/tasks/${userTaskId}`);
+  const note = main.getByRole('alert');
+  await expect(note).toContainText(`The module ${reactModule.id} did not define the web component ${reactModule.id}-`, { timeout: 15_000 });
+  await expect(note).toContainText('of the entry AssessRiskForm in time');
+});
+
+const nameInTheBuild = (part: string) => `${reactModule.id}-b1-${part}`;
+
+/** The areas the task page drew, with their web component and their width, in the order of the page. */
+function drawnAreasOf(page: Page) {
+  return page.locator('[data-testid="task-form"] section[data-bc-area]').evaluateAll((sections) =>
+    sections.map((section) => ({ area: (section as HTMLElement).dataset.bcArea, element: section.firstElementChild?.localName })),
+  );
+}
+
+function reportTaskOfTheBuild(page: Page, taskDefinition: string) {
+  return reportTaskOf(page, reactModule, { taskDefinition, title: { en: `Task ${taskDefinition}` } });
+}
+
+test('TF-027 a string takes the whole area, an object the areas', async ({ page }) => {
+  const askedFor: string[] = [];
+  page.on('request', (request) => askedFor.push(new URL(request.url()).pathname));
+  const element = { all: nameInTheBuild('all'), body: nameInTheBuild('body'), information: nameInTheBuild('information'), actions: nameInTheBuild('actions') };
+  await serveABuildOfTheReactModule(page, {
+    UserTaskForm: userTaskFormAnsweringBy({
+      allInOne: { entry: 'WholeForm', element: element.all },
+      laidOut: { entry: 'AreaForm', element: { body: element.body, information: element.information, actions: element.actions } },
+    }),
+    WholeForm: definitionsOf([element.all]),
+    AreaForm: definitionsOf([element.body, element.information, element.actions]),
+  });
+
+  // A string: the one web component gets the whole area, with no column beside it.
+  await page.goto(`/tasks/${await reportTaskOfTheBuild(page, 'allInOne')}`);
+  await expect(page.getByTestId('task-form').getByText(element.all)).toBeVisible();
+  expect(await drawnAreasOf(page)).toEqual([{ area: 'all', element: element.all }]);
+  const frame = (await page.getByTestId('task-form').boundingBox())!;
+  const all = (await page.getByTestId('task-form').locator('section[data-bc-area="all"]').boundingBox())!;
+  expect(all.width).toBeCloseTo(frame.width, 0);
+  expect(askedFor.some((path) => path.endsWith('/WholeForm-own.js'))).toBe(true);
+
+  // An object: each named web component gets its area, the information and the actions in a column
+  // on the right of the body.
+  await page.goto(`/tasks/${await reportTaskOfTheBuild(page, 'laidOut')}`);
+  await expect(page.getByTestId('task-form').getByText(element.body)).toBeVisible();
+  expect(await drawnAreasOf(page)).toEqual([
+    { area: 'body', element: element.body },
+    { area: 'information', element: element.information },
+    { area: 'actions', element: element.actions },
+  ]);
+  const boxOf = async (area: string) => (await page.getByTestId('task-form').locator(`section[data-bc-area="${area}"]`).boundingBox())!;
+  const [body, information, actions] = [await boxOf('body'), await boxOf('information'), await boxOf('actions')];
+  expect(information.x).toBeGreaterThanOrEqual(body.x + body.width);
+  expect(actions.x).toBe(information.x);
+  expect(actions.y).toBeGreaterThanOrEqual(information.y + information.height);
+  expect(askedFor.some((path) => path.endsWith('/AreaForm-own.js'))).toBe(true);
+});
+
+test('TF-029 all is drawn when no area is named', async ({ page }) => {
+  const element = { all: nameInTheBuild('all'), body: nameInTheBuild('body'), sidebar: nameInTheBuild('sidebar') };
+  await serveABuildOfTheReactModule(page, {
+    UserTaskForm: userTaskFormAnsweringBy({
+      // No area this cockpit knows: the web component of all.
+      unknownAreaOnly: { entry: 'Form', element: { all: element.all, sidebar: element.sidebar } },
+      // A known area: only the areas, never all as well.
+      allAndBody: { entry: 'Form', element: { all: element.all, body: element.body } },
+    }),
+    Form: definitionsOf(Object.values(element)),
+  });
+
+  await page.goto(`/tasks/${await reportTaskOfTheBuild(page, 'unknownAreaOnly')}`);
+  await expect(page.getByTestId('task-form').getByText(element.all)).toBeVisible();
+  expect(await drawnAreasOf(page)).toEqual([{ area: 'all', element: element.all }]);
+
+  await page.goto(`/tasks/${await reportTaskOfTheBuild(page, 'allAndBody')}`);
+  await expect(page.getByTestId('task-form').getByText(element.body)).toBeVisible();
+  expect(await drawnAreasOf(page)).toEqual([{ area: 'body', element: element.body }]);
+});
+
+/** Moves to a path inside the single-page application, without loading the page again. */
+async function moveWithoutReload(page: Page, path: string) {
+  await page.evaluate((path) => {
+    window.history.pushState({}, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, path);
+}
+
+test('TF-039 a second task of the same kind loads nothing again', async ({ page }) => {
+  const askedFor: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith(`/wm/${reactModule.id}/`)) askedFor.push(path);
+  });
+  const first = await reportTaskOf(page, reactModule, { title: { en: 'First' } });
+  const second = await reportTaskOf(page, reactModule, { title: { en: 'Second' } });
+
+  // The first task loads the manifest, the data entry and the visual entry, once each.
+  await page.goto(`/tasks/${first}`);
+  await expect(page.getByTestId('task-title')).toHaveText('First');
+  const manifest = `/wm/${reactModule.id}/bc-manifest.json`;
+  expect(askedFor.filter((path) => path === manifest)).toHaveLength(1);
+  expect(askedFor).toEqual(expect.arrayContaining([fileOfEntry(reactModule, 'UserTaskForm'), fileOfEntry(reactModule, 'AssessRiskForm')]));
+  const askedForTheFirst = askedFor.length;
+
+  // A second task of the same kind, and the first one again, load nothing, not even the manifest,
+  // and their web components are drawn at once, without a loading state.
+  for (const [userTaskId, title] of [[second, 'Second'], [first, 'First']]) {
+    await moveWithoutReload(page, `/tasks/${userTaskId}`);
+    await expect(page.getByTestId('task-title')).toHaveText(title);
+    await expect(page.getByTestId('task-form-status')).toHaveCount(0);
+  }
+  expect(askedFor.slice(askedForTheFirst)).toEqual([]);
+});
+
+test('TF-040 the header shows neither the title nor the information of the area', async ({ page }) => {
+  const userTaskId = await reportTaskOf(page, reactModule, { title: { en: 'Assess the risk of Jane Doe' }, businessId: 'LOAN-0815', workflowTitle: { en: 'Car loan of Jane Doe' } });
+  await openTheTaskWithTitle(page, userTaskId, 'Assess the risk of Jane Doe');
+  const header = page.getByRole('banner');
+  await expect(taskHeader(page)).toBeVisible();
+  // The form shows the title, and the module shows the business id and the case title in the area
+  // `information` (`Q-TASK-INFORMATION-AREA`). The header repeats none of them, also after a claim.
+  for (const round of ['opened', 'claimed']) {
+    for (const value of ['Assess the risk', 'LOAN-0815', 'Car loan']) {
+      await expect(header.getByText(value), `${value} once ${round}`).toHaveCount(0);
+    }
+    if (round === 'opened') {
+      await taskHeader(page).getByRole('button', { name: 'Claim' }).click();
+      await expect(taskHeader(page).getByRole('button', { name: 'Give back' })).toBeVisible();
+    }
+  }
+});
+
+async function openTheTaskWithTitle(page: Page, userTaskId: string, title: string) {
+  await page.goto(`/tasks/${userTaskId}`);
+  await expect(page.getByTestId('task-title')).toHaveText(title);
+}

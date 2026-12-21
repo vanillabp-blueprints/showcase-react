@@ -98,6 +98,7 @@
   "search.removeFilter": "Quitar el filtro",
   "search.resetAll": "Restablecer búsquedas y filtros",
   "search.setFilter": "Aplicar el filtro",
+  "task.loading": "Cargando la tarea",
   "task.notLoaded": "No se pudo cargar la tarea.",
   "taskHeader.giveBack": "Devolver",
   "taskHeader.title": "Acciones de la tarea",
