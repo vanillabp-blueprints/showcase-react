@@ -7,13 +7,15 @@ import { MatList, MatListItem } from '@angular/material/list';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { MAT_SNACK_BAR_DATA, MatSnackBar, MatSnackBarAction, MatSnackBarActions, MatSnackBarLabel, MatSnackBarRef } from '@angular/material/snack-bar';
 import { MatToolbar } from '@angular/material/toolbar';
-import { DevShell, textOf, type DevShellState, type DevShellToast, type PartPlace, type PartProperties } from './generated/shared';
+import { DevShell, textOf, translated, type DevShellState, type PartsOfThePage, type DevShellToast, type PartPlace, type PartProperties } from './generated/shared';
 import { createAngularRenderer } from './angularRenderer';
 import { DEV_SHELL_OPTIONS } from './options';
 import { ChoiceOfLanguageComponent, ChoiceOfUserComponent, EntryPickerComponent } from './dev-shell-controls.component';
 import { PartBoxComponent } from './part-box.component';
 
 type AngularDevShell = DevShell<Type<unknown>>;
+
+type Area = 'all' | 'body' | 'information' | 'actions';
 
 /** The toast of a part, drawn in the snack bar of Angular Material. */
 @Component({
@@ -32,7 +34,7 @@ class ToastComponent {
   selector: 'bc-dev-shell-dialog',
   imports: [MatDialogContent, PartBoxComponent],
   template: `<mat-dialog-content data-testid="dev-shell-dialog">
-    <bc-dev-shell-part [shell]="shell" [name]="name" [properties]="properties" [place]="place" />
+    <section bc-dev-shell-part [shell]="shell" [name]="name" [properties]="properties" [place]="place"></section>
   </mat-dialog-content>`,
 })
 class DialogOfAPartComponent {
@@ -54,40 +56,51 @@ class DialogOfAPartComponent {
   selector: 'bc-dev-shell',
   imports: [NgTemplateOutlet, MatToolbar, MatList, MatListItem, MatProgressSpinner, PartBoxComponent, EntryPickerComponent, ChoiceOfUserComponent, ChoiceOfLanguageComponent],
   template: `
-    <mat-toolbar data-testid="dev-shell-bar" class="dev-shell-bar">
-      <a href="/" data-testid="dev-shell-start" (click)="$event.preventDefault(); shell.navigate('/')">{{ text('startPage') }}</a>
-      <bc-dev-shell-entry-picker [shell]="shell" [state]="state()" />
-      <bc-dev-shell-user-choice [shell]="shell" [state]="state()" />
-      <bc-dev-shell-language-choice [shell]="shell" [state]="state()" />
-    </mat-toolbar>
-    <header data-testid="cockpit-header" class="cockpit-header">
-      @for (button of headerButtons(); track button.element) {
-        <bc-dev-shell-part [shell]="shell" [name]="button.element" [properties]="headerProperties()" [place]="headerPlace" />
-      }
-    </header>
-    <main data-testid="dev-shell-page" [attr.data-page]="state().route.page">
-      @switch (state().route.page) {
-        @case ('start') {
-          <div class="start-page">
-            @if (state().chosenUserId === undefined) {
-              <p role="status">{{ text('chooseAUser') }}</p>
+    <div class="bc-dev-shell-frame">
+      <mat-toolbar data-testid="dev-shell-bar" class="dev-shell-bar">
+        <a href="/" data-testid="dev-shell-start" (click)="$event.preventDefault(); shell.navigate('/')">{{ text('startPage') }}</a>
+        <bc-dev-shell-entry-picker [shell]="shell" [state]="state()" />
+        <bc-dev-shell-user-choice [shell]="shell" [state]="state()" />
+        <bc-dev-shell-language-choice [shell]="shell" [state]="state()" />
+      </mat-toolbar>
+      <header class="bc-dev-shell-app-header" data-testid="cockpit-header">
+        <div class="bc-dev-shell-toolbar">
+          <span class="bc-dev-shell-title">{{ shell.options.workflowModuleId }}</span>
+          <div class="bc-dev-shell-page-header-place" data-testid="page-header-place">{{ titleOfThePage() }}</div>
+          <div class="bc-dev-shell-header-parts">
+            @for (button of headerButtons(); track button.element) {
+              <section bc-dev-shell-part [shell]="shell" [name]="button.element" [properties]="headerProperties()" [place]="headerPlace"></section>
             }
-            <h2>{{ text('partsOfTheModule') }}</h2>
-            <mat-list data-testid="parts-of-the-module">
-              @for (name of namesOfTheParts; track name) {
-                <mat-list-item>{{ name }}</mat-list-item>
-              }
-            </mat-list>
           </div>
-        }
-        @case ('userTask') {
-          <ng-container *ngTemplateOutlet="pageOfAnEntry" />
-        }
-        @case ('workflow') {
-          <ng-container *ngTemplateOutlet="pageOfAnEntry" />
-        }
-      }
-    </main>
+          <span>{{ currentUser()?.displayShort ?? currentUser()?.id }}</span>
+        </div>
+      </header>
+      <div class="bc-dev-shell-content">
+        <main class="bc-dev-shell-page" data-testid="dev-shell-page" [attr.data-page]="state().route.page">
+          @switch (state().route.page) {
+            @case ('start') {
+              <div>
+                @if (state().chosenUserId === undefined) {
+                  <p role="status">{{ text('chooseAUser') }}</p>
+                }
+                <h2>{{ text('partsOfTheModule') }}</h2>
+                <mat-list data-testid="parts-of-the-module">
+                  @for (name of namesOfTheParts; track name) {
+                    <mat-list-item>{{ name }}</mat-list-item>
+                  }
+                </mat-list>
+              </div>
+            }
+            @case ('userTask') {
+              <ng-container *ngTemplateOutlet="pageOfAnEntry" />
+            }
+            @case ('workflow') {
+              <ng-container *ngTemplateOutlet="pageOfAnEntry" />
+            }
+          }
+        </main>
+      </div>
+    </div>
     <ng-template #pageOfAnEntry>
       @let page = state().page;
       @if (!page || page.status === 'loading') {
@@ -102,47 +115,27 @@ class DialogOfAPartComponent {
         }
       } @else if (page.parts.form === 'none') {
         <p role="status">{{ text('notTheModules') }}</p>
-      } @else if (page.parts.form === 'all-in-one') {
-        <bc-dev-shell-part [shell]="shell" [name]="page.parts.name" [properties]="pageProperties().all" [place]="pagePlaces().all" />
       } @else {
-        <div class="laid-out" data-layout="laid-out">
-          <div class="body">
-            @if (page.parts.areas.body; as body) {
-              <bc-dev-shell-part [shell]="shell" [name]="body" [properties]="pageProperties().body" [place]="pagePlaces().body" />
-            }
-          </div>
-          <aside>
-            <div>
-              @if (page.parts.areas.information; as information) {
-                <bc-dev-shell-part [shell]="shell" [name]="information" [properties]="pageProperties().information" [place]="pagePlaces().information" />
-              }
-            </div>
-            <div>
-              @if (page.parts.areas.actions; as actions) {
-                <bc-dev-shell-part [shell]="shell" [name]="actions" [properties]="pageProperties().actions" [place]="pagePlaces().actions" />
-              }
-            </div>
-          </aside>
+        <div class="bc-dev-shell-areas" data-testid="dev-shell-areas">
+          @for (area of areasOf(page.parts); track area.area) {
+            <section bc-dev-shell-part [shell]="shell" [name]="area.name" [properties]="pageProperties()[area.area]" [place]="pagePlaces()[area.area]"></section>
+          }
         </div>
       }
     </ng-template>
   `,
   styles: `
+    :host { display: block; }
     .dev-shell-bar { display: flex; gap: 16px; flex-wrap: wrap; height: auto; padding: 8px 16px; }
-    .cockpit-header { display: flex; gap: 8px; padding: 8px; }
-    .start-page { padding: 16px; }
-    .laid-out { display: flex; gap: 16px; }
-    .laid-out .body { flex: 1; overflow: auto; }
-    .laid-out aside { width: 320px; display: flex; flex-direction: column; justify-content: space-between; }
   `,
 })
 export class DevShellComponent {
   readonly shell: AngularDevShell;
   readonly state = signal<DevShellState>(undefined as unknown as DevShellState);
   readonly namesOfTheParts: string[];
-  readonly headerPlace: PartPlace = { area: 'header' };
+  readonly headerPlace: PartPlace = { area: 'all' };
   private readonly language = computed(() => this.state().language);
-  private readonly currentUser = computed(() => this.state().currentUser);
+  readonly currentUser = computed(() => this.state().currentUser);
   private readonly page = computed(() => this.state().page);
   readonly headerButtons = computed(() => this.state().headerButtons);
   readonly headerProperties = computed(() => ({ workflowModule: this.state().workflowModule, currentUser: this.currentUser(), language: this.language() }));
@@ -173,6 +166,18 @@ export class DevShellComponent {
     this.showTheToasts();
     this.showTheDialog();
     void this.shell.start();
+  }
+
+  readonly titleOfThePage = computed(() => {
+    const page = this.page();
+    if (page?.status !== 'ready') return '';
+    return translated(page.kind === 'userTask' ? page.userTask.title : page.workflow.title, this.language());
+  });
+
+  areasOf(parts: PartsOfThePage): { area: Area; name: string }[] {
+    if (parts.form === 'all-in-one') return [{ area: 'all', name: parts.name }];
+    if (parts.form === 'none') return [];
+    return (Object.entries(parts.areas) as [Area, string | undefined][]).filter((entry): entry is [Area, string] => entry[1] !== undefined).map(([area, name]) => ({ area, name }));
   }
 
   text(name: Parameters<typeof textOf>[0]): string {
@@ -209,7 +214,7 @@ export class DevShellComponent {
         if (!dialog) return;
         const properties: PartProperties = { data: dialog.data, language: this.language(), currentUser: this.currentUser() };
         const place: PartPlace = { area: 'dialog', dialogId: dialog.id };
-        const ref = dialogs.open(DialogOfAPartComponent, { data: { shell: this.shell, name: dialog.name, properties, place } });
+        const ref = dialogs.open(DialogOfAPartComponent, { ariaModal: true, data: { shell: this.shell, name: dialog.name, properties, place } });
         ref.afterClosed().subscribe(() => {
           if (this.shell.state.dialog?.id === dialog.id) this.shell.dismissDialog();
         });

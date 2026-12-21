@@ -2,7 +2,7 @@
 // buttons of the module, and the page of the address.
 import { useMemo, useSyncExternalStore, type ComponentType } from 'react';
 import { Alert, AppBar, Box, CircularProgress, CssBaseline, Dialog, DialogContent, Link, List, ListItem, Snackbar, ThemeProvider, Toolbar, Typography } from '@mui/material';
-import { textOf, type DevShell, type DevShellState, type PageOfAnEntry } from './generated/shared';
+import { textOf, translated, type DevShell, type DevShellState, type PageOfAnEntry } from './generated/shared';
 import { ChoiceOfLanguage, ChoiceOfUser, EntryPicker } from './DevShellControls';
 import { PartBox } from './PartBox';
 import { devShellTheme } from './theme';
@@ -15,45 +15,60 @@ export function DevShellApp({ shell }: { shell: ReactDevShell }) {
   return (
     <ThemeProvider theme={devShellTheme}>
       <CssBaseline />
-      <AppBar position="static" color="default" data-testid="dev-shell-bar">
-        <Toolbar sx={{ gap: 2, flexWrap: 'wrap' }}>
-          <Link href="/" onClick={(event) => { event.preventDefault(); shell.navigate('/'); }} data-testid="dev-shell-start">
-            {textOf('startPage', state.language)}
-          </Link>
-          <EntryPicker shell={shell} state={state} />
-          <ChoiceOfUser shell={shell} state={state} />
-          <ChoiceOfLanguage shell={shell} state={state} />
-        </Toolbar>
-      </AppBar>
-      <HeaderOfTheCockpit shell={shell} state={state} />
-      <Box component="main" data-testid="dev-shell-page" data-page={state.route.page}>
-        {state.route.page === 'start' && <StartPage shell={shell} state={state} />}
-        {(state.route.page === 'userTask' || state.route.page === 'workflow') && <PageOfAnEntryView shell={shell} state={state} page={state.page} />}
-      </Box>
+      <div className="bc-dev-shell-frame">
+        <AppBar position="static" color="default" data-testid="dev-shell-bar">
+          <Toolbar sx={{ gap: 2, flexWrap: 'wrap' }}>
+            <Link href="/" onClick={(event) => { event.preventDefault(); shell.navigate('/'); }} data-testid="dev-shell-start">
+              {textOf('startPage', state.language)}
+            </Link>
+            <EntryPicker shell={shell} state={state} />
+            <ChoiceOfUser shell={shell} state={state} />
+            <ChoiceOfLanguage shell={shell} state={state} />
+          </Toolbar>
+        </AppBar>
+        <HeaderOfTheCockpit shell={shell} state={state} />
+        <div className="bc-dev-shell-content">
+          <main className="bc-dev-shell-page" data-testid="dev-shell-page" data-page={state.route.page}>
+            {state.route.page === 'start' && <StartPage shell={shell} state={state} />}
+            {(state.route.page === 'userTask' || state.route.page === 'workflow') && <PageOfAnEntryView shell={shell} state={state} page={state.page} />}
+          </main>
+        </div>
+      </div>
       <Toasts shell={shell} state={state} />
       <DialogOfAPart shell={shell} state={state} />
     </ThemeProvider>
   );
 }
 
+// The application header of the cockpit, with the title of the open task or case and the buttons
+// of the module, in the same boxes as the cockpit's.
 function HeaderOfTheCockpit({ shell, state }: { shell: ReactDevShell; state: DevShellState }) {
   const properties = useMemo(
     () => ({ workflowModule: state.workflowModule, currentUser: state.currentUser, language: state.language }),
     [state.workflowModule, state.currentUser, state.language],
   );
-  const place = useMemo(() => ({ area: 'header' }), []);
+  const place = useMemo(() => ({ area: 'all' }), []);
   return (
-    <Box component="header" data-testid="cockpit-header" sx={{ display: 'flex', gap: 1, p: 1 }}>
-      {state.headerButtons.map((button) => (
-        <PartBox key={button.element} shell={shell} name={button.element} properties={properties} place={place} />
-      ))}
-    </Box>
+    <header className="bc-dev-shell-app-header" data-testid="cockpit-header">
+      <div className="bc-dev-shell-toolbar">
+        <span className="bc-dev-shell-title">{shell.options.workflowModuleId}</span>
+        <div className="bc-dev-shell-page-header-place" data-testid="page-header-place">
+          {titleOfThePage(state)}
+        </div>
+        <div className="bc-dev-shell-header-parts">
+          {state.headerButtons.map((button) => (
+            <PartBox key={button.element} shell={shell} name={button.element} properties={properties} place={place} />
+          ))}
+        </div>
+        <span>{state.currentUser?.displayShort ?? state.currentUser?.id}</span>
+      </div>
+    </header>
   );
 }
 
 function StartPage({ shell, state }: { shell: ReactDevShell; state: DevShellState }) {
   return (
-    <Box sx={{ p: 2 }}>
+    <Box>
       {state.chosenUserId === undefined && <Alert severity="info">{textOf('chooseAUser', state.language)}</Alert>}
       <Typography variant="h6" component="h2">
         {textOf('partsOfTheModule', state.language)}
@@ -112,19 +127,18 @@ function PageOfAnEntryView({ shell, state, page }: { shell: ReactDevShell; state
   if (page.parts.form === 'none') {
     return <Alert severity="info">{textOf('notTheModules', state.language)}</Alert>;
   }
-  if (page.parts.form === 'all-in-one') {
-    return <PartBox shell={shell} name={page.parts.name} properties={propertiesOf('all')} place={placeOf('all')} />;
-  }
-  const { body, information, actions } = page.parts.areas;
+  const partsByArea = page.parts.form === 'all-in-one' ? { all: page.parts.name } : page.parts.areas;
   return (
-    <Box sx={{ display: 'flex', gap: 2 }} data-layout="laid-out">
-      <Box sx={{ flex: 1, overflow: 'auto' }}>{body && <PartBox shell={shell} name={body} properties={propertiesOf('body')} place={placeOf('body')} />}</Box>
-      <Box component="aside" sx={{ width: 320, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-        <div>{information && <PartBox shell={shell} name={information} properties={propertiesOf('information')} place={placeOf('information')} />}</div>
-        <div>{actions && <PartBox shell={shell} name={actions} properties={propertiesOf('actions')} place={placeOf('actions')} />}</div>
-      </Box>
-    </Box>
+    <div className="bc-dev-shell-areas" data-testid="dev-shell-areas">
+      {Object.entries(partsByArea).map(([area, name]) => name && <PartBox key={area} shell={shell} name={name} properties={propertiesOf(area)} place={placeOf(area)} />)}
+    </div>
   );
+}
+
+function titleOfThePage(state: DevShellState): string {
+  const page = state.page;
+  if (page?.status !== 'ready') return '';
+  return translated(page.kind === 'userTask' ? page.userTask.title : page.workflow.title, state.language);
 }
 
 function Toasts({ shell, state }: { shell: ReactDevShell; state: DevShellState }) {

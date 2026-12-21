@@ -1,5 +1,5 @@
-// A box of the page with one part of the module in it. The dev shell puts the host element into
-// the box itself, so React never touches what the part draws.
+// The box of one area with one part of the module in it, a `section` as in the cockpit. The dev
+// shell puts the host element into the box itself, so React never touches what the part draws.
 import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { Alert } from '@mui/material';
 import type { DevShell, DrawnPart, PartPlace, PartProperties } from './generated/shared';
@@ -15,7 +15,7 @@ interface PartBoxProps {
 }
 
 export function PartBox({ shell, name, properties, place, className }: PartBoxProps) {
-  const box = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLElement>(null);
   const drawn = useRef<DrawnPart | undefined>(undefined);
   const [note, setNote] = useState<string>();
 
@@ -38,14 +38,15 @@ export function PartBox({ shell, name, properties, place, className }: PartBoxPr
     drawn.current?.update(properties);
   }, [properties]);
 
+  // The note stands in place of the host element, so React and the dev shell never fill the box
+  // at the same time.
   return (
-    <>
+    <section ref={box} className={className} data-bc-area={place.area} data-dev-shell-part={name}>
       {note && (
         <Alert severity="error" data-testid="dev-shell-note">
           {note}
         </Alert>
       )}
-      <div ref={box} className={className} data-dev-shell-part={name} />
-    </>
+    </section>
   );
 }

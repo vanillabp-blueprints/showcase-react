@@ -6,8 +6,10 @@ import { secondOpinionDialog } from '../element-names.js';
 
 // The form asks a colleague for a second opinion in a dialog of the module, and tells the user
 // what the colleague answered with a toast of the cockpit.
-export function AssessRiskForm({ userTask, area, sendTo, openDialog, showNotification }) {
+export function AssessRiskForm({ userTask, area, language, sendTo, openDialog, showNotification, request }) {
   const [opinion, setOpinion] = useState();
+  const [refusal, setRefusal] = useState();
+  const askForSomethingNobodyKnows = () => request('acme.unknown').then(() => setRefusal('none'), (error) => setRefusal(error.code));
   const askForASecondOpinion = async () => {
     const answer = await openDialog(secondOpinionDialog, { question: `Is the risk of ${userTask?.title?.en} fine?` });
     setOpinion(answer?.agreed === undefined ? 'none' : answer.agreed ? 'agreed' : 'disagreed');
@@ -23,6 +25,20 @@ export function AssessRiskForm({ userTask, area, sendTo, openDialog, showNotific
         Ask for a second opinion
       </button>
       <output data-testid="opinion">{opinion}</output>
+      <output data-testid="language">{language}</output>
+      <button type="button" data-testid="notify-sticky" onClick={() => showNotification({ level: 'warning', text: 'Check the income.', sticky: true })}>
+        Warn and stay
+      </button>
+      <button type="button" data-testid="notify-briefly" onClick={() => showNotification({ level: 'success', text: 'Saved.' })}>
+        Tell briefly
+      </button>
+      <button type="button" data-testid="claim" onClick={() => userTask.claim()}>
+        Claim
+      </button>
+      <button type="button" data-testid="unknown-action" onClick={askForSomethingNobodyKnows}>
+        Ask for something nobody knows
+      </button>
+      <output data-testid="unknown-action-outcome">{refusal}</output>
       <button type="button" data-testid="open-case" onClick={() => userTask.navigateToWorkflow()}>
         Open the case
       </button>

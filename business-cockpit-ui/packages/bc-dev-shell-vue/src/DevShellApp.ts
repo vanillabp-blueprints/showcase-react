@@ -2,7 +2,7 @@
 // buttons of the module, and the page of the address.
 import { computed, defineComponent, h, onBeforeUnmount, shallowRef, type Component, type PropType } from 'vue';
 import { VAlert, VDialog, VList, VListItem, VProgressCircular, VSnackbar, VCard, VCardText, VToolbar, VBtn } from 'vuetify/components';
-import { DevShell, textOf, type DevShellOptions, type DevShellState, type PageOfAnEntry, type PartPlace } from './generated/shared';
+import { DevShell, textOf, translated, type DevShellOptions, type DevShellState, type PageOfAnEntry, type PartPlace } from './generated/shared';
 import { ChoiceOfLanguage, ChoiceOfUser, EntryPicker } from './DevShellControls';
 import { PartBox } from './PartBox';
 import { vueRenderer } from './vueRenderer';
@@ -16,17 +16,32 @@ const shellProps = {
   state: { type: Object as PropType<DevShellState>, required: true as const },
 };
 
+function titleOfThePage(state: DevShellState): string {
+  const page = state.page;
+  if (page?.status !== 'ready') return '';
+  return translated(page.kind === 'userTask' ? page.userTask.title : page.workflow.title, state.language);
+}
+
+// The application header of the cockpit, with the title of the open task or case and the buttons
+// of the module, in the same boxes as the cockpit's.
 const HeaderOfTheCockpit = defineComponent({
   props: shellProps,
   setup(props) {
     const properties = computed(() => ({ workflowModule: props.state.workflowModule, currentUser: props.state.currentUser, language: props.state.language }));
-    const place: PartPlace = { area: 'header' };
+    const place: PartPlace = { area: 'all' };
     return () =>
-      h(
-        'header',
-        { 'data-testid': 'cockpit-header', style: { display: 'flex', gap: '8px', padding: '8px' } },
-        props.state.headerButtons.map((button) => h(PartBox, { key: button.element, shell: props.shell, name: button.element, properties: properties.value, place })),
-      );
+      h('header', { class: 'bc-dev-shell-app-header', 'data-testid': 'cockpit-header' }, [
+        h('div', { class: 'bc-dev-shell-toolbar' }, [
+          h('span', { class: 'bc-dev-shell-title' }, props.shell.options.workflowModuleId),
+          h('div', { class: 'bc-dev-shell-page-header-place', 'data-testid': 'page-header-place' }, titleOfThePage(props.state)),
+          h(
+            'div',
+            { class: 'bc-dev-shell-header-parts' },
+            props.state.headerButtons.map((button) => h(PartBox, { key: button.element, shell: props.shell, name: button.element, properties: properties.value, place })),
+          ),
+          h('span', props.state.currentUser?.displayShort ?? props.state.currentUser?.id),
+        ]),
+      ]);
   },
 });
 
@@ -34,7 +49,7 @@ const StartPage = defineComponent({
   props: shellProps,
   setup(props) {
     return () =>
-      h('div', { style: { padding: '16px' } }, [
+      h('div', [
         props.state.chosenUserId === undefined ? h(VAlert, { type: 'info' }, () => textOf('chooseAUser', props.state.language)) : null,
         h('h2', textOf('partsOfTheModule', props.state.language)),
         h(VList, { 'data-testid': 'parts-of-the-module' }, () => Object.keys(props.shell.options.componentsByName).map((name) => h(VListItem, { key: name }, () => name))),
@@ -63,7 +78,7 @@ const PageOfAnEntryView = defineComponent({
       return { all: of('all'), body: of('body'), information: of('information'), actions: of('actions') };
     });
     const part = (area: 'all' | 'body' | 'information' | 'actions', name: string | undefined) =>
-      name ? h(PartBox, { shell: props.shell, name, properties: properties.value[area], place: places.value[area] }) : null;
+      name ? h(PartBox, { key: area, shell: props.shell, name, properties: properties.value[area], place: places.value[area] }) : null;
     return () => {
       const page = props.page;
       const language = props.state.language;
@@ -72,15 +87,12 @@ const PageOfAnEntryView = defineComponent({
       if (page.status === 'missing') return h(VAlert, { type: 'warning' }, () => textOf('notFound', language));
       if (page.problems.length > 0) return page.problems.map((problem) => h(VAlert, { key: problem, type: 'error', 'data-testid': 'dev-shell-note' }, () => problem));
       if (page.parts.form === 'none') return h(VAlert, { type: 'info' }, () => textOf('notTheModules', language));
-      if (page.parts.form === 'all-in-one') return part('all', page.parts.name);
-      const { body, information, actions } = page.parts.areas;
-      return h('div', { style: { display: 'flex', gap: '16px' }, 'data-layout': 'laid-out' }, [
-        h('div', { style: { flex: '1', overflow: 'auto' } }, [part('body', body)]),
-        h('aside', { style: { width: '320px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' } }, [
-          h('div', [part('information', information)]),
-          h('div', [part('actions', actions)]),
-        ]),
-      ]);
+      const partsByArea = page.parts.form === 'all-in-one' ? { all: page.parts.name } : page.parts.areas;
+      return h(
+        'div',
+        { class: 'bc-dev-shell-areas', 'data-testid': 'dev-shell-areas' },
+        Object.entries(partsByArea).map(([area, name]) => part(area as keyof typeof properties.value, name)),
+      );
     };
   },
 });
@@ -143,7 +155,7 @@ export const DevShellApp = defineComponent({
     return () => {
       const current = state.value;
       const isPageOfAnEntry = current.route.page === 'userTask' || current.route.page === 'workflow';
-      return h('div', { class: 'bc-dev-shell' }, [
+      return h('div', { class: 'bc-dev-shell-frame' }, [
         h(VToolbar, { 'data-testid': 'dev-shell-bar', density: 'comfortable', style: { gap: '16px', padding: '0 16px' } }, () => [
           h(
             'a',
@@ -162,9 +174,11 @@ export const DevShellApp = defineComponent({
           h(ChoiceOfLanguage, { shell, state: current }),
         ]),
         h(HeaderOfTheCockpit, { shell, state: current }),
-        h('main', { 'data-testid': 'dev-shell-page', 'data-page': current.route.page }, [
-          current.route.page === 'start' ? h(StartPage, { shell, state: current }) : null,
-          isPageOfAnEntry ? h(PageOfAnEntryView, { shell, state: current, page: current.page }) : null,
+        h('div', { class: 'bc-dev-shell-content' }, [
+          h('main', { class: 'bc-dev-shell-page', 'data-testid': 'dev-shell-page', 'data-page': current.route.page }, [
+            current.route.page === 'start' ? h(StartPage, { shell, state: current }) : null,
+            isPageOfAnEntry ? h(PageOfAnEntryView, { shell, state: current, page: current.page }) : null,
+          ]),
         ]),
         h(Toasts, { shell, state: current }),
         h(DialogOfAPart, { shell, state: current }),

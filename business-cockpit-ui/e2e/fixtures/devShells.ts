@@ -19,6 +19,8 @@ export interface DevShellUnderTest {
   module: TestModule;
   // A change in a component file of the test module that shows on its user task page.
   edit: { file: string; from: string; to: string; shows: string };
+  // The CSS selectors of the toast and of the dialog of the dev shell's design library.
+  library: { toast: string; dialog: string };
 }
 
 export const devShells: DevShellUnderTest[] = [
@@ -27,6 +29,7 @@ export const devShells: DevShellUnderTest[] = [
     address: 'http://127.0.0.1:5174',
     packageFolder: 'packages/bc-dev-shell-react',
     module: reactModule,
+    library: { toast: '.MuiSnackbar-root', dialog: '.MuiDialog-root' },
     edit: { file: 'e2e/modules/react-module/src/components/assess-risk.jsx', from: 'Ask for a second opinion', to: 'Ask a colleague', shows: 'Ask a colleague' },
   },
   {
@@ -34,10 +37,11 @@ export const devShells: DevShellUnderTest[] = [
     address: 'http://127.0.0.1:5175',
     packageFolder: 'packages/bc-dev-shell-vue',
     module: vueModule,
+    library: { toast: '.v-snackbar', dialog: '.v-dialog' },
     edit: {
       file: 'e2e/modules/vue-module/src/components/check-licence.js',
-      from: "userTask?.title?.en)]",
-      to: "`${userTask?.title?.en} was edited`)]",
+      from: "'task-title' }, attrs.userTask?.title?.en)",
+      to: "'task-title' }, `${attrs.userTask?.title?.en} was edited`)",
       shows: 'was edited',
     },
   },
@@ -46,6 +50,7 @@ export const devShells: DevShellUnderTest[] = [
     address: 'http://127.0.0.1:5176',
     packageFolder: 'packages/bc-dev-shell-angular',
     module: angularModule,
+    library: { toast: 'mat-snack-bar-container', dialog: 'mat-dialog-container' },
     edit: {
       file: 'e2e/modules/angular-module/src/components/confirm-ride-form.component.ts',
       from: "{{ props().userTask?.title?.['en'] }}</h2>",
@@ -67,8 +72,9 @@ export function packageJsonOf(devShell: DevShellUnderTest) {
 }
 
 /** Reports a user task of the dev shell's test module, which its user task form answers. */
-export function reportUserTaskOfTheModule(page: Page, devShell: DevShellUnderTest, title: string) {
+export function reportUserTaskOfTheModule(page: Page, devShell: DevShellUnderTest, title: string, workflowId?: string) {
   return reportUserTask(page.request, {
+    workflowId,
     workflowModuleId: devShell.module.id,
     bpmnProcessId: devShell.module.process,
     taskDefinition: devShell.module.task,
@@ -119,4 +125,38 @@ export async function pickTheEntry(page: Page, kind: 'User tasks' | 'Cases', tit
   await field.click();
   await field.fill(title);
   await page.getByRole('option', { name: title, exact: true }).click();
+}
+
+/** Chooses the language in the dev shell's own choice of the language. */
+export async function chooseTheLanguage(page: Page, language: string) {
+  await page.getByTestId('language-choice').getByRole('combobox').first().click();
+  await page.getByRole('option', { name: language, exact: true }).click();
+}
+
+/**
+ * Where the header, the frame of the areas and the areas are. The places of the areas count from
+ * the frame, so a bar above the page or a note of the cockpit above the form shifts nothing. The
+ * dev shell's own bar takes some of the height of the window, so an area says whether it starts at
+ * the top of the frame and ends at its bottom instead of giving its height.
+ */
+export async function layoutOfThePage(page: Page, header: string, frame: string) {
+  const headerBox = await page.locator(header).first().boundingBox();
+  const frameBox = await page.locator(frame).boundingBox();
+  const areas = await page
+    .locator(frame)
+    .locator(':scope > section[data-bc-area]')
+    .evaluateAll((sections) =>
+      sections.map((section) => {
+        const box = section.getBoundingClientRect();
+        const frameBox = section.parentElement!.getBoundingClientRect();
+        return {
+          area: section.getAttribute('data-bc-area'),
+          x: Math.round(box.x - frameBox.x),
+          width: Math.round(box.width),
+          isAtTheTop: Math.round(box.top) === Math.round(frameBox.top),
+          isAtTheBottom: Math.round(box.bottom) === Math.round(frameBox.bottom),
+        };
+      }),
+    );
+  return { headerHeight: Math.round(headerBox!.height), frame: { x: Math.round(frameBox!.x), width: Math.round(frameBox!.width) }, areas };
 }

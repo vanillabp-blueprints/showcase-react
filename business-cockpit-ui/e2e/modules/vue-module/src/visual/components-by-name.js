@@ -4,7 +4,8 @@
 import { CheckLicenceForm } from '../components/check-licence.js';
 import { NewRentalButton } from '../components/header-button.js';
 import { RentalActions, RentalBody, RentalInformation, RentalPageAll } from '../components/rental-page.js';
-import { names, PROCESS, TASK } from '../element-names.js';
+import { SecondOpinion } from '../components/second-opinion.js';
+import { names, PROCESS, secondOpinionDialog, TASK } from '../element-names.js';
 
 export const componentsByName = {
   [names.userTask(PROCESS, TASK, 'page')]: CheckLicenceForm,
@@ -13,4 +14,5 @@ export const componentsByName = {
   [names.workflow(PROCESS, 'actions')]: RentalActions,
   [names.workflow(PROCESS, 'page')]: RentalPageAll,
   [names.custom('new-rental')]: NewRentalButton,
+  [secondOpinionDialog.element]: SecondOpinion,
 };

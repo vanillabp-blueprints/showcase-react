@@ -5,10 +5,12 @@ import type { Type } from '@angular/core';
 import { ConfirmRideForm } from '../components/confirm-ride-form.component';
 import { OrderTaxiButton } from '../components/header-button.component';
 import { RidePage } from '../components/ride-page.component';
-import { names, PROCESS, TASK } from '../element-names';
+import { SecondOpinion } from '../components/second-opinion.component';
+import { names, PROCESS, secondOpinionDialog, TASK } from '../element-names';
 
 export const componentsByName: Record<string, Type<unknown>> = {
   [names.userTask(PROCESS, TASK, 'page')]: ConfirmRideForm,
   [names.workflow(PROCESS, 'page')]: RidePage,
   [names.custom('order-taxi')]: OrderTaxiButton,
+  [secondOpinionDialog.element]: SecondOpinion,
 };

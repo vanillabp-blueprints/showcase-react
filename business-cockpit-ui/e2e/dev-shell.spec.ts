@@ -1,14 +1,17 @@
 // The dev shells for the module developers: one per framework of Q-MODULE-FRAMEWORKS, each running
 // the test module of its framework from source against the simulator.
 
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { forgetModule, registerModule } from './fixtures/modules.ts';
 import {
+  chooseTheLanguage,
   chooseTheUser,
   collectConsoleErrors,
   devShells,
   devShellTester,
+  layoutOfThePage,
   openTheDevShell,
   packageJsonOf,
   pickTheEntry,
@@ -123,6 +126,140 @@ for (const devShell of devShells) {
       await expect(page.getByTestId('dev-shell-page').getByText(caseTitle).first()).toBeVisible();
       const partsOfTheCase = await page.getByTestId('dev-shell-page').locator('[data-dev-shell-part]').evaluateAll((boxes) => boxes.map((box) => box.getAttribute('data-dev-shell-part')));
       expect(partsOfTheCase).not.toEqual(partsOfTheTask);
+      expect(errors).toEqual([]);
+    });
+  });
+}
+
+for (const devShell of devShells) {
+  test.describe(`the ${devShell.framework} dev shell around a part`, () => {
+    /** Opens the page of a new user task of the module in the dev shell, with the tester chosen. */
+    async function openANewUserTask(page: Page, title: string) {
+      const userTaskId = await reportUserTaskOfTheModule(page, devShell, title);
+      await openTheDevShell(page, devShell, `/tasks/${userTaskId}`);
+      await chooseTheUser(page, devShellTester);
+      await expect(page.getByTestId('dev-shell-page').getByText(title)).toBeVisible();
+      return userTaskId;
+    }
+
+    test('DS-005 task and case pages look as in the cockpit', async ({ page }) => {
+      const errors = collectConsoleErrors(page);
+      const now = Date.now();
+      const workflowId = await reportWorkflowOfTheModule(page, devShell, `Case looks ${devShell.framework} ${now}`);
+      const userTaskId = await reportUserTaskOfTheModule(page, devShell, `Task looks ${devShell.framework} ${now}`, workflowId);
+      await registerModule(page.request, devShell.module.id);
+      try {
+        await page.request.post(`/dev-shell/user/${devShellTester}`);
+        for (const [path, cockpitFrame] of [
+          [`/tasks/${userTaskId}`, '[data-testid="task-form"]'],
+          [`/workflows/${workflowId}`, '[data-testid="workflow-page"]'],
+        ]) {
+          await page.goto(path);
+          await expect(page.locator(cockpitFrame).locator('section[data-bc-area]').first()).toBeVisible();
+          const inTheCockpit = await layoutOfThePage(page, 'header', cockpitFrame);
+
+          await openTheDevShell(page, devShell, path);
+          await expect(page.getByTestId('dev-shell-areas').locator('section[data-bc-area]').first()).toBeVisible();
+          // The dev shell's own bar sits above the header, so the places count from the header and the
+          // frame of the areas.
+          const inTheDevShell = await layoutOfThePage(page, '[data-testid="cockpit-header"]', '[data-testid="dev-shell-areas"]');
+          expect(inTheDevShell, `the page ${path} has the same header and areas`).toEqual(inTheCockpit);
+          expect(inTheDevShell.areas.length).toBeGreaterThan(0);
+        }
+      } finally {
+        await forgetModule(page.request, devShell.module.id);
+      }
+      expect(errors.filter((error) => !error.includes('404'))).toEqual([]);
+    });
+
+    test('DS-006 a toast of showNotification shows and a sticky one stays', async ({ page }) => {
+      const errors = collectConsoleErrors(page);
+      await openANewUserTask(page, `Toasts ${devShell.framework} ${Date.now()}`);
+      const toast = (text: string) => page.locator(devShell.library.toast).filter({ hasText: text });
+
+      await page.getByTestId('notify-briefly').click();
+      await expect(toast('Saved.')).toBeVisible();
+      await expect(page.getByTestId('dev-shell-toast').filter({ hasText: 'Saved.' })).toHaveAttribute('data-sticky', 'false');
+      await expect(toast('Saved.'), 'a toast which is not sticky goes away by itself').toHaveCount(0, { timeout: 10_000 });
+
+      await page.getByTestId('notify-sticky').click();
+      await expect(toast('Check the')).toBeVisible();
+      await expect(page.getByTestId('dev-shell-toast').filter({ hasText: 'Check the' })).toHaveAttribute('data-level', 'warning');
+      await page.waitForTimeout(7_000);
+      await expect(toast('Check the'), 'a sticky toast stays').toBeVisible();
+      await toast('Check the').getByRole('button', { name: 'Close' }).click();
+      await expect(toast('Check the'), 'a click takes the sticky toast away').toHaveCount(0);
+      expect(errors).toEqual([]);
+    });
+
+    test('DS-027 toasts and dialogs come from the library of the dev shell', async ({ page }) => {
+      const errors = collectConsoleErrors(page);
+      await openANewUserTask(page, `Library ${devShell.framework} ${Date.now()}`);
+
+      await page.getByTestId('notify-sticky').click();
+      await expect(page.locator(devShell.library.toast).filter({ hasText: 'Check the' }), 'the toast is one of the library').toBeVisible();
+      await page.locator(devShell.library.toast).filter({ hasText: 'Check the' }).getByRole('button', { name: 'Close' }).click();
+
+      // openDialog shows the component of its element in a modal dialog of the library.
+      await page.getByTestId('second-opinion').click();
+      const dialog = page.locator(devShell.library.dialog);
+      await expect(dialog.getByTestId('second-opinion-dialog')).toBeVisible();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await expect(page.getByRole('dialog')).toHaveAttribute('aria-modal', 'true');
+      await expect(dialog.getByTestId('question')).toContainText('Is the');
+
+      // closeDialog resolves while the dialog is still open, and openDialog then resolves with the
+      // result of closeDialog.
+      await dialog.getByTestId('disagree').click();
+      await expect(page.locator('body')).toHaveAttribute('data-close-dialog-resolved-while-open', 'true');
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByTestId('dev-shell-page').getByTestId('opinion')).toHaveText('disagreed');
+      expect(errors).toEqual([]);
+    });
+
+    test('DS-007 the developer chooses the language', async ({ page }) => {
+      const errors = collectConsoleErrors(page);
+      const title = `Language ${devShell.framework} ${Date.now()}`;
+      await openANewUserTask(page, title);
+      await expect(page.getByTestId('dev-shell-page').getByTestId('language')).toHaveText('en');
+
+      await chooseTheLanguage(page, 'de');
+      await expect(page.getByTestId('dev-shell-page').getByTestId('language'), 'the part gets the language').toHaveText('de');
+      await expect(page.getByTestId('page-header-place'), 'the header shows the title in the language').toHaveText(`${title} (de)`);
+      await expect(page.getByTestId('dev-shell-start'), 'the dev shell speaks the language').toHaveText('Startseite');
+      expect(errors).toEqual([]);
+    });
+
+    test('DS-008 a function the simulator does not answer says so', async ({ page }) => {
+      const errors = collectConsoleErrors(page);
+      await openANewUserTask(page, `Unanswered ${devShell.framework} ${Date.now()}`);
+
+      await page.getByTestId('claim').click();
+      const toastOfTheClaim = page.locator(devShell.library.toast).filter({ hasText: 'The simulator does not answer this function: userTask.claim' });
+      await expect(toastOfTheClaim).toBeVisible();
+      // The snack bar of Angular Material shows one toast at a time, so the next one waits for this.
+      await toastOfTheClaim.getByRole('button', { name: 'Close' }).click();
+
+      await page.getByTestId('unknown-action').click();
+      await expect(page.getByTestId('dev-shell-page').getByTestId('unknown-action-outcome'), 'the part learns the action is unknown').toHaveText('UNKNOWN_ACTION');
+      await expect(page.locator(devShell.library.toast).filter({ hasText: 'acme.unknown' }), 'the developer learns it too').toBeVisible();
+      expect(errors).toEqual([]);
+    });
+
+    test('DS-009 getUserTasks returns the real tasks of the case', async ({ page }) => {
+      const errors = collectConsoleErrors(page);
+      const now = Date.now();
+      const workflowId = await reportWorkflowOfTheModule(page, devShell, `Case with tasks ${devShell.framework} ${now}`);
+      const firstUserTaskId = await reportUserTaskOfTheModule(page, devShell, `First of the case ${now}`, workflowId);
+      const secondUserTaskId = await reportUserTaskOfTheModule(page, devShell, `Second of the case ${now}`, workflowId);
+      await reportUserTaskOfTheModule(page, devShell, `Of another case ${now}`);
+      await openTheDevShell(page, devShell, `/workflows/${workflowId}`);
+      await chooseTheUser(page, devShellTester);
+
+      const tasks = page.getByTestId('dev-shell-page').getByTestId('tasks-of-the-case');
+      await expect(tasks).toHaveAttribute('aria-busy', 'false');
+      const ids = await tasks.locator('li').evaluateAll((items) => items.map((item) => item.getAttribute('data-user-task-id')));
+      expect(ids.sort()).toEqual([firstUserTaskId, secondUserTaskId].sort());
       expect(errors).toEqual([]);
     });
   });

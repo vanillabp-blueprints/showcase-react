@@ -16,6 +16,7 @@ const sourceOfEntry = {
   CheckLicenceForm: 'src/visual/check-licence-form.js',
   RentalPage: 'src/visual/rental-page.js',
   HeaderButton: 'src/visual/header-button.js',
+  SecondOpinionDialog: 'src/visual/second-opinion-dialog.js',
 };
 
 process.chdir(moduleFolder);

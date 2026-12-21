@@ -18,6 +18,7 @@ const sourceOfEntry = {
   ConfirmRideForm: 'src/visual/confirm-ride-form.ts',
   RidePage: 'src/visual/ride-page.ts',
   HeaderButton: 'src/visual/header-button.ts',
+  SecondOpinionDialog: 'src/visual/second-opinion-dialog.ts',
 };
 
 process.chdir(moduleFolder);

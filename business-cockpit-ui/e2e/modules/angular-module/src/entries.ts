@@ -9,4 +9,5 @@ export const entries = {
   ConfirmRideForm: () => import('./visual/confirm-ride-form'),
   RidePage: () => import('./visual/ride-page'),
   HeaderButton: () => import('./visual/header-button'),
+  SecondOpinionDialog: () => import('./visual/second-opinion-dialog'),
 };

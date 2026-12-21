@@ -11,3 +11,4 @@ export type { DevShellOptions, DevShellEntries, DevShellPage, PartRenderer } fro
 export type { DrawnPart, PartPlace, PartProperties } from './parts';
 export type { PageMessages } from './messages';
 export type { EntryKind, PageOfAnEntry } from './devShell';
+export { putTheLayoutIntoThePage } from './layout';

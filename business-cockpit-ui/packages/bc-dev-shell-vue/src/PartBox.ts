@@ -1,5 +1,5 @@
-// A box of the page with one part of the module in it. The dev shell puts the host element into
-// the box itself, so Vue never touches what the part draws.
+// The box of one area with one part of the module in it, a `section` as in the cockpit. The dev
+// shell puts the host element into the box itself, so Vue never touches what the part draws.
 import { defineComponent, h, onBeforeUnmount, onMounted, ref, watch, type Component, type PropType } from 'vue';
 import { VAlert } from 'vuetify/components';
 import type { DevShell, DrawnPart, PartPlace, PartProperties } from './generated/shared';
@@ -35,9 +35,11 @@ export const PartBox = defineComponent({
       (properties) => drawn?.update(properties),
     );
     onBeforeUnmount(() => drawn?.remove());
-    return () => [
-      note.value ? h(VAlert, { type: 'error', 'data-testid': 'dev-shell-note' }, () => note.value) : null,
-      h('div', { ref: box, 'data-dev-shell-part': props.name }),
-    ];
+    // The note stands in place of the host element, so Vue and the dev shell never fill the box
+    // at the same time.
+    return () =>
+      h('section', { ref: box, 'data-bc-area': props.place.area, 'data-dev-shell-part': props.name }, [
+        note.value ? h(VAlert, { type: 'error', 'data-testid': 'dev-shell-note' }, () => note.value) : null,
+      ]);
   },
 });

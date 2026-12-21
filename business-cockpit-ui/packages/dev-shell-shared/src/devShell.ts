@@ -20,6 +20,7 @@ import type { DevShellOptions, PartRenderer } from './options';
 import { namesOf, partsOfThePage, type PartsOfThePage } from './pageParts';
 import { RefusedRequest, defineHostElement, drawPart, type DrawnPart, type PartPlace, type PartProperties } from './parts';
 import { pathOf, routeOf, type DevShellRoute } from './routes';
+import { putTheLayoutIntoThePage } from './layout';
 import { languagesOfTheCockpit, textOf, translated } from './texts';
 
 export interface DevShellToast extends BcNotification {
@@ -119,6 +120,7 @@ export class DevShell<Component> {
   }
 
   async start(): Promise<void> {
+    putTheLayoutIntoThePage();
     window.addEventListener('popstate', () => this.#showRoute(routeOf(window.location.pathname)));
     try {
       const users = await this.#clients.users.allUsers();
@@ -355,6 +357,8 @@ export class DevShell<Component> {
       case ACTIONS.COCKPIT_CLOSE_DIALOG:
         return this.#closeTheDialogOfThePart(place, args.result);
       default:
+        // The part learns from the error code, the developer from the toast.
+        void this.#notAnswered(request.action);
         throw new RefusedRequest(ERROR_CODES.UNKNOWN_ACTION, `The dev shell does not know the action ${request.action}.`);
     }
   };
