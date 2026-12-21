@@ -139,7 +139,9 @@ async function openFromAMail(browser: Browser, path: string) {
   return page;
 }
 
-test('TF-014 a mail link opens the task page, also task and aufgabe', async ({ request, browser }) => {
+test('TF-014 a mail link opens the task page, also task and aufgabe', async ({ request, browser, loginAs }) => {
+  // An earlier test may have left another language for the tester, and the test expects English.
+  await loginAs(moduleTester);
   await registerModule(request, reactModule.id);
   try {
     const userTaskId = await reportUserTask(request, {

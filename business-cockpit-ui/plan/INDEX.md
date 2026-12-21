@@ -82,6 +82,6 @@ Started: 2026-12-20
 | S73  | A module built against the VanillaBP kit loads in the cockpit               | done        | EXT-040                                                    | `sh plan/checks/S73.sh`  |
 | S74  | The cockpit is released and deployed (1 of 2)                               | done        | PKG-011, PKG-024, PKG-025, PKG-032, PKG-036, PKG-037       | `sh plan/checks/S74.sh`  |
 | S75  | The cockpit is released and deployed (2 of 2)                               | done        | PKG-061, BE-018, BE-019, BE-038, EXT-058                   | `sh plan/checks/S75.sh`  |
-| S76  | The wishes of the customer                                                  | open        | CUST-001, CUST-002, CUST-003, CUST-004, CUST-005           | `sh plan/checks/S76.sh`  |
+| S76  | The wishes of the customer                                                  | done        | CUST-001, CUST-002, CUST-003, CUST-004, CUST-005           | `sh plan/checks/S76.sh`  |
 | S77  | Every checklist item has a passing test                                     | open        |                                                            | `sh plan/checks/S77.sh`  |
 | S78  | Run against a running cockpit                                               | open        |                                                            | `sh plan/checks/S78.sh`  |

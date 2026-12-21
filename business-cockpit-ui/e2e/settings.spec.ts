@@ -76,15 +76,16 @@ test('SET-002 a setting read once comes from the cache', async ({ page, loginAs 
   await page.getByRole('button', { name: /^My tasks/ }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('My tasks');
 
-  // One read of the language when the application opens, although strict mode starts the frame
-  // twice, and one read of the primary filter of each list, also when My tasks opens again. The
-  // widths of the columns are settings as well, one per column and list, and each is read once too.
-  // No read after the changes.
+  // One read of the language and one of the look when the application opens, although strict mode
+  // starts the frame twice, and one read of the primary filter of each list, also when My tasks
+  // opens again. The widths of the columns are settings as well, one per column and list, and each
+  // is read once too. No read after the changes.
   const reads = requests.filter(({ method }) => method === 'GET').map(({ key }) => key);
-  expect(reads).toEqual(expect.arrayContaining(['bc:language', 'bc:my-tasks:primaryFilter', 'bc:cases:primaryFilter']));
+  const settingsOfTheFrame = ['bc:language', 'bc:theme'];
   const settingsOfTheLists = ['bc:my-tasks:primaryFilter', 'bc:cases:primaryFilter'];
+  expect(reads).toEqual(expect.arrayContaining([...settingsOfTheFrame, ...settingsOfTheLists]));
   const isTheWidthOfAColumn = (key: string) => key.startsWith('bc:columns:my-tasks:width:') || key.startsWith('bc:columns:cases:width:');
-  expect(reads.filter((key) => key !== 'bc:language' && !settingsOfTheLists.includes(key)).every(isTheWidthOfAColumn)).toBe(true);
+  expect(reads.filter((key) => !settingsOfTheFrame.includes(key) && !settingsOfTheLists.includes(key)).every(isTheWidthOfAColumn)).toBe(true);
   expect(new Set(reads).size).toBe(reads.length);
 });
 

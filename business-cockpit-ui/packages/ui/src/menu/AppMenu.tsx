@@ -19,6 +19,7 @@ import { languagesOffered, translate, useLanguage, useTexts, type TextKey } from
 import { usePaths } from '../routes/useLocalisedAddress';
 import { useAppInformation } from '../shell/appInformation';
 import { NameWithRightsOverview } from '../rights/RightsOverview';
+import { ThemeSwitch } from './ThemeSwitch';
 import { UserBadge } from './UserBadge';
 
 // The screens of the interview (`Q-SCREENS`), then the notification settings. Workflow modules add
@@ -31,7 +32,7 @@ const entries: Array<{ label: TextKey; screen: 'myTasks' | 'allTasks' | 'cases' 
 ];
 
 // The menu behind the burger icon. At its top it shows the user, below come the entries, then the
-// language switch, and the logout comes at the end.
+// language switch and the switch of the look, and the logout comes at the end.
 export function AppMenu({ user }: { user: User }) {
   const texts = useTexts();
   const { language, chooseLanguage } = useLanguage();
@@ -79,6 +80,7 @@ export function AppMenu({ user }: { user: User }) {
               </ToggleButtonGroup>
             </Box>
           </List>
+          <ThemeSwitch />
           <Divider />
           <List>
             <ListItemButton onClick={logOut}>

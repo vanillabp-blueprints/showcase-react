@@ -12,6 +12,7 @@ import { createTheModuleHost, ModuleHostContext } from '../modules/moduleHost';
 import { ModuleDialogs } from '../modules/ModuleDialogs';
 import { languagesOffered, useLanguage, useTexts } from '../i18n/i18n';
 import { ScreenRoutes } from '../routes';
+import { useThemeChoice } from '../theme/ThemeChoice';
 import { AppInformationContext } from './appInformation';
 import { CurrentUserContext } from './currentUser';
 
@@ -25,6 +26,7 @@ export function App() {
   const [user, setUser] = useState<User>();
   const [isLanguageKnown, setLanguageKnown] = useState(false);
   const { language, takeTheStoredLanguage } = useLanguage();
+  const { takeTheStoredTheme } = useThemeChoice();
   const [pageHeaderPlace, setPageHeaderPlace] = useState<HTMLDivElement | null>(null);
   const [stateOfTheOpenPage, setStateOfTheOpenPage] = useState<RowState>();
 
@@ -34,14 +36,17 @@ export function App() {
   }, []);
 
   // The settings belong to the user, so they are read once the user is known. The screens wait
-  // for the language, so they do not show the default language for a moment first.
+  // for the language, so they do not show the default language for a moment first. Until the
+  // stored look is read, the page follows the setting of the operating system.
   useEffect(() => {
     if (appInformation && user) {
       takeTheStoredLanguage(languagesOffered(appInformation))
         .catch((error: unknown) => console.error('The language of the user could not be read, so the default language is used.', error))
         .finally(() => setLanguageKnown(true));
+      takeTheStoredTheme()
+        .catch((error: unknown) => console.error('The look the user chose could not be read, so the cockpit follows the system.', error));
     }
-  }, [appInformation, user, takeTheStoredLanguage]);
+  }, [appInformation, user, takeTheStoredLanguage, takeTheStoredTheme]);
 
   // One module host for the whole session of the user. It starts with the language the user works
   // in. A later change of the language must not create a new host, so the language is left out of

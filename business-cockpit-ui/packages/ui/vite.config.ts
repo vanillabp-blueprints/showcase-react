@@ -1,3 +1,5 @@
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, type Connect, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
@@ -26,8 +28,24 @@ const shellIsNeverCached: Plugin = {
   },
 };
 
+// index.html names the favicon of the theme library by its path in node_modules. The build takes
+// the files from there into /assets/. The dev server serves no file above its root by such a path,
+// only by its absolute path below /@fs/, so in development the shell names that path instead.
+const pathOfTheThemeAssetsInTheShell = '../../node_modules/@acme/bc-theme/assets/';
+const folderOfTheThemeAssets = join(dirname(fileURLToPath(import.meta.resolve('@acme/bc-theme/tokens.css'))), '..', 'assets');
+
+const faviconOfTheThemeLibrary: Plugin = {
+  name: 'favicon-of-the-theme-library',
+  apply: 'serve',
+  transformIndexHtml: {
+    // Before the dev server rewrites the paths of the shell itself.
+    order: 'pre',
+    handler: (html) => html.replaceAll(pathOfTheThemeAssetsInTheShell, `/@fs${folderOfTheThemeAssets}/`),
+  },
+};
+
 export default defineConfig({
-  plugins: [react(), shellIsNeverCached],
+  plugins: [react(), shellIsNeverCached, faviconOfTheThemeLibrary],
   // The cockpit serves the user interface at the root of its origin, in development as well.
   base: '/',
   // A single-page application: the dev server answers an unknown path with index.html.

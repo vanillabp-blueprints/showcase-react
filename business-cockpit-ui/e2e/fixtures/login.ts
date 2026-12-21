@@ -21,6 +21,8 @@ async function chooseUser(page: Page, userId: string) {
 // test starts with the defaults.
 const settingsATestMayChange = [
   'bc:language',
+  // The look CUST-002 chooses in the menu.
+  'bc:theme',
   'bc:all-tasks:primaryFilter',
   'bc:my-tasks:primaryFilter',
   'bc:cases:primaryFilter',

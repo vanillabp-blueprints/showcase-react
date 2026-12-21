@@ -1,6 +1,5 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { CssBaseline, ThemeProvider } from '@mui/material';
 import '@acme/bc-theme/tokens.css';
 import '@acme/bc-theme/rows.css';
 import { BrowserRouter } from 'react-router';
@@ -8,20 +7,16 @@ import { BrowserRouter } from 'react-router';
 import './api/clients';
 import { LanguageProvider } from './i18n/i18n';
 import { App } from './shell/App';
-import { muiThemeFor } from './theme/muiTheme';
-
-// The cockpit shows the light look of the design system. The dark look needs the switch of the menu.
-const theme = muiThemeFor('light');
+import { ThemeChoiceProvider } from './theme/ThemeChoice';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ThemeProvider theme={theme}>
-      <CssBaseline />
+    <ThemeChoiceProvider>
       <LanguageProvider>
         <BrowserRouter>
           <App />
         </BrowserRouter>
       </LanguageProvider>
-    </ThemeProvider>
+    </ThemeChoiceProvider>
   </StrictMode>,
 );

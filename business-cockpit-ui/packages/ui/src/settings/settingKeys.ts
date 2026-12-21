@@ -32,3 +32,6 @@ export function primaryFilterSetting(list: ListOfSettings) {
 export function columnWidthSetting(list: ListOfSettings, pathOfTheField: string) {
   return settingKey('columns', list, 'width', pathOfTheField);
 }
+
+// The look the user chose in the menu: `system`, `light` or `dark`.
+export const themeSetting = settingKey('theme');

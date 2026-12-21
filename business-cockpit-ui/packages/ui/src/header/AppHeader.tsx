@@ -24,8 +24,9 @@ interface AppHeaderProps {
 // lists, the actions of an open task or case, the buttons of the workflow modules, the user and the menu.
 export function AppHeader({ appInformation, user, pageHeaderPlace, stateOfTheOpenPage }: AppHeaderProps) {
   const texts = useTexts();
-  // With `Q-OWN-WINDOW` every page of a task is the task tab. It has no toggle of the lists, and the
-  // red button back to the list stands in place of the menu.
+  // With `Q-OWN-WINDOW` every page of a task is the task tab. It has no toggle of the lists and no
+  // buttons of the modules, which belong to the main window only (`Q-EXTENSION-POINTS`). The red
+  // button back to the list stands in place of the menu.
   const isTheTaskTab = useScreenOfTheAddress()?.screen === 'task';
   // Without a dashboard the start page is the list of the user's own tasks.
   const startPage = usePaths().myTasks;
@@ -37,7 +38,7 @@ export function AppHeader({ appInformation, user, pageHeaderPlace, stateOfTheOpe
         </Link>
         {!isTheTaskTab && <ListToggle />}
         <Box ref={pageHeaderPlace} data-page-header-place sx={{ flexGrow: 1, minWidth: 0, display: 'flex', alignItems: 'center' }} />
-        <HeaderParts user={user} />
+        {!isTheTaskTab && <HeaderParts user={user} />}
         <Typography component="span" aria-label={texts('header.userLoggedIn')}>
           {user.displayShort ?? user.id}
         </Typography>
