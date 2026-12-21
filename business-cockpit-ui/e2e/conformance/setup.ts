@@ -19,9 +19,9 @@ export interface PageOfAConformanceModule {
   path: string;
 }
 
-async function registerConformanceModule(request: APIRequestContext, simulatorAddress: string, moduleId: string, user: ConformanceUser) {
+async function registerConformanceModule(request: APIRequestContext, addressOfTheModules: string, moduleId: string, user: ConformanceUser) {
   const answer = await request.post(`${bpmsApiBasePath}/workflow-module/${encodeURIComponent(moduleId)}`, {
-    data: { id: moduleId, uri: `${simulatorAddress}/wm/${moduleId}`, accessibleToGroups: [user.group] },
+    data: { id: moduleId, uri: `${addressOfTheModules}/wm/${moduleId}`, accessibleToGroups: [user.group] },
   });
   expect(answer.status(), await answer.text()).toBe(200);
 }
@@ -53,13 +53,13 @@ async function reportConfirmRideTask(request: APIRequestContext, moduleId: strin
 /** Registers every conformance module and reports its user task. Returns the page of each task. */
 export async function setUpTheConformanceModules(
   request: APIRequestContext,
-  simulatorAddress: string,
+  addressOfTheModules: string,
   moduleIds: string[],
   user: ConformanceUser,
 ): Promise<PageOfAConformanceModule[]> {
   const pages: PageOfAConformanceModule[] = [];
   for (const moduleId of moduleIds) {
-    await registerConformanceModule(request, simulatorAddress, moduleId, user);
+    await registerConformanceModule(request, addressOfTheModules, moduleId, user);
     const userTaskId = await reportConfirmRideTask(request, moduleId, user);
     pages.push({ moduleId, path: `/tasks/${encodeURIComponent(userTaskId)}` });
   }

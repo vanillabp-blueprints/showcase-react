@@ -16,16 +16,42 @@ Build it with Maven 3.9. Maven 3.10 is not supported yet.
 ## Starting it on your machine
 
 1. Start the services: `docker compose up -d`. This starts MongoDB as a replica set, Mailpit for the
-   notification e-mails (http://localhost:8025) and the local npm registry Verdaccio
-   (http://localhost:4873). Nothing has to be typed by hand afterwards.
+   notification e-mails (http://localhost:8025), Keycloak for the login (http://localhost:8180)
+   and the local npm registry Verdaccio (http://localhost:4873). Nothing has to be typed by hand
+   afterwards.
 2. Publish the packages of the user interface into the local registry, in the UI repository:
    `npm ci && npm run publish:snapshot` in `../business-cockpit-ui`.
-3. Build this repository: `mvn verify`.
-4. Start the application with the profile `local`:
+3. Build the image of the user interface there and start it on port 8090, see
+   [The image of the user interface](#the-image-of-the-user-interface).
+4. Build this repository: `mvn verify`.
+5. Start the application with the profile `local`:
    `java -jar application/target/business-cockpit-application-0.1.0-SNAPSHOT.jar --spring.profiles.active=local`
 
 The values in `application-local.yaml` are for a developer's machine only. The application listens
-on http://localhost:8080. `/actuator/health` answers without a login.
+on http://localhost:8080. `/actuator/health` answers without a login. Every other page sends you to
+the login of Keycloak, where you log in as one of the test users below.
+
+The cockpit reads no Kafka, so it needs no system property `workerId`.
+
+## The test users
+
+`keycloak/realm.json` brings these users. Each logs in with its own name as the password, for
+example `jane` with the password `jane`. They are for a developer's machine only.
+
+| User      | Groups                                              | What it is for                                                     |
+|-----------|-----------------------------------------------------|--------------------------------------------------------------------|
+| `visitor` | none                                                | sees no workflow module that names groups                          |
+| `officer` | `LOAN_OFFICERS`                                     | the loan officer of the earlier blueprints                         |
+| `jane`    | `LOAN_OFFICERS`, `RISK_ASSESSMENT`, `LOAN_APPROVAL` | works in the header extension, the user task and the case details  |
+| `mary`    | `LOAN_APPROVAL_USERS`                               | the user of the loan approvals                                     |
+| `john`    | `CUSTOMER_SERVICE`                                  | sees the test modules of the user interface                        |
+
+The groups decide which user tasks and cases a user sees, and which workflow modules. So when a
+workflow module names other groups, add a test user with these groups to `keycloak/realm.json`. The
+end-to-end tests of the user interface use the same users.
+
+Keycloak imports the realm at the first start of its container only. To import a changed realm,
+start a new container: `docker compose up -d --force-recreate keycloak`.
 
 ## Developing the user interface
 
@@ -123,6 +149,7 @@ repository.
 | `ACTUATOR_USERNAME`         | the user of operations for the actuator endpoints but the health                            |
 | `ACTUATOR_PASSWORD`         | its password                                                                                |
 | `KEYCLOAK_URL`              | the address of Keycloak, where the cockpit reads the users and their groups                 |
+| `KEYCLOAK_CLIENT_SECRET`    | the secret of the client the users log in with                                              |
 | `KEYCLOAK_DIRECTORY_SECRET` | the secret of the client `business-cockpit-directory`                                       |
 | `USER_INTERFACE_URI`        | the address of the nginx image of the user interface                                        |
 | `MAIL_HOST`, `MAIL_PORT`    | the mail server for the notification e-mails; the port is 25 when it is not set             |
@@ -130,3 +157,25 @@ repository.
 
 The platform asks `/actuator/health/liveness` and `/actuator/health/readiness`. Readiness includes
 MongoDB, liveness does not.
+
+## Behind an ingress
+
+`application.yaml` sets none of the two keys below, because they depend on the deployment. Set them
+when an ingress or a load balancer sits in front of the cockpit.
+
+- `server.forward-headers-strategy`: the cockpit builds its own addresses, the redirect address of
+  the login and the start page after the logout, from the `X-Forwarded-*` headers of the ingress.
+  Take `native`; on Kubernetes Spring Boot chooses it by itself. Tomcat then accepts these headers
+  only from the addresses of `server.tomcat.remoteip.internal-proxies`, by default the private
+  networks.
+- `spring.cloud.gateway.server.webmvc.trusted-proxies`: without it, the proxy of the cockpit removes
+  every `X-Forwarded-*` header before it passes a request to a workflow module below `/wm/<id>/`.
+  Set it to a Java regular expression for the addresses of the ingress only, for example
+  `10\.0\.0\.5|10\.0\.0\.6`. The ingress must overwrite the `X-Forwarded-*` headers a browser
+  sends, not add to them.
+
+Never set `trusted-proxies` to `.*`. The cockpit would then trust the headers of every client, and
+a client could send `X-Forwarded-Prefix: /wm/other-module`. A workflow module never derives its id
+from `X-Forwarded-Prefix`: it knows its id from its own configuration. The wiki page
+[Connecting a workflow module](https://github.com/vanillabp/business-cockpit/wiki/Connecting-a-workflow-module)
+says what a module receives in each case.

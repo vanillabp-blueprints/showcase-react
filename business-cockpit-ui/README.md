@@ -26,7 +26,47 @@ The packages of the scope `@acme` go to the local Verdaccio of the backend repos
 2. Run `npm run publish:snapshot`. It builds and publishes the public packages as
    `0.1.0-SNAPSHOT.<N>` with the dist-tag `snapshot`. `N` counts up with each publish.
 3. A release version is published with `npm run publish:release`. Set it first with
-   `node scripts/set-version.mjs <version>`.
+   `node scripts/set-version.mjs <version>`. It publishes the npm packages with the dist-tag
+   `latest`, or `next` for a version such as `1.4.0-snapshot.7`, and then uploads the UI jar.
+
+The user interface runs behind the backend in an nginx image of its own, so the backend takes no UI
+jar, and `npm run publish:snapshot` installs none into the local Maven repository.
+
+### The UI jar
+
+`npm run publish:jars` uploads the UI jar, its pom and their checksums (`.sha1`, `.md5`, `.sha256`,
+`.sha512`) with HTTP `PUT`. It takes release versions only, never a version that ends in
+`-SNAPSHOT`, and it never overwrites a release that is there already. The organisation has no Maven
+repository yet, so the default address is a small local server, which stores into the folder
+`jars/repository`:
+
+```bash
+npm run maven-repository   # http://127.0.0.1:8099, in a second terminal
+npm run publish:jars
+```
+
+For a company repository, set these environment variables. Never write them into a file of this
+repository.
+
+| Variable                             | What it is                                                                     |
+|--------------------------------------|--------------------------------------------------------------------------------|
+| `BC_MAVEN_REPOSITORY_URL`            | the address of the Maven repository                                            |
+| `BC_MAVEN_REPOSITORY_USERNAME`       | the user, when the repository asks for a login                                 |
+| `BC_MAVEN_REPOSITORY_PASSWORD`       | the password or the token of that user                                         |
+| `BC_MAVEN_REPOSITORY_KEEPS_METADATA` | `true` for Nexus and Artifactory, which write `maven-metadata.xml` themselves  |
+
+## The nginx image
+
+In a deployment the nginx image serves the user interface, and the backend passes every path it
+does not know to it. Build it after `npm run build`:
+
+```bash
+docker build -t acme/business-cockpit-ui:<version> -f nginx/Dockerfile .
+docker run -p 8090:80 acme/business-cockpit-ui:<version>
+```
+
+The profile `local` of the backend names http://127.0.0.1:8090. The image answers every path that
+is no file with `index.html` and forwards nothing.
 
 ## Developing against the simulator
 
@@ -48,6 +88,10 @@ npx playwright install chromium   # once
 npm run test:e2e
 ```
 
+The test `EXT-040` checks that a module built against the VanillaBP kit `@vanillabp/bc-module-kit`
+loads in this cockpit. It needs the conformance modules of the kit, built once with
+`node scripts/build-conformance.mjs` into `dist/conformance`.
+
 ## Developing against the backend
 
 You work on the user interface with the dev server of Vite and with the real backend, its login,
@@ -63,3 +107,19 @@ its GUI API and its proxy to the workflow modules.
 A change of a file shows in the browser at once. The hot reload connects to port 5173 directly,
 because the backend forwards no WebSocket. When the browser cannot reach that port, reload the page
 by hand after a change.
+
+## Running against a running cockpit with the blueprints
+
+The test `EXT-058` runs the user interface against a running backend, with the Business Cockpit
+blueprints as workflow modules. Start the backend, its services and the nginx image as the
+`README.md` of the backend repository says. Then:
+
+```bash
+sh e2e/running-cockpit/start-blueprints.sh build   # once: clones and builds the blueprints
+node scripts/build-conformance.mjs                 # once: the conformance modules of the kit
+BC_COCKPIT_URL=http://localhost:8080 npx playwright test e2e/running-cockpit --project chromium
+```
+
+The three blueprint applications share the workflow module id `loan-approval`. So the test starts
+them one after the other on port 8081, and stops each one afterwards. Without `BC_COCKPIT_URL` the
+test is skipped.

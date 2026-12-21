@@ -32,3 +32,6 @@ packages/*/test-app/dist/
 
 # The folder of the local Maven repository server (jars/local-maven-server.mjs).
 jars/repository/
+
+# The clone and the builds of the Business Cockpit blueprints for the test against a running cockpit.
+.blueprints/
