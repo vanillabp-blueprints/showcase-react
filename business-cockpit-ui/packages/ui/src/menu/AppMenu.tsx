@@ -19,17 +19,17 @@ import type { User } from '../api/generated/official-gui-api';
 import { groupIdsOf } from '../auth/currentUser';
 import { logOut } from '../auth/logout';
 import { languagesOffered, translate, useLanguage, useTexts, type TextKey } from '../i18n/i18n';
-import { pathOf } from '../screens';
+import { usePaths } from '../routes/useLocalisedAddress';
 import { useAppInformation } from '../shell/appInformation';
 import { UserBadge } from './UserBadge';
 
 // The screens of the interview (`Q-SCREENS`), then the notification settings. Workflow modules add
 // no entries, because the interview chose no pages of modules.
-const entries: Array<{ label: TextKey; path: string }> = [
-  { label: 'lists.myTasks', path: pathOf.myTasks },
-  { label: 'lists.allTasks', path: pathOf.allTasks },
-  { label: 'lists.cases', path: pathOf.cases },
-  { label: 'menu.notifications', path: pathOf.notifications },
+const entries: Array<{ label: TextKey; screen: 'myTasks' | 'allTasks' | 'cases' | 'notifications' }> = [
+  { label: 'lists.myTasks', screen: 'myTasks' },
+  { label: 'lists.allTasks', screen: 'allTasks' },
+  { label: 'lists.cases', screen: 'cases' },
+  { label: 'menu.notifications', screen: 'notifications' },
 ];
 
 // The menu behind the burger icon. At its top it shows the user, below come the entries, then the
@@ -39,6 +39,7 @@ export function AppMenu({ user }: { user: User }) {
   const { language, chooseLanguage } = useLanguage();
   const languages = languagesOffered(useAppInformation());
   const { pathname } = useLocation();
+  const paths = usePaths();
   const [isOpen, setOpen] = useState(false);
   const groups = groupIdsOf(user).join(', ') || texts('menu.noGroups');
   const closeTheMenu = () => setOpen(false);
@@ -58,8 +59,8 @@ export function AppMenu({ user }: { user: User }) {
           </Box>
           <Divider />
           <List>
-            {entries.map(({ label, path }) => (
-              <ListItemButton key={path} component={RouterLink} to={path} selected={pathname === path} onClick={closeTheMenu}>
+            {entries.map(({ label, screen }) => (
+              <ListItemButton key={screen} component={RouterLink} to={paths[screen]} selected={pathname === paths[screen]} onClick={closeTheMenu}>
                 <ListItemText primary={texts(label)} />
               </ListItemButton>
             ))}

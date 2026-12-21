@@ -2,13 +2,13 @@ import { ToggleButton, ToggleButtonGroup } from '@mui/material';
 import { useLocation, useNavigate } from 'react-router';
 import { CountWithCapNotice } from '../lists/window/CapNotice';
 import { useFormats, useTexts, type TextKey } from '../i18n/i18n';
-import { pathOf } from '../screens';
+import { usePaths } from '../routes/useLocalisedAddress';
 import { useCounts, type ListCounts } from './useCounts';
 
-const lists: Array<{ count: keyof ListCounts; label: TextKey; path: string }> = [
-  { count: 'myTasks', label: 'lists.myTasks', path: pathOf.myTasks },
-  { count: 'allTasks', label: 'lists.allTasks', path: pathOf.allTasks },
-  { count: 'cases', label: 'lists.cases', path: pathOf.cases },
+const lists: Array<{ count: keyof ListCounts; label: TextKey }> = [
+  { count: 'myTasks', label: 'lists.myTasks' },
+  { count: 'allTasks', label: 'lists.allTasks' },
+  { count: 'cases', label: 'lists.cases' },
 ];
 
 // The three lists of the main window, each with its count in brackets. A click opens the list
@@ -19,7 +19,8 @@ export function ListToggle() {
   const counts = useCounts();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const pathOfTheOpenList = lists.find(({ path }) => pathname === path)?.path ?? null;
+  const paths = usePaths();
+  const pathOfTheOpenList = lists.map(({ count }) => paths[count]).find((path) => pathname === path) ?? null;
 
   return (
     <ToggleButtonGroup
@@ -31,8 +32,8 @@ export function ListToggle() {
       onChange={(_event, path: string | null) => path && navigate(path)}
       sx={{ backgroundColor: 'background.paper' }}
     >
-      {lists.map(({ count, label, path }) => (
-        <ToggleButton key={path} value={path} sx={{ textTransform: 'none' }}>
+      {lists.map(({ count, label }) => (
+        <ToggleButton key={count} value={paths[count]} sx={{ textTransform: 'none' }}>
           <CountWithCapNotice count={counts[count]}>
             <span>
               {counts[count] === undefined

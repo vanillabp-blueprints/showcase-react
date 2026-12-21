@@ -2,6 +2,7 @@ import { Box, Dialog } from '@mui/material';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router';
 import { useTexts } from '../i18n/i18n';
+import { usePaths } from '../routes/useLocalisedAddress';
 import { ModuleToasts } from '../toasts/Toasts';
 import { cockpitSurface, type WaitingDialogFrame } from './cockpitSurface';
 
@@ -24,12 +25,13 @@ function DialogFrameOfAModule({ frame }: { frame: WaitingDialogFrame }) {
 // hands the router to the host, so a part can move to another screen.
 export function ModuleDialogs() {
   const navigate = useNavigate();
+  const paths = usePaths();
   const { dialogFrames } = useSyncExternalStore(cockpitSurface.subscribe, cockpitSurface.whatIsShown);
 
   useEffect(() => {
-    cockpitSurface.takeTheRouter((path) => void navigate(path));
+    cockpitSurface.takeTheRouter({ navigate: (path) => void navigate(path), paths });
     return () => cockpitSurface.takeTheRouter(undefined);
-  }, [navigate]);
+  }, [navigate, paths]);
 
   return (
     <>

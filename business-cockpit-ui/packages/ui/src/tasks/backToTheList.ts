@@ -1,11 +1,11 @@
-import { pathOf } from '../screens';
+import { screenOfThePath } from '../routes/paths';
 import { guardTheInput } from './leaveGuard';
 import { nameOfTheListTab } from './openTaskTab';
 import { isAListAlive } from './taskChannel';
 
-// The paths of the lists. The opener is used only while it still shows one of them: a list tab that
-// went to another page is still open, and bringing it to the front would show that page.
-const pathsOfTheLists: string[] = [pathOf.myTasks, pathOf.allTasks, pathOf.cases];
+// The opener is used only while it still shows one of the lists, in the path of any language: a list
+// tab that went to another page is still open, and bringing it to the front would show that page.
+const isTheListOf = (pathname: string) => ['myTasks', 'allTasks', 'cases'].includes(screenOfThePath(pathname)?.screen ?? '');
 
 // How long the task tab waits for a list to answer on the channel.
 const waitForAListInMilliseconds = 300;
@@ -15,7 +15,7 @@ const waitForAListInMilliseconds = 300;
 function listThatOpenedThisTab(): Window | null {
   try {
     const list = window.opener as Window | null;
-    return list && !list.closed && list.location.origin === location.origin && pathsOfTheLists.includes(list.location.pathname) ? list : null;
+    return list && !list.closed && list.location.origin === location.origin && isTheListOf(list.location.pathname) ? list : null;
   } catch {
     return null;
   }

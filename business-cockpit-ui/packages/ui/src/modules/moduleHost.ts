@@ -7,7 +7,6 @@ import { ACTIONS } from '@acme/bc-module-kit';
 import { OfficialTasklistApi, OfficialWorkflowlistApi, OfficialWorkflowModulesApi } from '../api/clients';
 import { GuiApiError } from '../api/client';
 import type { User } from '../api/generated/official-gui-api';
-import { pathOf } from '../screens';
 import { openTaskInATabOfItsOwn } from '../tasks/openTaskTab';
 import { cockpitSurface, type NotificationLevel } from './cockpitSurface';
 
@@ -63,19 +62,19 @@ const actionsOnUserTasks: Record<string, ActionHandler> = {
     await refusedWithItsStatus(() => tasklist.assignTask({ userTaskId: userTaskIdOf(args), userId: String(args.userId), unassign: true }));
   },
   // A part opens a task the same way as the title of a task in a list.
-  [ACTIONS.USER_TASK_OPEN]: (args) => openTaskInATabOfItsOwn(pathOf.task(userTaskIdOf(args))),
+  [ACTIONS.USER_TASK_OPEN]: (args) => openTaskInATabOfItsOwn(cockpitSurface.paths().task(userTaskIdOf(args))),
   // The part knows only the user task, so the cockpit reads it to know its case.
   [ACTIONS.USER_TASK_NAVIGATE_TO_WORKFLOW]: async (args) => {
     const { workflowId } = await refusedWithItsStatus(() => tasklist.getUserTask({ userTaskId: userTaskIdOf(args) }));
     if (workflowId === undefined) {
       throw new Error(`The user task ${userTaskIdOf(args)} belongs to no case.`);
     }
-    cockpitSurface.navigate(pathOf.workflow(workflowId));
+    cockpitSurface.navigate(cockpitSurface.paths().workflow(workflowId));
   },
 };
 
 const actionsOnCases: Record<string, ActionHandler> = {
-  [ACTIONS.WORKFLOW_NAVIGATE_TO_WORKFLOW]: ({ workflowId }) => cockpitSurface.navigate(pathOf.workflow(String(workflowId))),
+  [ACTIONS.WORKFLOW_NAVIGATE_TO_WORKFLOW]: ({ workflowId }) => cockpitSurface.navigate(cockpitSurface.paths().workflow(String(workflowId))),
   // `llatcup` true: only the user tasks this user may work on; false: every user task of the case.
   [ACTIONS.WORKFLOW_GET_USER_TASKS]: ({ workflowId, activeOnly, limitListAccordingToCurrentUsersPermissions }) =>
     refusedWithItsStatus(() =>

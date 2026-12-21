@@ -3,6 +3,8 @@
 // drawn, so it hands its wishes to this store, and the component ModuleDialogs shows them.
 import type { DialogFrame } from '@acme/bc-module-host';
 import type { ProblemOfAPart } from './PartStatus';
+import { defaultLanguage } from '../i18n/i18n';
+import { pathsIn, type PathsOfTheScreens } from '../routes/paths';
 
 export type NotificationLevel = 'info' | 'success' | 'warning' | 'error';
 
@@ -33,7 +35,13 @@ interface WhatIsShown {
 let shown: WhatIsShown = { notifications: [], dialogFrames: [] };
 let shownSoFar = 0;
 const listeners = new Set<() => void>();
-let navigateTo: ((path: string) => void) | undefined;
+/** How the host moves to another screen: the router of the screens, and the paths in the language of the user. */
+export interface RouterOfTheScreens {
+  navigate: (path: string) => void;
+  paths: PathsOfTheScreens;
+}
+
+let router: RouterOfTheScreens | undefined;
 
 function change(next: WhatIsShown) {
   shown = next;
@@ -47,15 +55,17 @@ export const cockpitSurface = {
   },
   whatIsShown: () => shown,
 
-  /** The router of the screens; ModuleDialogs hands it in while it is drawn. */
-  takeTheRouter(navigate: ((path: string) => void) | undefined) {
-    navigateTo = navigate;
+  /** The router of the screens; ModuleDialogs hands it in while it is drawn, again when the language changes. */
+  takeTheRouter(routerOfTheScreens: RouterOfTheScreens | undefined) {
+    router = routerOfTheScreens;
   },
+  /** The paths of the screens in the language of the user. */
+  paths: (): PathsOfTheScreens => router?.paths ?? pathsIn(defaultLanguage),
   navigate(path: string) {
-    if (!navigateTo) {
+    if (!router) {
       throw new Error(`The cockpit cannot move to ${path}, because no screen is drawn yet.`);
     }
-    navigateTo(path);
+    router.navigate(path);
   },
 
   showNotification(notification: Omit<ModuleNotification, 'id'>) {

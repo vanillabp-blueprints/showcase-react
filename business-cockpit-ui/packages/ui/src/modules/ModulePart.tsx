@@ -1,6 +1,7 @@
 import { Box, type SxProps, type Theme } from '@mui/material';
 import { useEffect, useRef, useState } from 'react';
 import { showStepByStep, type PartOnThePage, type PartState, type PartToDraw, type PlaceOfAPart } from '@acme/bc-module-host';
+import { isThePageLeaving } from '../shell/pageIsLeaving';
 import { layTheBarrier } from './barrier';
 import { useModuleHost } from './moduleHost';
 import { PartStatus } from './PartStatus';
@@ -53,7 +54,7 @@ export function ModulePart({ moduleId, dataEntry, args, properties = noPropertie
       partsOf,
       container: container.current!,
       onState: (newState) => {
-        if (newState.status === 'failed') {
+        if (newState.status === 'failed' && !isThePageLeaving()) {
           console.error(`A part of the module ${moduleId} could not be shown in ${label}.`, newState.error);
         }
         setState(newState);

@@ -3,7 +3,7 @@ import { Button, Dialog, DialogActions, DialogContent, DialogContentText, Dialog
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTexts } from '../i18n/i18n';
-import { pathOf } from '../screens';
+import { usePaths } from '../routes/useLocalisedAddress';
 import { backToTheList } from '../tasks/backToTheList';
 import { isInputAtRiskNow } from '../tasks/leaveGuard';
 
@@ -14,12 +14,13 @@ import { isInputAtRiskNow } from '../tasks/leaveGuard';
 export function BackToListButton() {
   const texts = useTexts();
   const navigate = useNavigate();
+  const paths = usePaths();
   const [isAsking, setAsking] = useState(false);
   const [isTheListElsewhere, setTheListElsewhere] = useState(false);
   const goBack = () => {
     setAsking(false);
     void backToTheList({
-      showTheListHere: () => navigate(pathOf.allTasks),
+      showTheListHere: () => navigate(paths.allTasks),
       showWhereTheListIs: () => setTheListElsewhere(true),
     });
   };

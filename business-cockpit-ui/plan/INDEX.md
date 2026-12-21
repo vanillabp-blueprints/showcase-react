@@ -69,7 +69,7 @@ Started: 2026-12-20
 | S60  | A clerk sees changes without a reload (4 of 4)                              | done        | LIVE-019, LIVE-020, LIVE-022, LIVE-023, LIVE-024           | `sh plan/checks/S60.sh`  |
 | S61  | A module adds pages, dialogs, buttons and charts of its own (1 of 2)        | done        | EXT-012, EXT-013, EXT-014, EXT-018, EXT-023, EXT-060       | `sh plan/checks/S61.sh`  |
 | S62  | A module adds pages, dialogs, buttons and charts of its own (2 of 2)        | done        | EXT-024, EXT-039, EXT-042                                  | `sh plan/checks/S62.sh`  |
-| S63  | A clerk works in their language, in every browser (1 of 2)                  | open        | NAV-014, NAV-015, NAV-016, NAV-028, SET-003, I18N-003      | `sh plan/checks/S63.sh`  |
+| S63  | A clerk works in their language, in every browser (1 of 2)                  | done        | NAV-014, NAV-015, NAV-016, NAV-028, SET-003, I18N-003      | `sh plan/checks/S63.sh`  |
 | S64  | A clerk works in their language, in every browser (2 of 2)                  | open        | I18N-008                                                   | `sh plan/checks/S64.sh`  |
 | S65  | A clerk sees their rights and the pictures of persons (1 of 2)              | open        | NAV-019, NAV-020, NAV-021, NAV-022, NAV-027, NAV-030       | `sh plan/checks/S65.sh`  |
 | S66  | A clerk sees their rights and the pictures of persons (2 of 2)              | open        | NAV-035, NAV-036                                           | `sh plan/checks/S66.sh`  |

@@ -3,7 +3,7 @@ import type { MouseEvent } from 'react';
 import { UI_URI_TYPE_EXTERNAL } from '@acme/bc-module-kit';
 import type { UserTask } from '../api/generated/official-gui-api';
 import { lookOfTheTitle, type RowState } from '../lists/rowLook';
-import { pathOf } from '../screens';
+import { usePaths } from '../routes/useLocalisedAddress';
 import { useModuleHost } from '../modules/moduleHost';
 import { openTaskInATabOfItsOwn } from './openTaskTab';
 
@@ -30,7 +30,7 @@ export function TaskTitleLink({ userTask, title, state }: { userTask: UserTask; 
 }
 
 function TitleOfATaskPage({ userTaskId, title, state }: { userTaskId: string; title: string; state: RowState }) {
-  const taskPath = pathOf.task(userTaskId);
+  const taskPath = usePaths().task(userTaskId);
   const openInATabOfItsOwn = (event: MouseEvent) => {
     if (!isAPlainClick(event)) {
       return;
