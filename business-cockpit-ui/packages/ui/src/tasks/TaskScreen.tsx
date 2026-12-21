@@ -17,6 +17,7 @@ import { ActionToast } from './ActionToast';
 import { useClaimThatAsksFirst } from './ConfirmClaimDialog';
 import { useTaskActions, type ChangeOfARow } from './taskActions';
 import { tellTheListsThatTheTaskChanged } from './taskChannel';
+import { frameOfThePageAreas, pageThatFillsTheRoom } from './TaskFrame';
 
 const tasklist = new OfficialTasklistApi();
 
@@ -96,7 +97,7 @@ export function TaskScreen() {
   );
 
   return (
-    <Box component="main" sx={{ padding: 2 }}>
+    <Box component="main" sx={pageThatFillsTheRoom}>
       <Typography variant="h5" component="h1" sx={visuallyHidden}>
         {texts('screens.task')}
       </Typography>
@@ -124,6 +125,7 @@ export function TaskScreen() {
           partsOf={partsOf}
           label={texts('screens.taskForm')}
           testId="task-form"
+          sx={frameOfThePageAreas}
           notMine={texts('screens.taskFormNotMine', { module: taskAsLoaded.workflowModuleId })}
         />
       )}

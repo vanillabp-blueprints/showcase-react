@@ -9,10 +9,12 @@ import type { OpenDialogFrame } from './actions.js';
 import { DEFAULT_WHEN_DEFINED_TIMEOUT_MS } from './errors.js';
 import { createBuildListeners, type NewBuildListener } from './builds.js';
 import { createParts, DEFAULT_AREAS } from './parts.js';
+import { createAddresses, type RowWithAnAddress } from './addresses.js';
 
 export { MANIFEST_RECHECK_MS } from './loader.js';
 export type { WorkflowModule } from './registry.js';
 export type { NewBuildListener } from './builds.js';
+export type { RowWithAnAddress } from './addresses.js';
 export type { ActionContext, ActionHandler } from './answers.js';
 export type { DialogFrame, OpenDialogFrame } from './actions.js';
 export type { PlaceOfAPart } from './properties.js';
@@ -54,6 +56,8 @@ export interface ModuleHost extends Loader, ReturnType<typeof createParts> {
   registry: Registry;
   /** Listens for new builds of the modules; the answer stops listening. */
   whenANewBuildComes(listener: NewBuildListener): () => void;
+  /** The address of a user task or a case: its whole `uiUri`, or the path below its module. */
+  addressOf(row: RowWithAnAddress): string;
 }
 
 // The address is known at run time only, so the bundler of the cockpit must leave it alone.
@@ -71,9 +75,10 @@ export function createModuleHost(options: ModuleHostOptions = {}): ModuleHost {
   );
   const builds = createBuildListeners();
   if (options.onNewBuild) builds.whenANewBuildComes(options.onNewBuild);
+  const modulePath = options.modulePath ?? ((moduleId: string) => `/wm/${encodeURIComponent(moduleId)}/`);
   const loader = createLoader({
     registry,
-    modulePath: options.modulePath ?? ((moduleId) => `/wm/${encodeURIComponent(moduleId)}/`),
+    modulePath,
     fetch: fetchFunction,
     importModule: options.importModule ?? importTheEntry,
     manifestRecheckMs: options.manifestRecheckMs ?? MANIFEST_RECHECK_MS,
@@ -90,5 +95,5 @@ export function createModuleHost(options: ModuleHostOptions = {}): ModuleHost {
     areas: options.areas ?? DEFAULT_AREAS,
     logger: options.logger ?? console,
   });
-  return { registry, ...loader, ...parts, whenANewBuildComes: builds.whenANewBuildComes };
+  return { registry, ...loader, ...parts, ...createAddresses(modulePath), whenANewBuildComes: builds.whenANewBuildComes };
 }

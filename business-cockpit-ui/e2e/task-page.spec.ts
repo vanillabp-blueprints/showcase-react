@@ -4,7 +4,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { isANormal404 } from './fixtures/console.ts';
 import { expect, test } from './fixtures/login.ts';
-import { forgetModule, moduleTester, reactModule, registerModule, testModules, vueModule, type TestModule } from './fixtures/modules.ts';
+import { angularModule, forgetModule, moduleTester, reactModule, registerModule, testModules, vueModule, type TestModule } from './fixtures/modules.ts';
 import { forgetAllUserTasksAndCases, reportEndedUserTask, reportUserTask, type UserTaskReport } from './fixtures/reports.ts';
 import { listGrid } from './fixtures/lists.ts';
 
@@ -205,4 +205,184 @@ test('ACT-019 a change on the open task shows in the list at once', async ({ pag
   await actions.getByRole('button', { name: 'Follow-up' }).click();
   await taskTab.getByRole('button', { name: 'Delete follow-up' }).click();
   await expect(cellOf(page, userTaskId, 'followUp')).not.toContainText('2030');
+});
+
+/** The web component of the module in an area of the task page. */
+const partInTheArea = (page: Page, area: string) => page.locator(`[data-testid="task-form"] section[data-bc-area="${area}"] > *`).first();
+
+/** Puts content of this height into the shadow root of the web component of the area. */
+async function makeTheAreaLong(page: Page, area: string, height: number) {
+  await partInTheArea(page, area).evaluate((element, height) => {
+    const tallBlock = document.createElement('div');
+    tallBlock.dataset.tallBlock = '';
+    tallBlock.style.height = `${height}px`;
+    element.shadowRoot!.appendChild(tallBlock);
+  }, height);
+}
+
+test('TF-008 long content scrolls in its own area', async ({ page }) => {
+  const userTaskId = await reportTaskOf(page, reactModule);
+  await openTheTask(page, userTaskId, reactModule);
+  await makeTheAreaLong(page, 'body', 3000);
+  await makeTheAreaLong(page, 'information', 2000);
+
+  const body = page.locator('section[data-bc-area="body"]');
+  const information = page.locator('section[data-bc-area="information"]');
+  const actions = page.locator('section[data-bc-area="actions"]');
+  // The page itself does not scroll; the long areas scroll on their own.
+  const window = await page.evaluate(() => ({ height: innerHeight, scrolled: document.scrollingElement!.scrollHeight }));
+  expect(window.scrolled).toBe(window.height);
+  for (const area of [body, information]) {
+    expect(await area.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+  }
+  await body.evaluate((element) => element.scrollTo(0, 2000));
+  await information.evaluate((element) => element.scrollTo(0, 1500));
+
+  // The header stays at the top, and the actions stay at the bottom of the visible height.
+  expect((await page.getByRole('banner').boundingBox())!.y).toBe(0);
+  const actionsBox = (await actions.boundingBox())!;
+  expect(actionsBox.y + actionsBox.height).toBeLessThanOrEqual(window.height);
+  await expect(page.getByTestId('approve')).toBeInViewport();
+  // The frame keeps its width: nothing sticks out to the side.
+  expect(await page.evaluate(() => document.scrollingElement!.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
+});
+
+test('TF-016 sendTo reaches receiveMessage of the named area', async ({ page }) => {
+  const errors = errorsOf(page);
+  const userTaskId = await reportTaskOf(page, reactModule);
+  await openTheTask(page, userTaskId, reactModule);
+  // The body tells the actions that the form is complete, and the actions enable their button.
+  await expect(page.getByTestId('approve')).toBeDisabled();
+  await page.getByTestId('complete').click();
+  await expect(page.getByTestId('approve')).toBeEnabled();
+  expect(errors).toEqual([]);
+});
+
+test('TF-019 an EXTERNAL task opens in a tab of its own', async ({ page, context }) => {
+  const userTaskId = await reportTaskOf(page, angularModule, { uiUriType: 'EXTERNAL', uiUriPath: '/review/7', title: { en: 'Review outside' } });
+  await page.goto('/tasks');
+  const row = listGrid(page).locator(`tr[data-row-id="${userTaskId}"]`);
+  const [ownTab] = await Promise.all([context.waitForEvent('page'), row.getByRole('link', { name: 'Review outside' }).click()]);
+  await expect(ownTab).toHaveURL(`/wm/${angularModule.id}/review/7`);
+  // The list stays as it was, in its own tab.
+  await expect(page).toHaveURL('/tasks');
+  await expect(row).toBeVisible();
+});
+
+test('TF-020 the address of a task follows its uiUri', async ({ page }) => {
+  const onAPath = await reportTaskOf(page, angularModule, { uiUriType: 'EXTERNAL', uiUriPath: '/review/7?tab=notes', title: { en: 'On a path' } });
+  const withoutASlash = await reportTaskOf(page, angularModule, { uiUriType: 'EXTERNAL', uiUriPath: 'review/8', title: { en: 'Without a slash' } });
+  const wholeAddress = await reportTaskOf(page, angularModule, { uiUriType: 'EXTERNAL', uiUriPath: 'https://reviews.example.com/7', title: { en: 'Whole address' } });
+  const plainHttp = await reportTaskOf(page, angularModule, { uiUriType: 'EXTERNAL', uiUriPath: 'http://reviews.example.com/8', title: { en: 'Plain http' } });
+  await page.goto('/tasks');
+  const linkOf = (userTaskId: string) => listGrid(page).locator(`tr[data-row-id="${userTaskId}"] [data-column="title"] a`);
+  await expect(linkOf(onAPath)).toHaveAttribute('href', `/wm/${angularModule.id}/review/7?tab=notes`);
+  await expect(linkOf(withoutASlash)).toHaveAttribute('href', `/wm/${angularModule.id}/review/8`);
+  await expect(linkOf(wholeAddress)).toHaveAttribute('href', 'https://reviews.example.com/7');
+  await expect(linkOf(plainHttp)).toHaveAttribute('href', 'http://reviews.example.com/8');
+});
+
+// Holds back every request `page.subscribe` of the module parts until the test lets it go, so a
+// message can be sent before its target area has subscribed. The answers of the host are written
+// down, so the test knows the id of a subscription.
+async function holdBackTheSubscriptions(page: Page) {
+  await page.addInitScript(() => {
+    const held: Array<() => boolean> = [];
+    const answers: Array<{ requestId: string; result?: { subscriptionId?: string } }> = [];
+    const dispatch = EventTarget.prototype.dispatchEvent;
+    const testWindow = window as unknown as { holdSubscriptions: boolean; letTheSubscriptionsGo: () => void; subscriptionIds: () => string[] };
+    testWindow.holdSubscriptions = true;
+    EventTarget.prototype.dispatchEvent = function (event: Event) {
+      const detail = (event as CustomEvent).detail as { action?: string } | undefined;
+      if (event.type === 'bc-request' && detail?.action === 'page.subscribe') {
+        this.addEventListener('bc-response', (answer) => answers.push((answer as CustomEvent).detail));
+        if (testWindow.holdSubscriptions) {
+          held.push(() => dispatch.call(this, event));
+          return true;
+        }
+      }
+      return dispatch.call(this, event);
+    };
+    testWindow.letTheSubscriptionsGo = () => {
+      testWindow.holdSubscriptions = false;
+      held.splice(0).forEach((send) => send());
+    };
+    testWindow.subscriptionIds = () => answers.flatMap((answer) => (answer.result?.subscriptionId ? [answer.result.subscriptionId] : []));
+  });
+}
+
+const letTheSubscriptionsGo = (page: Page) => page.evaluate(() => (window as unknown as { letTheSubscriptionsGo: () => void }).letTheSubscriptionsGo());
+
+/** Sends a request of the event protocol from the web component of an area, as its wrapper does. */
+function sendFromTheArea(page: Page, area: string, action: string, args: Record<string, unknown>) {
+  return partInTheArea(page, area).evaluate((element, { action, args }) => {
+    element.dispatchEvent(new CustomEvent('bc-request', { detail: { requestId: `request-${Math.random()}`, action, args } }));
+  }, { action, args });
+}
+
+test('TF-022 messages wait for the target and stop after unsubscribe', async ({ page }) => {
+  const errors = errorsOf(page);
+  await holdBackTheSubscriptions(page);
+  const userTaskId = await reportTaskOf(page, reactModule);
+  const secondTaskId = await reportTaskOf(page, reactModule);
+  await openTheTask(page, userTaskId, reactModule);
+
+  // The body sends before the actions have subscribed. The message waits, and reaches the actions
+  // once they subscribe.
+  await page.getByTestId('complete').click();
+  await page.waitForTimeout(300);
+  await expect(page.getByTestId('approve')).toBeDisabled();
+  await letTheSubscriptionsGo(page);
+  await expect(page.getByTestId('approve')).toBeEnabled();
+
+  // After unsubscribe no message reaches the actions, also not when they subscribe again.
+  await partInTheArea(page, 'actions').evaluate((element) => {
+    const messages: unknown[] = [];
+    element.addEventListener('bc-message', (event) => messages.push((event as CustomEvent).detail.message));
+    (window as unknown as { messagesOfTheActions: unknown[] }).messagesOfTheActions = messages;
+  });
+  const [subscriptionId] = await page.evaluate(() => (window as unknown as { subscriptionIds: () => string[] }).subscriptionIds());
+  await sendFromTheArea(page, 'actions', 'page.unsubscribe', { subscriptionId });
+  await sendFromTheArea(page, 'body', 'page.sendTo', { target: 'actions', message: { complete: false } });
+  await page.waitForTimeout(300);
+  await sendFromTheArea(page, 'actions', 'page.subscribe', {});
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => (window as unknown as { messagesOfTheActions: unknown[] }).messagesOfTheActions)).toEqual([]);
+  await expect(page.getByTestId('approve')).toBeEnabled();
+
+  // A message kept for an area is dropped when the page is left.
+  await page.evaluate(() => ((window as unknown as { holdSubscriptions: boolean }).holdSubscriptions = true));
+  await page.evaluate((path) => {
+    window.history.pushState({}, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, `/tasks/${secondTaskId}`);
+  await expect(page.getByTestId('approve')).toBeDisabled();
+  await page.getByTestId('complete').click();
+  await page.evaluate(() => {
+    window.history.pushState({}, '', '/tasks');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await page.evaluate((path) => {
+    window.history.pushState({}, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, `/tasks/${secondTaskId}`);
+  await expect(page.getByTestId('task-title')).toBeVisible();
+  await letTheSubscriptionsGo(page);
+  await page.waitForTimeout(300);
+  await expect(page.getByTestId('approve')).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
+test('TF-023 the note is an input field in the header', async ({ page }) => {
+  const userTaskId = await reportTaskOf(page, reactModule);
+  await openTheTask(page, userTaskId, reactModule);
+  // The field is there at once, without a click on a button.
+  const note = page.getByRole('banner').getByRole('textbox', { name: 'Note' });
+  await expect(note).toBeVisible();
+  await expect(note).toBeEditable();
+  await note.fill('Customer calls back on Monday');
+  await note.press('Enter');
+  await expect.poll(async () => (await userTaskOnTheServer(page, userTaskId)).note).toBe('Customer calls back on Monday');
+  await page.reload();
+  await expect(page.getByRole('banner').getByRole('textbox', { name: 'Note' })).toHaveValue('Customer calls back on Monday');
 });

@@ -95,7 +95,7 @@ function TaskCell({ column, userTask, selection, actions, claim }: TaskCellProps
     case 'title':
       return canBeOpenedHere(userTask.uiUriType) ? (
         <CellText text={title}>
-          <TaskTitleLink userTaskId={userTask.id} title={title} state={stateOf(userTask)} />
+          <TaskTitleLink userTask={userTask} title={title} state={stateOf(userTask)} />
         </CellText>
       ) : (
         <UnknownUiUriType title={title} note={texts('lists.taskCannotBeOpenedHere')} />
