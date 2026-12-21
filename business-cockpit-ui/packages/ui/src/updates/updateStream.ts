@@ -1,18 +1,28 @@
 import { guiApiBasePath } from '../api/basePath';
-import type { UserTaskUpdate } from '../api/generated/cockpit-gui-api';
+import type { UserTaskUpdate, WorkflowUpdate } from '../api/generated/cockpit-gui-api';
 
-type UserTaskUpdateListener = (update: UserTaskUpdate) => void;
+type UpdateListener<Update> = (update: Update) => void;
 
-const listeners = new Set<UserTaskUpdateListener>();
+// The listeners of each event of the stream: `UserTask` for user tasks, `Workflow` for cases.
+const listenersOf = {
+  UserTask: new Set<UpdateListener<UserTaskUpdate>>(),
+  Workflow: new Set<UpdateListener<WorkflowUpdate>>(),
+};
+type NameOfAnEvent = keyof typeof listenersOf;
+
 let stream: EventSource | undefined;
 let pauseBeforeTheNextTry = 1000;
 const longestPause = 15000;
 
-function tellTheListeners(message: MessageEvent<string>) {
-  const updates = JSON.parse(message.data) as UserTaskUpdate[];
-  for (const update of updates) {
-    listeners.forEach((listener) => listener(update));
-  }
+const hasListeners = () => listenersOf.UserTask.size > 0 || listenersOf.Workflow.size > 0;
+
+function tellTheListenersOf(name: NameOfAnEvent) {
+  return (message: MessageEvent<string>) => {
+    const updates = JSON.parse(message.data) as Array<UserTaskUpdate & WorkflowUpdate>;
+    for (const update of updates) {
+      listenersOf[name].forEach((listener) => listener(update));
+    }
+  };
 }
 
 // One stream per browser tab. A stream the server closed connects again after a pause that grows
@@ -20,22 +30,21 @@ function tellTheListeners(message: MessageEvent<string>) {
 // connection, as long as the stream is not closed.
 function connect() {
   stream = new EventSource(`${guiApiBasePath}/updates`);
-  stream.addEventListener('UserTask', tellTheListeners);
+  stream.addEventListener('UserTask', tellTheListenersOf('UserTask'));
+  stream.addEventListener('Workflow', tellTheListenersOf('Workflow'));
   stream.addEventListener('open', () => {
     pauseBeforeTheNextTry = 1000;
   });
   stream.addEventListener('error', () => {
     if (stream?.readyState === EventSource.CLOSED) {
       stream = undefined;
-      setTimeout(() => listeners.size > 0 && !stream && connect(), pauseBeforeTheNextTry);
+      setTimeout(() => hasListeners() && !stream && connect(), pauseBeforeTheNextTry);
       pauseBeforeTheNextTry = Math.min(pauseBeforeTheNextTry * 2, longestPause);
     }
   });
 }
 
-// Listens to the events `UserTask` of the update stream. An event only names a task; whoever
-// listens reads the task again. The stream opens with the first listener.
-export function listenToUserTaskUpdates(listener: UserTaskUpdateListener) {
+function listenTo<Update>(listeners: Set<UpdateListener<Update>>, listener: UpdateListener<Update>) {
   listeners.add(listener);
   if (!stream) {
     connect();
@@ -43,4 +52,15 @@ export function listenToUserTaskUpdates(listener: UserTaskUpdateListener) {
   return () => {
     listeners.delete(listener);
   };
+}
+
+// Listens to the events `UserTask` of the update stream. An event only names a task; whoever
+// listens reads the task again. The stream opens with the first listener.
+export function listenToUserTaskUpdates(listener: UpdateListener<UserTaskUpdate>) {
+  return listenTo(listenersOf.UserTask, listener);
+}
+
+// Listens to the events `Workflow` of the update stream, in the same way, for cases.
+export function listenToWorkflowUpdates(listener: UpdateListener<WorkflowUpdate>) {
+  return listenTo(listenersOf.Workflow, listener);
 }

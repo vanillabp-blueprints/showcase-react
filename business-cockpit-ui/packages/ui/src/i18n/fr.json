@@ -17,6 +17,7 @@
   "bulk.endedOrSuspendedTitle": "Tâches terminées ou suspendues",
   "bulk.no": "Non",
   "bulk.yes": "Oui",
+  "case.changedByOthers": "{name} a modifié ce dossier. Parlez-en avec cette personne avant de continuer, pour ne pas perdre de données.",
   "case.loading": "Chargement du dossier",
   "case.notFound": "Ce dossier n'existe pas, ou vous ne pouvez pas le voir.",
   "case.notLoaded": "Le dossier n'a pas pu être chargé.",

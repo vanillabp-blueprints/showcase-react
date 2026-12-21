@@ -17,6 +17,7 @@
   "bulk.endedOrSuspendedTitle": "Tareas terminadas o suspendidas",
   "bulk.no": "No",
   "bulk.yes": "Sí",
+  "case.changedByOthers": "{name} ha cambiado este caso. Hable con esa persona antes de seguir, para no perder datos.",
   "case.loading": "Cargando el caso",
   "case.notFound": "Este caso no existe o no puede verlo.",
   "case.notLoaded": "No se pudo cargar el caso.",

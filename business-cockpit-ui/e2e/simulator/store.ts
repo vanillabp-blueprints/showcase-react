@@ -48,6 +48,9 @@ function withoutEventFields<T extends { id?: string; createdAt?: string }>(repor
 // change reported by a workflow module names no user.
 export type UserTaskChangeListener = (userTaskId: string, workflowModuleId: string | undefined, initiator?: string) => void;
 
+// Hears of every change of a case, in the same way.
+export type WorkflowChangeListener = (workflowId: string, workflowModuleId: string | undefined, initiator?: string) => void;
+
 export class SimulatorStore {
   private readonly userTaskChangeListeners: UserTaskChangeListener[] = [];
 
@@ -59,6 +62,18 @@ export class SimulatorStore {
     this.changesOfTheData += 1;
     const workflowModuleId = this.userTasks.get(userTaskId)?.workflowModuleId;
     this.userTaskChangeListeners.forEach((listener) => listener(userTaskId, workflowModuleId, initiator));
+  }
+
+  private readonly workflowChangeListeners: WorkflowChangeListener[] = [];
+
+  listenToWorkflowChanges(listener: WorkflowChangeListener) {
+    this.workflowChangeListeners.push(listener);
+  }
+
+  tellAboutWorkflowChange(workflowId: string, initiator?: string) {
+    this.changesOfTheData += 1;
+    const workflowModuleId = this.workflows.get(workflowId)?.workflowModuleId;
+    this.workflowChangeListeners.forEach((listener) => listener(workflowId, workflowModuleId, initiator));
   }
 
   // Counts every change of the user tasks and cases. A sorted list kept for paging is valid as long
@@ -191,14 +206,14 @@ export class SimulatorStore {
       workflow.endReason = end;
     }
     this.workflows.set(report.workflowId, workflow);
-    this.changesOfTheData += 1;
+    this.tellAboutWorkflowChange(report.workflowId);
   }
 
   suspendWorkflow(report: WorkflowLifecycleEvent, suspended: boolean) {
     const workflow = this.workflows.get(report.workflowId);
     if (workflow) {
       workflow.suspendedAt = suspended ? report.timestamp : undefined;
-      this.changesOfTheData += 1;
+      this.tellAboutWorkflowChange(report.workflowId);
     }
   }
 }

@@ -31,3 +31,34 @@ export class GuiApiError extends Error {
 export function keepTheStatusOfEveryError(client: Pick<Client, 'interceptors'>) {
   client.interceptors.error.use((error, response) => (response ? new GuiApiError(response.status, error) : error));
 }
+
+// The browser cancels the requests of a page that goes away, for example on a reload or when the
+// user types another address. Such a request fails, but nothing went wrong, and the page is gone
+// before it could show the error. Chromium may cancel the requests before it fires `pagehide`. So a
+// failed request waits a moment first. A page that goes away runs no timer any more, and when the
+// page is still there, the request fails as it would at once.
+const waitBeforeAFailure = 250;
+let isThePageGoingAway = false;
+window.addEventListener('pagehide', () => {
+  isThePageGoingAway = true;
+});
+// The browser may keep the page and show it again, for example after "back".
+window.addEventListener('pageshow', () => {
+  isThePageGoingAway = false;
+});
+
+export function staySilentWhileThePageGoesAway(client: Pick<Client, 'setConfig'>) {
+  client.setConfig({
+    fetch: async (...request: Parameters<typeof fetch>) => {
+      try {
+        return await fetch(...request);
+      } catch (error) {
+        await new Promise((resolve) => setTimeout(resolve, waitBeforeAFailure));
+        if (isThePageGoingAway) {
+          return new Promise<Response>(() => {});
+        }
+        throw error;
+      }
+    },
+  });
+}

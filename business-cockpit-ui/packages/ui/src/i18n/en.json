@@ -17,6 +17,7 @@
   "bulk.endedOrSuspendedTitle": "Ended or suspended tasks",
   "bulk.no": "No",
   "bulk.yes": "Yes",
+  "case.changedByOthers": "{name} has changed this case. Please talk to them before you go on, to avoid losing data.",
   "case.loading": "Loading the case",
   "case.notFound": "This case does not exist, or you may not see it.",
   "case.notLoaded": "The case could not be loaded.",

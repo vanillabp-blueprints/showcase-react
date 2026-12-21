@@ -572,7 +572,7 @@ function changeWorkflowNotes(store: SimulatorStore, user: TestUser, workflowIds:
     workflow.note = text || undefined;
     workflow.timestamp = new Date().toISOString();
   }
-  store.changesOfTheData += 1;
+  visible.forEach((workflow) => store.tellAboutWorkflowChange(workflow.workflowId, user.id));
   return isSingle ? { status: 200, json: workflowAsTheCockpitAnswersIt(store, visible[0]) } : { status: 200 };
 }
 

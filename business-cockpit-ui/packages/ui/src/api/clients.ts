@@ -4,13 +4,14 @@ import { client as officialGuiApiClient } from './generated/official-gui-api';
 import { createClient, createConfig } from './generated/official-gui-api/client';
 import { client as cockpitGuiApiClient } from './generated/cockpit-gui-api';
 import { guiApiBasePath } from './basePath';
-import { keepTheStatusOfEveryError, loadThePageAgainOnEvery401 } from './client';
+import { keepTheStatusOfEveryError, loadThePageAgainOnEvery401, staySilentWhileThePageGoesAway } from './client';
 
 officialGuiApiClient.setConfig({ baseUrl: guiApiBasePath });
 cockpitGuiApiClient.setConfig({ baseUrl: guiApiBasePath });
 for (const client of [officialGuiApiClient, cockpitGuiApiClient]) {
   loadThePageAgainOnEvery401(client);
   keepTheStatusOfEveryError(client);
+  staySilentWhileThePageGoesAway(client);
 }
 
 // The same endpoints of the task list below the base path of the user's own tasks. The backend
@@ -19,6 +20,7 @@ for (const client of [officialGuiApiClient, cockpitGuiApiClient]) {
 const usersOwnTasksClient = createClient(createConfig({ baseUrl: `${guiApiBasePath}/current-user`, throwOnError: true }));
 loadThePageAgainOnEvery401(usersOwnTasksClient);
 keepTheStatusOfEveryError(usersOwnTasksClient);
+staySilentWhileThePageGoesAway(usersOwnTasksClient);
 
 export { officialGuiApiClient, cockpitGuiApiClient, usersOwnTasksClient };
 export {

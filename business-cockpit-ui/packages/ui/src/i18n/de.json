@@ -17,6 +17,7 @@
   "bulk.endedOrSuspendedTitle": "Beendete oder angehaltene Aufgaben",
   "bulk.no": "Nein",
   "bulk.yes": "Ja",
+  "case.changedByOthers": "{name} hat diesen Fall geändert. Bitte sprechen Sie mit dieser Person, bevor Sie weitermachen, damit keine Daten verloren gehen.",
   "case.loading": "Der Fall wird geladen",
   "case.notFound": "Diesen Fall gibt es nicht, oder Sie dürfen ihn nicht sehen.",
   "case.notLoaded": "Der Fall konnte nicht geladen werden.",
