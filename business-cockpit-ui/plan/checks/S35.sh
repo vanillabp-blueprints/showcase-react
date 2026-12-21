@@ -5,4 +5,4 @@ node -e 'const p=require("./packages/bc-module-host/package.json"); const d=Obje
 npm ci
 npm run build
 node scripts/check-no-import.mjs packages/ui/src
-node --test packages/bc-module-kit/test/
+node --test "packages/bc-module-kit/test/*.test.mjs"

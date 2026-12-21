@@ -1,19 +1,28 @@
 {
   "name": "@acme/bc-theme",
   "version": "0.1.0-SNAPSHOT",
-  "description": "The colours, fonts and logo of the ACME Business Cockpit.",
+  "description": "The colours, fonts, logo and favicon of the ACME Business Cockpit, from the design system.",
   "type": "module",
   "files": [
-    "dist",
-    "src"
+    "src",
+    "assets"
   ],
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "build": "node -e \"console.log('The theme ships its CSS files from src and needs no build.')\""
+    "build": "node --test \"test/*.test.mjs\""
   },
   "exports": {
-    "./rows.css": "./src/rows.css"
+    "./tokens.css": "./src/tokens.css",
+    "./rows.css": "./src/rows.css",
+    ".": {
+      "types": "./src/values.d.ts",
+      "default": "./src/values.js"
+    },
+    "./assets/*": "./assets/*"
+  },
+  "devDependencies": {
+    "@acme/bc-types": ">=0.1.0-SNAPSHOT <0.1.1"
   }
 }

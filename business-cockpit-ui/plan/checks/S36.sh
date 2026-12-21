@@ -4,5 +4,5 @@ set -e
 test -f e2e/modules/angular-module/angular.json
 npm ci
 npm run build --workspaces --if-present
-node --test packages/bc-module-kit/test/
+node --test "packages/bc-module-kit/test/*.test.mjs"
 npx playwright test e2e/module-host.spec.ts

@@ -7,4 +7,4 @@ grep -q -- "--" packages/bc-theme/src/tokens.css
 npm ci
 npm run build
 node scripts/check-bundle.mjs packages/ui/dist
-node --test packages/bc-module-kit/test/
+node --test "packages/bc-module-kit/test/*.test.mjs"
