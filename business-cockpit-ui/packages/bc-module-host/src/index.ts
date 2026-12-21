@@ -46,7 +46,7 @@ export interface ModuleHostOptions {
   actions?: Record<string, ActionHandler>;
   /** Draws the modal frame of a dialog of a module. Without it, the dialogs get UNKNOWN_ACTION. */
   openDialogFrame?: OpenDialogFrame;
-  /** Set on every web component, for example language and currentUser. */
+  /** Set on every web component, for example language and currentUser. changeTheHostProperties changes them later. */
   properties?: Record<string, unknown>;
   /** The areas this cockpit lays out; by default those of the types library. */
   areas?: readonly string[];

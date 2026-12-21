@@ -51,6 +51,11 @@ export function App() {
     [user, isLanguageKnown],
   );
 
+  // Every part of a module on the page gets a new language at once, and every later part starts with it.
+  useEffect(() => {
+    moduleHost?.changeTheHostProperties({ language });
+  }, [moduleHost, language]);
+
   if (!appInformation || !user || !isLanguageKnown || !moduleHost) {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', marginTop: 8 }}>

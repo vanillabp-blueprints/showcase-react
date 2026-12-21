@@ -1,18 +1,13 @@
-import { Alert, Snackbar, type SnackbarCloseReason } from '@mui/material';
+import { Alert } from '@mui/material';
+import { toastShownForMs, ToastAboveEveryDialog } from '../toasts/Toasts';
 
-// The toast that tells the user what became of an action. A click elsewhere in the page does not
-// close it, only its own button or the time does.
+// The toast that tells the user what became of an action. It goes away by itself after a while.
 export function ActionToast({ message, close }: { message: string | undefined; close: () => void }) {
-  const closeUnlessClickedAway = (_event: unknown, reason?: SnackbarCloseReason) => {
-    if (reason !== 'clickaway') {
-      close();
-    }
-  };
   return (
-    <Snackbar open={message !== undefined} onClose={closeUnlessClickedAway} autoHideDuration={8000} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
+    <ToastAboveEveryDialog open={message !== undefined} close={close} autoHideDuration={toastShownForMs} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
       <Alert severity="warning" variant="filled" onClose={close} data-action-toast>
         {message}
       </Alert>
-    </Snackbar>
+    </ToastAboveEveryDialog>
   );
 }

@@ -45,6 +45,10 @@ export interface PartsOptions {
 
 export function createParts(options: PartsOptions) {
   const { registry, loader, logger } = options;
+  // The properties of the host can change while parts are shown, for example the language. So the
+  // host keeps its own copy and knows every part it has drawn and not removed yet.
+  const propertiesOfTheHost = { ...options.properties };
+  const partsOnThePage = new Set<DrawnPart>();
   // Which build of which module defined a name, so a new build with an old name is noticed.
   const buildThatDefined = new Map<string, string>();
 
@@ -167,7 +171,7 @@ export function createParts(options: PartsOptions) {
     const elements = new Map<string, HTMLElement>();
     for (const [area, name] of Object.entries(areas)) {
       const element = createTheElement(moduleId, name, () => elements.forEach((created) => created.parentElement?.remove()));
-      Object.assign(element, propertiesOfThePart(place, area, options.properties, properties));
+      Object.assign(element, propertiesOfThePart(place, area, propertiesOfTheHost, properties));
       page.listenTo(element, area);
       const section = document.createElement('section');
       section.dataset.bcArea = area;
@@ -175,14 +179,26 @@ export function createParts(options: PartsOptions) {
       container.append(section);
       elements.set(area, element);
     }
-    return {
+    const drawn: DrawnPart = {
       elements,
       update: (changed) => elements.forEach((element) => Object.assign(element, changed)),
       remove: () => {
+        partsOnThePage.delete(drawn);
         elements.forEach((element) => element.parentElement?.remove());
         page.forget();
       },
     };
+    partsOnThePage.add(drawn);
+    return drawn;
+  }
+
+  /**
+   * Changes properties of the host, for example `language` after the user chose another one. Every
+   * web component on the page gets them at once, and every part drawn later starts with them.
+   */
+  function changeTheHostProperties(changed: Record<string, unknown>) {
+    Object.assign(propertiesOfTheHost, changed);
+    partsOnThePage.forEach((part) => part.update(changed));
   }
 
   // The actions of the cockpit, and the dialogs, which the host opens with its own steps.
@@ -203,6 +219,7 @@ export function createParts(options: PartsOptions) {
     load,
     draw,
     pickAreas,
+    changeTheHostProperties,
     showUserTask: (moduleId: string, userTask: UserTask, container: Element, properties?: Record<string, unknown>) =>
       showPage(moduleId, USER_TASK_FORM, { userTask }, container, properties),
     showWorkflow: (moduleId: string, workflow: Workflow, container: Element, properties?: Record<string, unknown>) =>
