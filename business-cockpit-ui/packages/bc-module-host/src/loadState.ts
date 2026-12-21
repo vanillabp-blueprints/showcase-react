@@ -77,21 +77,30 @@ export function showStepByStep(host: StepsOfTheHost, request: PartRequest): Part
     try {
       report({ status: 'loading', step });
       const answer = await host.ask(moduleId, request.dataEntry, request.args);
-      const parts = answer === undefined ? [] : request.partsOf(answer);
+      // An answer whose areas this cockpit does not know has nothing to draw here, the same as undefined.
+      const parts = answer === undefined ? [] : request.partsOf(answer).filter((part) => Object.keys(part.areas).length > 0);
       if (parts.length === 0) {
         report({ status: 'notMine' });
         return;
       }
+      step = 'load';
+      // When the build the loader holds defined every name already, the parts are drawn at once,
+      // without a loading state.
+      const namesOfAllParts = parts.flatMap((part) => Object.values(part.areas));
+      if (!namesOfAllParts.every((name) => customElements.get(name))) report({ status: 'loading', step });
+      // All parts load at the same time. Parts of one visual entry share the one load of the loader.
+      await Promise.all(
+        parts.map((part) =>
+          host.load(moduleId, part.entry, Object.values(part.areas)).catch((error: unknown) => {
+            entry = part.entry;
+            throw error;
+          }),
+        ),
+      );
+      if (isRemoved) return;
+      step = 'draw';
       for (const part of parts) {
-        step = 'load';
         entry = part.entry;
-        const names = Object.values(part.areas);
-        // When the build the loader holds defined every name already, the part is drawn at once,
-        // without a loading state.
-        if (!names.every((name) => customElements.get(name))) report({ status: 'loading', step });
-        await host.load(moduleId, part.entry, names);
-        if (isRemoved) return;
-        step = 'draw';
         drawn.push(host.draw(moduleId, part.areas, request.container, request.properties));
       }
       report({ status: 'shown' });

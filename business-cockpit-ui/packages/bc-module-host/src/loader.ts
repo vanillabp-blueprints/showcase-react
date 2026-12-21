@@ -18,10 +18,17 @@ export interface LoaderOptions {
 }
 
 export interface Loader {
-  /** The manifest of a module, or undefined when the module has none or nothing to load. */
-  readManifest(moduleId: string): Promise<BcManifest | undefined>;
-  /** The exports of an entry, or undefined when the manifest does not name it. */
-  loadEntry(moduleId: string, entry: string): Promise<unknown>;
+  /**
+   * The manifest of a module, or undefined when the module has none or nothing to load. With
+   * recheck false, a manifest the loader holds is taken as it is, however old it is.
+   */
+  readManifest(moduleId: string, recheck?: boolean): Promise<BcManifest | undefined>;
+  /**
+   * The exports of an entry, or undefined when the manifest does not name it. The ask of a data
+   * entry rechecks the manifest. The load of the visual entry it answered does not, so both come
+   * from the same build, and one ask reads the manifest at most once.
+   */
+  loadEntry(moduleId: string, entry: string, recheck?: boolean): Promise<unknown>;
   /** The address of the manifest, for messages and for the entries' addresses. */
   manifestUrlOf(moduleId: string): string;
   /**
@@ -94,7 +101,7 @@ export function createLoader(options: LoaderOptions): Loader {
     return manifest;
   }
 
-  async function readTheManifest(moduleId: string): Promise<BcManifest | undefined> {
+  async function readTheManifest(moduleId: string, recheck = true): Promise<BcManifest | undefined> {
     const module = await options.registry.get(moduleId);
     if (!module?.uri) {
       return undefined;
@@ -104,15 +111,15 @@ export function createLoader(options: LoaderOptions): Loader {
       return undefined;
     }
     const isFresh = state.manifest && Date.now() - state.readAt < options.manifestRecheckMs;
-    if (isFresh) {
+    if (state.manifest && (isFresh || !recheck)) {
       return state.manifest;
     }
     state.reading ??= fetchTheManifest(moduleId, state).finally(() => (state.reading = undefined));
     return state.reading;
   }
 
-  async function loadEntry(moduleId: string, entry: string): Promise<unknown> {
-    const manifest = await readTheManifest(moduleId);
+  async function loadEntry(moduleId: string, entry: string, recheck = true): Promise<unknown> {
+    const manifest = await readTheManifest(moduleId, recheck);
     if (!manifest || manifest.entries[entry] === undefined) {
       return undefined;
     }

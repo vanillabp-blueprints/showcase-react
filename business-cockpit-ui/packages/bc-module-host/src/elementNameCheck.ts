@@ -18,7 +18,7 @@ const aCustomElementName = /^[a-z][a-z0-9._\-·À-￿]*-[a-z0-9._\-·À-￿]*$/;
 export function problemOfTheName(name: string, moduleId: string, otherModuleIds: string[]): string | undefined {
   const prefix = elementPrefix(moduleId);
   if (!aCustomElementName.test(name) || reservedNames.has(name)) {
-    return `'${name}' of module ${moduleId} is no valid name of a custom element`;
+    return `'${name}' of module ${moduleId} is no valid name of a custom element; it must start with '${prefix}-'`;
   }
   if (!name.startsWith(`${prefix}-`)) {
     return `'${name}' of module ${moduleId} does not start with '${prefix}-'`;
@@ -28,7 +28,7 @@ export function problemOfTheName(name: string, moduleId: string, otherModuleIds:
     .map(elementPrefix)
     .find((otherPrefix) => otherPrefix.length > prefix.length && name.startsWith(`${otherPrefix}-`));
   if (longerPrefixOfAnother) {
-    return `'${name}' of module ${moduleId} starts with '${longerPrefixOfAnother}-', the prefix of another module`;
+    return `'${name}' of module ${moduleId} starts with '${longerPrefixOfAnother}-', the prefix of another module; it must start with '${prefix}-' only`;
   }
   return undefined;
 }

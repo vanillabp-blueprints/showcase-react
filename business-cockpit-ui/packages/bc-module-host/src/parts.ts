@@ -45,7 +45,7 @@ export function createParts(options: PartsOptions) {
   const buildThatDefined = new Map<string, string>();
 
   const buildOf = async (moduleId: string) => {
-    const manifest = await loader.readManifest(moduleId);
+    const manifest = await loader.readManifest(moduleId, false);
     return `${moduleId} ${JSON.stringify([manifest?.buildVersion, manifest?.buildTimestamp, manifest?.entries])}`;
   };
 
@@ -82,30 +82,34 @@ export function createParts(options: PartsOptions) {
   async function load(moduleId: string, entry: string, names: string[]): Promise<void> {
     await checkTheNames(moduleId, names);
     const build = await buildOf(moduleId);
-    const definedEarlier = names.find((name) => customElements.get(name) && buildThatDefined.get(name) !== build);
+    // Only a name noted for another build is one of an earlier build. A visual entry often defines
+    // more web components than one part draws, for example every button of the header. Such a name
+    // is defined, but not noted yet, and it belongs to the build the loader holds now.
+    const definedEarlier = names.find((name) => customElements.get(name) && buildThatDefined.has(name) && buildThatDefined.get(name) !== build);
     if (definedEarlier) {
       const message = `Module ${moduleId} was updated, and ${definedEarlier} is defined by its earlier build. Reload the page to show the new version.`;
       logger.error(message);
       throw new BcHostError(ALREADY_DEFINED, moduleId, message, definedEarlier);
     }
     if (names.every((name) => customElements.get(name))) {
+      names.forEach((name) => buildThatDefined.set(name, build));
       return;
     }
-    await loader.loadEntry(moduleId, entry);
-    await Promise.all(
-      names.map((name) =>
-        Promise.race([
-          customElements.whenDefined(name),
-          new Promise((_, reject) =>
-            setTimeout(() => {
-              const message = `Module ${moduleId}: the entry ${entry} did not define ${name} within ${options.whenDefinedTimeoutMs} ms.`;
-              logger.error(message);
-              reject(new BcHostError(NOT_DEFINED_IN_TIME, moduleId, message, name));
-            }, options.whenDefinedTimeoutMs),
-          ),
-        ]).then(() => buildThatDefined.set(name, build)),
-      ),
-    );
+    await loader.loadEntry(moduleId, entry, false);
+    await Promise.all(names.map((name) => waitUntilDefined(moduleId, entry, name).then(() => buildThatDefined.set(name, build))));
+  }
+
+  /** Waits for one web component, with a time limit. The timer stops once the name is defined. */
+  function waitUntilDefined(moduleId: string, entry: string, name: string): Promise<unknown> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tooLate = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        const message = `Module ${moduleId}: the entry ${entry} did not define ${name} within ${options.whenDefinedTimeoutMs} ms.`;
+        logger.error(message);
+        reject(new BcHostError(NOT_DEFINED_IN_TIME, moduleId, message, name));
+      }, options.whenDefinedTimeoutMs);
+    });
+    return Promise.race([customElements.whenDefined(name), tooLate]).finally(() => clearTimeout(timer));
   }
 
   /** The areas of an answer this cockpit shows: those it knows, or else 'all'. */
