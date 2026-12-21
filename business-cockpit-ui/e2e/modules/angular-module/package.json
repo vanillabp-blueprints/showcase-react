@@ -1,0 +1,28 @@
+{
+  "name": "@acme/angular-test-module",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A workflow module in Angular for the tests of the cockpit: the taxi ride. Built ahead of time with the Angular CLI.",
+  "type": "module",
+  "bc": {
+    "workflowModuleId": "angular-test-module"
+  },
+  "scripts": {
+    "build": "node build.mjs && bc-check-entries dist/bc-manifest.json --limit 32kb --metafile meta.json"
+  },
+  "dependencies": {
+    "@acme/bc-module-kit": ">=0.1.0-SNAPSHOT <0.1.1",
+    "@angular/common": "22.3.4",
+    "@angular/core": "22.3.4",
+    "@angular/platform-browser": "22.3.4",
+    "rxjs": "7.8.2",
+    "tslib": "2.9.1"
+  },
+  "devDependencies": {
+    "@angular/build": "22.3.2",
+    "@angular/cli": "22.3.2",
+    "@angular/compiler": "22.3.4",
+    "@angular/compiler-cli": "22.3.4",
+    "typescript": "6.0.3"
+  }
+}

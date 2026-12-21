@@ -4,9 +4,17 @@
 import type { BcManifest } from '@acme/bc-module-kit';
 import { createLoader, MANIFEST_RECHECK_MS, type Loader } from './loader.js';
 import { createRegistry, registrySourcesOfTheGuiApi, type Registry, type WorkflowModule } from './registry.js';
+import type { ActionHandler } from './answers.js';
+import { DEFAULT_WHEN_DEFINED_TIMEOUT_MS } from './errors.js';
+import { createParts, DEFAULT_AREAS } from './parts.js';
 
 export { MANIFEST_RECHECK_MS } from './loader.js';
 export type { WorkflowModule } from './registry.js';
+export type { ActionContext, ActionHandler } from './answers.js';
+export type { DrawnPart } from './parts.js';
+export { problemOfTheName } from './elementNameCheck.js';
+export { exportNameOf } from './entryNames.js';
+export { ALREADY_DEFINED, BcHostError, BcRefusedError, DEFAULT_WHEN_DEFINED_TIMEOUT_MS, NOT_DEFINED_IN_TIME, WRONG_ELEMENT_NAME } from './errors.js';
 
 export interface ModuleHostOptions {
   /** The base path of the GUI API, for the default registry. */
@@ -23,9 +31,17 @@ export interface ModuleHostOptions {
   manifestRecheckMs?: number;
   onNewBuild?: (moduleId: string, manifest: BcManifest, previous: BcManifest) => void;
   logger?: Pick<Console, 'warn' | 'error'>;
+  /** How long the host waits for a visual entry to define its web components. */
+  whenDefinedTimeoutMs?: number;
+  /** The cockpit's answers to the actions of the parts, by action name. Others get UNKNOWN_ACTION. */
+  actions?: Record<string, ActionHandler>;
+  /** Set on every web component, for example language and currentUser. */
+  properties?: Record<string, unknown>;
+  /** The areas this cockpit lays out; by default those of the types library. */
+  areas?: readonly string[];
 }
 
-export interface ModuleHost extends Loader {
+export interface ModuleHost extends Loader, ReturnType<typeof createParts> {
   registry: Registry;
 }
 
@@ -48,5 +64,14 @@ export function createModuleHost(options: ModuleHostOptions = {}): ModuleHost {
     onNewBuild: options.onNewBuild,
     logger: options.logger ?? console,
   });
-  return { registry, ...loader };
+  const parts = createParts({
+    registry,
+    loader,
+    whenDefinedTimeoutMs: options.whenDefinedTimeoutMs ?? DEFAULT_WHEN_DEFINED_TIMEOUT_MS,
+    actions: options.actions ?? {},
+    properties: options.properties ?? {},
+    areas: options.areas ?? DEFAULT_AREAS,
+    logger: options.logger ?? console,
+  });
+  return { registry, ...loader, ...parts };
 }

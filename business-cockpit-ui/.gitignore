@@ -17,3 +17,8 @@ playwright-report/
 
 # The types of the simulator, generated from the OpenAPI files.
 e2e/simulator/generated/
+
+# Written by the build of each test module: its build id, its metafile and the cache of the Angular CLI.
+e2e/modules/*/src/bc-build.*
+e2e/modules/*/meta.json
+e2e/modules/*/.angular/

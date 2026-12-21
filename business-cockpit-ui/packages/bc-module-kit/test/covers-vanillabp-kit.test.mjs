@@ -3,11 +3,13 @@
 // VanillaBP kit is only compared here, in a test; the module kit neither depends on it nor bundles it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import * as ours from '@acme/bc-module-kit';
 import * as oursCheck from '@acme/bc-module-kit/check';
-import * as vanillabp from '@vanillabp/bc-module-kit';
-import * as vanillabpCheck from '@vanillabp/bc-module-kit/check';
+import { theVanillabpKit } from './vanillabp-kit.mjs';
+
+const { kit: vanillabp, check: vanillabpCheck } = await theVanillabpKit();
 
 const theFourMinimumEntries = ['UserTaskList', 'WorkflowList', 'UserTaskForm', 'WorkflowPage'];
 const listsThisCockpitExtends = new Set(['EXPORT_NAMES', 'DATA_ENTRIES']);
@@ -116,4 +118,9 @@ test('PKG-043 PKG-048 the module kit neither depends on the VanillaBP kit nor bu
     assert.ok(!readFileSync(new URL(`dist/${file}`, kitFolder), 'utf8').includes('@vanillabp/'), `dist/${file} names the VanillaBP kit`);
   }
   assert.equal(ours.createModuleHost, undefined);
+});
+
+test('PKG-040 the builds of the test modules run the bc-check-entries of this kit', () => {
+  const linkedBin = realpathSync(fileURLToPath(new URL('../../../node_modules/.bin/bc-check-entries', import.meta.url)));
+  assert.equal(linkedBin, fileURLToPath(new URL('../bin/bc-check-entries.mjs', import.meta.url)));
 });

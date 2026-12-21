@@ -1,0 +1,34 @@
+// The cockpit checks every name it is going to draw, after the ask and before it loads anything.
+import { elementPrefix } from '@acme/bc-module-kit';
+
+const reservedNames = new Set([
+  'annotation-xml',
+  'color-profile',
+  'font-face',
+  'font-face-src',
+  'font-face-uri',
+  'font-face-format',
+  'font-face-name',
+  'missing-glyph',
+]);
+
+const aCustomElementName = /^[a-z][a-z0-9._\-·À-￿]*-[a-z0-9._\-·À-￿]*$/;
+
+/** What is wrong with the name, or undefined when the module may use it. */
+export function problemOfTheName(name: string, moduleId: string, otherModuleIds: string[]): string | undefined {
+  const prefix = elementPrefix(moduleId);
+  if (!aCustomElementName.test(name) || reservedNames.has(name)) {
+    return `'${name}' of module ${moduleId} is no valid name of a custom element`;
+  }
+  if (!name.startsWith(`${prefix}-`)) {
+    return `'${name}' of module ${moduleId} does not start with '${prefix}-'`;
+  }
+  const longerPrefixOfAnother = otherModuleIds
+    .filter((otherId) => otherId !== moduleId)
+    .map(elementPrefix)
+    .find((otherPrefix) => otherPrefix.length > prefix.length && name.startsWith(`${otherPrefix}-`));
+  if (longerPrefixOfAnother) {
+    return `'${name}' of module ${moduleId} starts with '${longerPrefixOfAnother}-', the prefix of another module`;
+  }
+  return undefined;
+}
