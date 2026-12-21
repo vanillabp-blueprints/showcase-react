@@ -1,7 +1,7 @@
 // The GUI API of the simulator, under `/gui/api/v1`, and the same API below
 // `/official-api/gui/api/v1` for the dev shells. It answers what the end-to-end tests need.
 
-import type { AppInformation } from './generated/cockpit-gui-api/types.gen.ts';
+import type { AppInformation, GroupHierarchyEntryOfUser, GroupHierarchyOfUser } from './generated/cockpit-gui-api/types.gen.ts';
 import type {
   Counts,
   Person,
@@ -344,6 +344,34 @@ export function userAsTheCockpitAnswersIt(store: SimulatorStore, user: TestUser)
   };
 }
 
+// The groups the organisation gives the user, and for each module with a group hierarchy the
+// entries of the groups the user has, as the cockpit answers them. The user may have a group from
+// the hierarchy of another module, so the entries are filtered by all groups of the user.
+function groupHierarchyOfTheUser(store: SimulatorStore, user: TestUser): GroupHierarchyOfUser {
+  const byName = (first: string, second: string) => first.localeCompare(second);
+  const allGroupsOfTheUser = new Set(store.groupsWithHierarchy(user.groups));
+  const modulesWithAHierarchy = [...store.workflowModules.values()]
+    .filter((module) => (module.groupHierarchy ?? []).length > 0)
+    .sort((first, second) => byName(first.workflowModuleId, second.workflowModuleId));
+  return {
+    givenByOrganisation: [...user.groups].sort(byName),
+    modules: modulesWithAHierarchy.map((module) => {
+      const targetsOfEachGroup = new Map<string, Set<string>>();
+      for (const { group, targets } of module.groupHierarchy ?? []) {
+        if (group && allGroupsOfTheUser.has(group)) {
+          const known = targetsOfEachGroup.get(group) ?? new Set<string>();
+          (targets ?? []).forEach((target) => known.add(target));
+          targetsOfEachGroup.set(group, known);
+        }
+      }
+      const entries: GroupHierarchyEntryOfUser[] = [...targetsOfEachGroup.entries()]
+        .sort(([first], [second]) => byName(first, second))
+        .map(([group, targets]) => ({ group, givenByOrganisation: user.groups.includes(group), targets: [...targets].sort(byName) }));
+      return { workflowModuleId: module.workflowModuleId, entries };
+    }),
+  };
+}
+
 // Marks user tasks as read, or with `unread` as unread again, for the current user. A task the
 // user may not see is not found. The list form names the tasks in `userTaskIds`.
 function markUserTasksAsRead(store: SimulatorStore, user: TestUser, tasksOrBody: unknown, unread: boolean): GuiApiAnswer {
@@ -644,6 +672,9 @@ export function answerGuiApiRequest(
   if (method === 'GET' && workflowModuleId) {
     const module = visibleModules().find(({ workflowModuleId: id }) => id === decodeURIComponent(workflowModuleId));
     return module ? { status: 200, json: workflowModuleAsTheCockpitAnswersIt(module) } : { status: 404 };
+  }
+  if (method === 'GET' && path === '/app/current-user/group-hierarchy') {
+    return { status: 200, json: groupHierarchyOfTheUser(store, currentUser) };
   }
   const settingKey = /^\/app\/current-user\/settings\/([^/]+)$/.exec(path)?.[1];
   if (settingKey !== undefined) {

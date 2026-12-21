@@ -10,17 +10,15 @@ import {
   ListSubheader,
   ToggleButton,
   ToggleButtonGroup,
-  Tooltip,
-  Typography,
 } from '@mui/material';
 import MenuIcon from '@mui/icons-material/Menu';
 import { Link as RouterLink, useLocation } from 'react-router';
 import type { User } from '../api/generated/official-gui-api';
-import { groupIdsOf } from '../auth/currentUser';
 import { logOut } from '../auth/logout';
 import { languagesOffered, translate, useLanguage, useTexts, type TextKey } from '../i18n/i18n';
 import { usePaths } from '../routes/useLocalisedAddress';
 import { useAppInformation } from '../shell/appInformation';
+import { NameWithRightsOverview } from '../rights/RightsOverview';
 import { UserBadge } from './UserBadge';
 
 // The screens of the interview (`Q-SCREENS`), then the notification settings. Workflow modules add
@@ -41,7 +39,6 @@ export function AppMenu({ user }: { user: User }) {
   const { pathname } = useLocation();
   const paths = usePaths();
   const [isOpen, setOpen] = useState(false);
-  const groups = groupIdsOf(user).join(', ') || texts('menu.noGroups');
   const closeTheMenu = () => setOpen(false);
 
   return (
@@ -49,13 +46,12 @@ export function AppMenu({ user }: { user: User }) {
       <IconButton color="inherit" edge="end" aria-label={texts('header.openMenu')} onClick={() => setOpen(true)}>
         <MenuIcon />
       </IconButton>
-      <Drawer anchor="right" open={isOpen} onClose={closeTheMenu}>
+      {/* The overview of the rights opens in a portal outside the drawer, and the focus may move into it. */}
+      <Drawer anchor="right" open={isOpen} onClose={closeTheMenu} disableEnforceFocus>
         <Box component="nav" aria-label={texts('menu.title')} sx={{ width: 280 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, padding: 2 }}>
             <UserBadge user={user} />
-            <Tooltip title={texts('menu.groups', { groups })}>
-              <Typography>{user.displayShort ?? user.id}</Typography>
-            </Tooltip>
+            <NameWithRightsOverview user={user} />
           </Box>
           <Divider />
           <List>
