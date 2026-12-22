@@ -13,8 +13,10 @@
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { chromium, expect, test, type Page } from '@playwright/test';
+import { chromium, expect, test, type Page, type PlaywrightWorkerArgs } from '@playwright/test';
+import { elementPrefix } from '@acme/bc-module-kit';
 import { setUpTheConformanceModules } from '../conformance/setup.ts';
+import { groupOfNobody } from '../fixtures/target.ts';
 
 const cockpitUrl = process.env.BC_COCKPIT_URL;
 const startScript = resolve('e2e', 'running-cockpit', 'start-blueprints.sh');
@@ -87,9 +89,78 @@ test('EXT-058 against a running cockpit the user task of the blueprint shows in 
     await page.goto('/tasks');
     const row = page.getByRole('table', { name: 'All tasks' }).locator('tbody tr').filter({ hasText: loanRequestId });
     await expect(row).toBeVisible({ timeout: 60_000 });
+    // The list part of the blueprint brings columns of its own.
+    await expect(row.locator('[data-column^="module:"]').first()).toBeVisible();
     // A click opens the task in a tab of its own; the test opens its address in this page.
     await page.goto((await row.locator('[data-column="title"] a').getAttribute('href'))!);
     await expect(page.locator('[data-testid="task-form"] section[data-bc-area] > :not([data-bc-barrier])').first()).toBeVisible();
+    expect(errors).toEqual([]);
+  } finally {
+    stopBlueprint();
+  }
+});
+
+/** Moves to another screen the way a link of the cockpit does, without loading the page again. */
+async function moveWithoutReload(page: Page, path: string) {
+  await page.evaluate((path) => {
+    window.history.pushState({}, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, path);
+}
+
+/** The names of every web component in the areas of the task page, also inside open shadow roots. */
+function namesOfTheWebComponentsOnTheTaskPage(page: Page) {
+  return page.locator('[data-testid="task-form"]').evaluate((form) => {
+    const names = new Set<string>();
+    const visit = (root: Element | ShadowRoot) => {
+      for (const element of root.querySelectorAll('*')) {
+        if (element.localName.includes('-') && customElements.get(element.localName)) names.add(element.localName);
+        if (element.shadowRoot) visit(element.shadowRoot);
+      }
+    };
+    visit(form);
+    return [...names];
+  });
+}
+
+test('EXT-044 EXT-045 against a running cockpit the parts of the blueprint carry the prefix of their module and load once', async ({ page }) => {
+  test.setTimeout(300_000);
+  const errors = watchForErrors(page);
+  const filesOfTheModule: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith('/wm/loan-approval/')) filesOfTheModule.push(path);
+  });
+  startBlueprint('user-task');
+  try {
+    const loanRequestIds = [await startALoanApproval(page), await startALoanApproval(page)];
+    await logIn(page);
+    await page.goto('/tasks');
+    const rows = page.getByRole('table', { name: 'All tasks' }).locator('tbody tr');
+    const addresses: string[] = [];
+    for (const loanRequestId of loanRequestIds) {
+      const row = rows.filter({ hasText: loanRequestId });
+      await expect(row).toBeVisible({ timeout: 60_000 });
+      addresses.push((await row.locator('[data-column="title"] a').getAttribute('href'))!);
+    }
+    const firstPart = page.locator('[data-testid="task-form"] section[data-bc-area] > :not([data-bc-barrier])').first();
+
+    // The first task loads the parts, the second one of the same kind takes them from the registry.
+    await moveWithoutReload(page, addresses[0]);
+    await expect(firstPart).toBeVisible();
+    const filesAfterTheFirstTask = [...filesOfTheModule];
+    await moveWithoutReload(page, addresses[1]);
+    await expect(page).toHaveURL(new RegExp(`${addresses[1]}$`));
+    await expect(firstPart).toBeVisible();
+    // The manifest may be read again once a minute (EXT-047). Every file of an entry comes once.
+    for (const path of new Set(filesOfTheModule.filter((path) => path.endsWith('.js')))) {
+      expect(filesOfTheModule.filter((each) => each === path), `${path} is fetched once`).toHaveLength(1);
+    }
+    expect(filesOfTheModule.filter((path) => path.endsWith('.js') && !filesAfterTheFirstTask.includes(path))).toEqual([]);
+
+    const names = await namesOfTheWebComponentsOnTheTaskPage(page);
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) expect(name.startsWith(`${elementPrefix('loan-approval')}-`), name).toBe(true);
     expect(errors).toEqual([]);
   } finally {
     stopBlueprint();
@@ -127,6 +198,29 @@ test('EXT-058 against a running cockpit the header shows the extension of the bl
   }
 });
 
+const idsOfTheConformanceModules = () =>
+  readdirSync(join(conformanceFolder, 'wm'), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+
+// The cockpit keeps a module once it registered, and has no way to remove it. The conformance
+// modules are served only while their test runs. So afterwards they get a group nobody has, or the
+// header of jane would ask them for their parts in the other tests and get 500.
+async function hideTheConformanceModules(playwright: PlaywrightWorkerArgs['playwright']) {
+  const requests = await playwright.request.newContext({ baseURL: cockpitUrl, httpCredentials: { ...bpmsApiUser, send: 'always' } });
+  for (const moduleId of idsOfTheConformanceModules()) {
+    const answer = await requests.post(`/bpms/api/v1_1/workflow-module/${encodeURIComponent(moduleId)}`, {
+      data: { id: moduleId, uri: `http://localhost:${portOfTheConformanceModules}/wm/${moduleId}`, accessibleToGroups: [groupOfNobody] },
+    });
+    expect(answer.status(), await answer.text()).toBe(200);
+  }
+  await requests.dispose();
+}
+
+test.beforeAll(async ({ playwright }) => {
+  if (cockpitUrl) await hideTheConformanceModules(playwright);
+});
+
 function serveTheConformanceModules(): ChildProcess {
   return spawn(process.execPath, ['serve.mjs'], {
     cwd: conformanceFolder,
@@ -161,7 +255,7 @@ test('EXT-058 against a running cockpit the conformance test passes with serve.m
   try {
     await logIn(page);
     await page.context().storageState({ path: storageStateFile });
-    const moduleIds = readdirSync(join(conformanceFolder, 'wm'), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+    const moduleIds = idsOfTheConformanceModules();
     const requestsOfTheReportingUser = await playwright.request.newContext({ baseURL: cockpitUrl, httpCredentials: { ...bpmsApiUser, send: 'always' } });
     const pages = await setUpTheConformanceModules(requestsOfTheReportingUser, `http://localhost:${portOfTheConformanceModules}`, moduleIds, blueprintUser);
     await requestsOfTheReportingUser.dispose();
@@ -171,5 +265,6 @@ test('EXT-058 against a running cockpit the conformance test passes with serve.m
     expect(exitCode, output).toBe(0);
   } finally {
     server.kill();
+    await hideTheConformanceModules(playwright);
   }
 });

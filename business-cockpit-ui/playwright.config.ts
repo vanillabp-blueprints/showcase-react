@@ -6,7 +6,39 @@ import { defineConfig, devices } from '@playwright/test';
 const simulatorAddress = 'http://127.0.0.1:8079';
 const devServerAddress = 'http://127.0.0.1:5173';
 
-export default defineConfig({
+// With BC_COCKPIT_URL the specs below run against a running cockpit backend instead, with the
+// blueprints and the test modules as workflow modules. The backend must run with the profile local
+// and the nginx image of the user interface, as the README of the backend repository says. The
+// other specs need the controls of the simulator, such as forgetting all data or a million rows.
+const runningCockpitUrl = process.env.BC_COCKPIT_URL;
+const moduleServerPort = Number(process.env.BC_MODULE_SERVER_PORT ?? 8077);
+const specsForARunningCockpit = ['running-cockpit/*.spec.ts', 'module-loading.spec.ts', 'extension-points.spec.ts', 'module-columns.spec.ts'];
+
+const configForARunningCockpit = defineConfig({
+  testDir: 'e2e',
+  testMatch: specsForARunningCockpit,
+  globalSetup: './e2e/running-cockpit/global-setup.ts',
+  fullyParallel: false,
+  workers: 1,
+  forbidOnly: !!process.env.CI,
+  reporter: [['list']],
+  use: {
+    baseURL: runningCockpitUrl,
+    trace: 'retain-on-failure',
+  },
+  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  webServer: [
+    {
+      command: 'node e2e/running-cockpit/module-server.ts',
+      url: `http://127.0.0.1:${moduleServerPort}/wm/react-test-module/bc-manifest.json`,
+      reuseExistingServer: false,
+      stdout: 'pipe',
+      stderr: 'pipe',
+    },
+  ],
+});
+
+const configForTheSimulator = defineConfig({
   testDir: 'e2e',
   testMatch: '**/*.spec.ts',
   fullyParallel: false,
@@ -57,3 +89,5 @@ export default defineConfig({
     })),
   ],
 });
+
+export default runningCockpitUrl ? configForARunningCockpit : configForTheSimulator;

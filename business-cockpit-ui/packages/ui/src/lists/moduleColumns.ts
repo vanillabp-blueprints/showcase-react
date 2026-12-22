@@ -111,7 +111,12 @@ class ColumnsOfTheWindow<Row extends RowOfAModule> {
     const areTheFirstRowsKnown = firstRows !== undefined ? firstRows.every((row) => this.hasItsAnswer(row)) : !content.isFirstLoadRunning;
     const isReady = this.state.isReady || areTheFirstRowsKnown;
     if (!isReady) return;
-    const merged = mergeByPath(rows.filter((row) => this.columnsOfRow.has(row)).map((row) => this.columnsOfRow.get(row)));
+    const answered = mergeByPath(rows.filter((row) => this.columnsOfRow.has(row)).map((row) => this.columnsOfRow.get(row)));
+    // A live update reads the rows of the window again, as new objects, and their modules answer a
+    // moment later. Until then the list keeps its columns. Otherwise every column of a module would
+    // leave the list and come back, and the cells would be drawn anew.
+    const isARowWaitingForItsAnswer = rows.some((row) => !this.hasItsAnswer(row));
+    const merged = isARowWaitingForItsAnswer ? mergeByPath([answered, this.state.columns]) : answered;
     const columns = areTheSameColumns(merged, this.state.columns) ? this.state.columns : merged;
     const failedModules = this.failedModules.size === this.state.failedModules.size ? this.state.failedModules : new Set(this.failedModules);
     if (columns === this.state.columns && failedModules === this.state.failedModules && isReady === this.state.isReady) return;

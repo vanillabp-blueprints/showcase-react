@@ -4,6 +4,7 @@
 
 import { expect, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
+import { againstARunningCockpit, bpmsApiHeaders, forgetAllUserTasksAndCasesOfTheRunningCockpit } from './target.ts';
 
 const bpmsApiBasePath = '/bpms/api/v1_1';
 
@@ -33,6 +34,10 @@ export interface UserTaskReport {
 // A test that reads a list starts from an empty list. Otherwise the rows of earlier tests fill the
 // first page, and a count holds them too.
 export async function forgetAllUserTasksAndCases(request: APIRequestContext) {
+  if (againstARunningCockpit) {
+    forgetAllUserTasksAndCasesOfTheRunningCockpit();
+    return;
+  }
   const answer = await request.delete('/simulator-api/data');
   expect(answer.status(), 'the simulator forgets the user tasks and cases').toBe(204);
 }
@@ -68,7 +73,7 @@ function userTaskEvent(userTaskId: string, userTask: UserTaskReport) {
 
 export async function reportUserTask(request: APIRequestContext, userTask: UserTaskReport) {
   const userTaskId = `task-${randomUUID()}`;
-  const answer = await request.post(`${bpmsApiBasePath}/usertask/created`, { data: userTaskEvent(userTaskId, userTask) });
+  const answer = await request.post(`${bpmsApiBasePath}/usertask/created`, { data: userTaskEvent(userTaskId, userTask), headers: bpmsApiHeaders() });
   expect(answer.status(), await answer.text()).toBe(200);
   return userTaskId;
 }
@@ -76,7 +81,7 @@ export async function reportUserTask(request: APIRequestContext, userTask: UserT
 // Reports a user task that has already ended, as a module reports the end: with the whole task.
 export async function reportEndedUserTask(request: APIRequestContext, userTask: UserTaskReport, end: 'completed' | 'cancelled') {
   const userTaskId = await reportUserTask(request, userTask);
-  const answer = await request.post(`${bpmsApiBasePath}/usertask/${userTaskId}/${end}`, { data: userTaskEvent(userTaskId, userTask) });
+  const answer = await request.post(`${bpmsApiBasePath}/usertask/${userTaskId}/${end}`, { data: userTaskEvent(userTaskId, userTask), headers: bpmsApiHeaders() });
   expect(answer.status(), await answer.text()).toBe(200);
   return userTaskId;
 }
@@ -85,6 +90,7 @@ export async function reportEndedUserTask(request: APIRequestContext, userTask: 
 export async function suspendUserTask(request: APIRequestContext, userTaskId: string, suspended = true) {
   const answer = await request.post(`${bpmsApiBasePath}/usertask/${userTaskId}/${suspended ? 'suspended' : 'activated'}`, {
     data: { id: `event-${randomUUID()}`, userTaskId, timestamp: new Date().toISOString() },
+    headers: bpmsApiHeaders(),
   });
   expect(answer.status(), await answer.text()).toBe(200);
 }
@@ -105,7 +111,7 @@ function workflowEvent(workflowId: string, workflow: WorkflowReport) {
 
 export async function reportWorkflow(request: APIRequestContext, workflow: WorkflowReport) {
   const workflowId = `workflow-${randomUUID()}`;
-  const answer = await request.post(`${bpmsApiBasePath}/workflow/created`, { data: workflowEvent(workflowId, workflow) });
+  const answer = await request.post(`${bpmsApiBasePath}/workflow/created`, { data: workflowEvent(workflowId, workflow), headers: bpmsApiHeaders() });
   expect(answer.status(), await answer.text()).toBe(200);
   return workflowId;
 }
@@ -113,7 +119,7 @@ export async function reportWorkflow(request: APIRequestContext, workflow: Workf
 // Reports a case that has already ended, as a module reports the end: with the whole case.
 export async function reportEndedWorkflow(request: APIRequestContext, workflow: WorkflowReport, end: 'completed' | 'cancelled') {
   const workflowId = await reportWorkflow(request, workflow);
-  const answer = await request.post(`${bpmsApiBasePath}/workflow/${workflowId}/${end}`, { data: workflowEvent(workflowId, workflow) });
+  const answer = await request.post(`${bpmsApiBasePath}/workflow/${workflowId}/${end}`, { data: workflowEvent(workflowId, workflow), headers: bpmsApiHeaders() });
   expect(answer.status(), await answer.text()).toBe(200);
   return workflowId;
 }
@@ -122,6 +128,7 @@ export async function reportEndedWorkflow(request: APIRequestContext, workflow: 
 export async function suspendWorkflow(request: APIRequestContext, workflowId: string, suspended = true) {
   const answer = await request.post(`${bpmsApiBasePath}/workflow/${workflowId}/${suspended ? 'suspended' : 'activated'}`, {
     data: { id: `event-${randomUUID()}`, workflowId, timestamp: new Date().toISOString() },
+    headers: bpmsApiHeaders(),
   });
   expect(answer.status(), await answer.text()).toBe(200);
 }

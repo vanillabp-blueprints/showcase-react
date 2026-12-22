@@ -108,18 +108,134 @@ A change of a file shows in the browser at once. The hot reload connects to port
 because the backend forwards no WebSocket. When the browser cannot reach that port, reload the page
 by hand after a change.
 
-## Running against a running cockpit with the blueprints
+## Trying it by hand
 
-The test `EXT-058` runs the user interface against a running backend, with the Business Cockpit
-blueprints as workflow modules. Start the backend, its services and the nginx image as the
-`README.md` of the backend repository says. Then:
+These steps start the whole cockpit on a developer's machine: the backend with its services, the
+user interface in its nginx image behind the backend, and a blueprint application that fills the
+cockpit with user tasks and cases. Run them from the folder that holds both repositories. They need
+Docker, Node 24, Java 25 and Maven 3.9. Port 8080 is the cockpit, 8081 the blueprint, 8090 the
+nginx image, 8180 Keycloak and 8025 Mailpit.
+
+1. Start the services of the backend: MongoDB, Mailpit, Keycloak and the local npm registry.
+
+   ```bash
+   cd business-cockpit-backend
+   docker compose up -d
+   cd ..
+   ```
+
+2. Build the user interface, publish its packages into the local registry, and start the nginx
+   image with it.
+
+   ```bash
+   cd business-cockpit-ui
+   npm ci
+   npm run publish:snapshot
+   docker build -t acme/business-cockpit-ui:local -f nginx/Dockerfile .
+   docker run -d --name acme-cockpit-ui -p 8090:80 acme/business-cockpit-ui:local
+   cd ..
+   ```
+
+   When `docker build` does not work on your machine, run the official nginx image with the
+   configuration and the built files of this repository instead. It serves the same files:
+
+   ```bash
+   docker run -d --name acme-cockpit-ui -p 8090:80 \
+     -v "$PWD/business-cockpit-ui/nginx/default.conf:/etc/nginx/templates/default.conf.template:ro" \
+     -v "$PWD/business-cockpit-ui/packages/ui/dist:/usr/share/nginx/html:ro" \
+     nginx:1.30.9-alpine
+   ```
+
+3. Build the backend and start it with the profile `local`. Leave it running in its own terminal.
+
+   ```bash
+   cd business-cockpit-backend
+   mvn verify
+   java -jar application/target/business-cockpit-application-0.1.0-SNAPSHOT.jar --spring.profiles.active=local
+   ```
+
+4. Open http://localhost:8080 and log in at Keycloak. Every test user has its own name as the
+   password:
+
+   | User      | Password  | Groups                                              | What the user sees                            |
+   |-----------|-----------|-----------------------------------------------------|-----------------------------------------------|
+   | `jane`    | `jane`    | `LOAN_OFFICERS`, `RISK_ASSESSMENT`, `LOAN_APPROVAL` | the user tasks and cases of the blueprints    |
+   | `officer` | `officer` | `LOAN_OFFICERS`                                     | the loan officer of the earlier blueprints    |
+   | `mary`    | `mary`    | `LOAN_APPROVAL_USERS`                               | the loan approvals                            |
+   | `john`    | `john`    | `CUSTOMER_SERVICE`                                  | the test modules of this repository           |
+   | `visitor` | `visitor` | none                                                | no workflow module that names groups          |
+
+5. Fill the cockpit with demo data. In a second terminal, build the blueprint applications once,
+   start the one with the user tasks, and start three loan approvals through it. Each start
+   answers the id of the loan request, which is the business id of its case and its user tasks.
+
+   ```bash
+   cd business-cockpit-ui
+   sh e2e/running-cockpit/start-blueprints.sh build
+   sh e2e/running-cockpit/start-blueprints.sh start user-task
+   for amount in 1000 2000 3000; do
+     curl "http://localhost:8081/loan-approval/api/loan-requests/start?applicant=Jane%20Doe&amount=$amount"; echo
+   done
+   ```
+
+   Log in as `jane`. "All tasks" and "Cases" show the loans, with the columns of the blueprint, and
+   a click on a task opens the form of the blueprint. A user who switches on mails in the
+   notification settings gets them in Mailpit, http://localhost:8025. The other two blueprints have the same workflow module id, so only one runs
+   at a time. Stop it, then start the next one:
+
+   ```bash
+   sh e2e/running-cockpit/start-blueprints.sh stop
+   sh e2e/running-cockpit/start-blueprints.sh start workflow-details
+   ```
+
+   `header-extension` adds a button to the header. A blueprint keeps its loans in memory, so after
+   a restart it does not know the rows of an earlier run any more. Start new loans then.
+
+6. Stop everything, and start again with empty data. `down -v` removes the volumes: the user
+   tasks, the cases, the settings of the users and the packages in the local registry.
+
+   ```bash
+   sh business-cockpit-ui/e2e/running-cockpit/start-blueprints.sh stop
+   docker rm -f acme-cockpit-ui
+   # stop the backend with Ctrl+C in its terminal
+   cd business-cockpit-backend
+   docker compose down -v
+   ```
+
+   To start again, begin at step 1. Step 2 publishes the packages again, because the registry is
+   empty now.
+
+## Running the end-to-end tests against a running cockpit
+
+The end-to-end tests run against the simulator of this repository by default. With
+`BC_COCKPIT_URL`, the specs that test the parts of the workflow modules run against a running
+cockpit backend instead, with the blueprints and the three test modules as workflow modules:
+`e2e/module-loading.spec.ts`, `e2e/extension-points.spec.ts`, `e2e/module-columns.spec.ts` and
+the specs in `e2e/running-cockpit/`. Start the backend, its services and the nginx image as in
+[Trying it by hand](#trying-it-by-hand), steps 1 to 3. Then:
 
 ```bash
 sh e2e/running-cockpit/start-blueprints.sh build   # once: clones and builds the blueprints
 node scripts/build-conformance.mjs                 # once: the conformance modules of the kit
-BC_COCKPIT_URL=http://localhost:8080 npx playwright test e2e/running-cockpit --project chromium
+BC_COCKPIT_URL=http://localhost:8080 npx playwright test --project chromium
 ```
 
-The three blueprint applications share the workflow module id `loan-approval`. So the test starts
-them one after the other on port 8081, and stops each one afterwards. Without `BC_COCKPIT_URL` the
-test is skipped.
+What changes against the simulator:
+
+- The user logs in at Keycloak with the test users above.
+- The reports to the BPMS API carry the user of the profile `local`, `local` with the password
+  `local`. `BPMS_API_USERNAME` and `BPMS_API_PASSWORD` set others.
+- `e2e/running-cockpit/module-server.ts` serves the built test modules on port 8077
+  (`BC_MODULE_SERVER_PORT`), and the test modules register with its address. The cockpit forwards
+  `/wm/<id>/` there.
+- The BPMS API cannot remove a module. So a test that would remove one registers it again with a
+  group nobody has.
+- A run starts with no user tasks and no cases, as the simulator does. The cockpit has no API for
+  this, so the run empties them in the MongoDB of the `docker-compose.yaml`, with `docker exec`
+  into `business-cockpit-backend-mongo-1` (`BC_MONGODB_CONTAINER`). Never point it at a cockpit
+  whose data you want to keep.
+
+The three blueprint applications share the workflow module id `loan-approval`. So the tests start
+them one after the other on port 8081, and stop each one afterwards. The other specs need the
+controls of the simulator, for example a million rows or a second user without a login form, and
+run against the simulator only.

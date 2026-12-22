@@ -7,6 +7,7 @@ import { expect, type APIRequestContext } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BcManifest } from '@acme/bc-module-kit';
+import { addressOfATestModule, againstARunningCockpit, bpmsApiHeaders, groupOfNobody } from './target.ts';
 
 export const groupOfTheModuleTesters = 'CUSTOMER_SERVICE';
 export const moduleTester = 'john';
@@ -34,12 +35,17 @@ export function fileOfEntry(module: TestModule, entry: string) {
 
 export async function registerModule(request: APIRequestContext, moduleId: string, accessibleToGroups = [groupOfTheModuleTesters]) {
   const answer = await request.post(`/bpms/api/v1_1/workflow-module/${encodeURIComponent(moduleId)}`, {
-    data: { id: moduleId, uri: `http://${moduleId}.test`, accessibleToGroups },
+    data: { id: moduleId, uri: addressOfATestModule(moduleId), accessibleToGroups },
+    headers: bpmsApiHeaders(),
   });
   expect(answer.status(), await answer.text()).toBe(200);
 }
 
 export async function forgetModule(request: APIRequestContext, moduleId: string) {
+  if (againstARunningCockpit) {
+    await registerModule(request, moduleId, [groupOfNobody]);
+    return;
+  }
   const answer = await request.delete(`/simulator-api/workflow-module/${encodeURIComponent(moduleId)}`);
   expect([204, 404], `the simulator forgets the module ${moduleId}`).toContain(answer.status());
 }

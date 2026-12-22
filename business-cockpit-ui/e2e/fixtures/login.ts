@@ -1,8 +1,10 @@
 // A Playwright fixture that signs a test page in as one of the shared test users.
 // The simulator sets its login cookie on `POST /dev-shell/user/{userId}`. The request goes
 // through the page's own context, so the browser sends the cookie with every later request.
+// A running cockpit backend has the same users in its Keycloak, each with its name as password.
 
 import { expect, test as base, type Page } from '@playwright/test';
+import { againstARunningCockpit, runningCockpitUrl } from './target.ts';
 
 export type TestUserId = 'visitor' | 'officer' | 'jane' | 'mary' | 'john';
 
@@ -11,7 +13,31 @@ export interface LoginFixtures {
   logout: () => Promise<void>;
 }
 
+// The login of the backend goes through the form of Keycloak and ends on the page asked for.
+// Without its cookies the context has neither the login of the cockpit nor the one of Keycloak.
+async function logInAtKeycloak(page: Page, userId: string) {
+  await page.context().clearCookies();
+  if (userId === '---') {
+    return;
+  }
+  await page.goto('/');
+  await page.locator('#username').fill(userId);
+  await page.locator('#password').fill(userId);
+  await page.locator('#kc-login').click();
+  // The language an earlier test chose stays with the user until the settings are forgotten, so
+  // the check names no text.
+  await page.waitForURL((address) => address.origin === new URL(runningCockpitUrl!).origin);
+  await expect(page.locator('header')).toBeVisible();
+  // The start page loads the parts of the header. A test counts the files of the modules its page
+  // asks for, so the start page must not go on loading them while the test runs.
+  await page.goto('about:blank');
+}
+
 async function chooseUser(page: Page, userId: string) {
+  if (againstARunningCockpit) {
+    await logInAtKeycloak(page, userId);
+    return;
+  }
   const answer = await page.request.post(`/dev-shell/user/${encodeURIComponent(userId)}`);
   expect(answer.status(), `the simulator signs in ${userId}`).toBe(200);
 }
@@ -34,7 +60,9 @@ const settingsATestMayChange = [
 async function forgetTheSettings(page: Page) {
   for (const key of settingsATestMayChange) {
     const answer = await page.request.delete(`/gui/api/v1/app/current-user/settings/${key}`);
-    expect(answer.status(), `the simulator forgets the setting ${key}`).toBe(204);
+    // The backend answers 404 for a setting the user never wrote; the simulator always 204.
+    const answersOfForgetting = againstARunningCockpit ? [204, 404] : [204];
+    expect(answersOfForgetting, `the cockpit forgets the setting ${key}`).toContain(answer.status());
   }
 }
 

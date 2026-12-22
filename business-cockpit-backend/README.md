@@ -15,6 +15,11 @@ Build it with Maven 3.9. Maven 3.10 is not supported yet.
 
 ## Starting it on your machine
 
+To try the whole cockpit by hand, with the user interface and demo data from a blueprint
+application, follow
+[Trying it by hand](../business-cockpit-ui/README.md#trying-it-by-hand) in the README of the UI
+repository. The steps below start the backend alone.
+
 1. Start the services: `docker compose up -d`. This starts MongoDB as a replica set, Mailpit for the
    notification e-mails (http://localhost:8025), Keycloak for the login (http://localhost:8180)
    and the local npm registry Verdaccio (http://localhost:4873). Nothing has to be typed by hand

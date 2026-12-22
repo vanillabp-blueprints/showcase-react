@@ -7,7 +7,7 @@ import type { Locator, Page, Request } from '@playwright/test';
 import { isANormal404 } from './fixtures/console.ts';
 import { expect, test } from './fixtures/login.ts';
 import { angularModule, fileOfEntry, forgetModule, moduleTester, reactModule, registerModule, testModules, vueModule, type TestModule } from './fixtures/modules.ts';
-import { forgetAllUserTasksAndCases, reportUserTask, suspendUserTask } from './fixtures/reports.ts';
+import { forgetAllUserTasksAndCases, reportUserTask, reportWorkflow, suspendUserTask } from './fixtures/reports.ts';
 import { definitionsOf, serveABuildOfTheReactModule, userTaskFormAnsweringBy } from './fixtures/builds.ts';
 
 const extraModuleIds = ['plain-test-module', `${reactModule.id}-extra`, 'ReactTestModule'];
@@ -475,23 +475,33 @@ test('EXT-037 ask, load and draw have their own state and error', async ({ page 
   const errors = errorsOf(page);
   const note = page.getByTestId('task-form-status');
 
+  // Each file is held back until the test lets it through. The page may show a state before the
+  // browser asks for the file, for example while the manifest comes through a running cockpit. So
+  // the test lets a file through only once the browser has asked for it.
+  const holdBack = async (file: string) => {
+    let askedFor = () => {};
+    const wasAskedFor = new Promise<void>((resolve) => (askedFor = resolve));
+    let letThrough = () => {};
+    const mayGoThrough = new Promise<void>((resolve) => (letThrough = resolve));
+    await page.route(`**${file}`, async (route) => {
+      askedFor();
+      await mayGoThrough;
+      await route.continue();
+    });
+    return async () => {
+      await wasAskedFor;
+      letThrough();
+    };
+  };
   // Ask: while the data entry loads, the page says so.
-  let answerTheDataEntry = () => {};
-  await page.route(`**${fileOfEntry(reactModule, 'UserTaskForm')}`, async (route) => {
-    await new Promise<void>((resolve) => (answerTheDataEntry = resolve));
-    await route.continue();
-  });
+  const answerTheDataEntry = await holdBack(fileOfEntry(reactModule, 'UserTaskForm'));
   // Load: while the visual entry loads, the page says so as well.
-  let answerTheVisualEntry = () => {};
-  await page.route(`**${fileOfEntry(reactModule, 'AssessRiskForm')}`, async (route) => {
-    await new Promise<void>((resolve) => (answerTheVisualEntry = resolve));
-    await route.continue();
-  });
+  const answerTheVisualEntry = await holdBack(fileOfEntry(reactModule, 'AssessRiskForm'));
   await page.goto(`/tasks/${await reportTaskOf(page, reactModule)}`);
   await expect(note.getByRole('progressbar', { name: 'Asking the module what it shows here' })).toBeVisible();
-  answerTheDataEntry();
+  await answerTheDataEntry();
   await expect(note.getByRole('progressbar', { name: 'Loading the part of the module' })).toBeVisible();
-  answerTheVisualEntry();
+  await answerTheVisualEntry();
   await expect(page.getByTestId('task-title')).toHaveText(`Task of ${reactModule.id}`);
   await expect(note).toHaveCount(0);
   await page.unrouteAll();
@@ -994,7 +1004,13 @@ test('EXT-054 sendTo without a target answers NO_TARGET', async ({ page }) => {
 /** Reports a user task of the React test module in a case of its own, and opens its page. */
 // The user holds the task, so no barrier of the claim lies over the form and the test can click in it.
 async function openTaskInACase(page: Page, title: string) {
-  const workflowId = `workflow-of-${title.replaceAll(' ', '-')}-${Date.now()}`;
+  // A running cockpit answers the user tasks of a case only when the case was reported as well.
+  const workflowId = await reportWorkflow(page.request, {
+    workflowModuleId: reactModule.id,
+    accessibleToGroups: ['CUSTOMER_SERVICE'],
+    title: { en: `Case of ${title}` },
+    bpmnProcessId: reactModule.process,
+  });
   const userTaskId = await reportUserTask(page.request, {
     workflowModuleId: reactModule.id,
     workflowId,
