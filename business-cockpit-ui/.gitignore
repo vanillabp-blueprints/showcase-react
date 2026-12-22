@@ -35,3 +35,7 @@ jars/repository/
 
 # The clone and the builds of the Business Cockpit blueprints for the test against a running cockpit.
 .blueprints/
+e2e/probes/.work/
+e2e/probes/cells/modules/angular/src/build.ts
+e2e/probes/cells/modules/angular/.angular/
+e2e/probes/cells/modules/angular/dist/

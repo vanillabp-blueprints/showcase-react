@@ -239,3 +239,10 @@ The three blueprint applications share the workflow module id `loan-approval`. S
 them one after the other on port 8081, and stop each one afterwards. The other specs need the
 controls of the simulator, for example a million rows or a second user without a login form, and
 run against the simulator only.
+
+## Measurements
+
+[MEASUREMENTS.md](MEASUREMENTS.md) holds two experiments beyond the checklist: cells of the list
+drawn by a workflow module in React, Vue and Angular, and what loading the parts of a module costs
+in this cockpit. Their probes lie in `e2e/probes/` and leave the cockpit unchanged. Run them with
+`npm run probe:cells` and `npm run probe:loading`.

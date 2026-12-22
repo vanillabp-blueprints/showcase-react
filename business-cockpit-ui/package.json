@@ -32,7 +32,9 @@
     "simulator": "node scripts/fetch-openapi.mjs && node e2e/simulator/server.ts",
     "generate:simulator-types": "node scripts/fetch-openapi.mjs && cd e2e/simulator && openapi-ts",
     "typecheck:e2e": "npm run generate:simulator-types && tsc -p e2e/tsconfig.json",
-    "test:e2e": "npm run typecheck:e2e && playwright test"
+    "test:e2e": "npm run typecheck:e2e && playwright test",
+    "probe:cells": "node e2e/probes/cells/build.mjs && playwright test -c e2e/probes/cells/playwright.config.ts",
+    "probe:loading": "node e2e/probes/loading/build.mjs && playwright test -c e2e/probes/loading/playwright.config.ts"
   },
   "devDependencies": {
     "@hey-api/openapi-ts": "0.99.0",
