@@ -495,3 +495,10 @@ Where: `references/blueprints-check.md`, section "Running the cockpit against th
 Found while: running the user interface against a running backend with the blueprint applications (EXT-058)
 The problem: The page says to start the blueprint applications against the backend, as if together. All three listen on port 8080 and bring the same workflow module id `loan-approval`, and a cockpit keeps one address per module id. Nothing says how to move one to another port so the cockpit finds it, and nothing says that the cockpit keeps the rows of an earlier run while the application, with its in-memory database, forgets them. A test that took the first "Assess risk" row opened a task of a stopped run and got 404 from the module.
 The fix: The page now says to run them one after the other, names `--server.port` and the key `vanillabp.workflow-modules.loan-approval.cockpit.workflow-module-uri`, and says to look for the rows of the loan started in this run, by the id the start address answers.
+
+## F-64 A white list in the dark look
+
+Where: `references/behaviour.md`, section "The tools and the look of a list"; `references/reference-1.0.0.md`, item `TL-032`
+Found while: building the switch between the light and the dark look (a `CUST-` item from `Q-THEME`)
+The problem: the text said the background of every list is white. With a dark look the white list glared and hid the light text of the rows. Neither the section nor `TL-032` said what a dark look takes.
+The fix: the section and `TL-032` now say that the list is white in the light look and takes the dark background of the theme, for example the paper colour of the design library, in a dark look.
