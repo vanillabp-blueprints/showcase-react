@@ -530,3 +530,24 @@ The fix: a paragraph says which specs run against the running cockpit and what t
 fixtures changes: login at the identity provider, the BPMS API user, a server of the built test
 modules, hiding a module with a group nobody has, emptying the data at the start of a run, and
 waiting for the request itself.
+
+## F-67 "What loading costs" leaves open how the framework of the cockpit changes the numbers
+
+Where: `references/module-loading.md`, section "What loading costs"
+Found while: measuring the loading paths of the three cockpit frontend blueprints in the React cockpit (MEASUREMENTS.md, part B)
+The problem: the text said "How the framework of the cockpit changes these numbers is still open". Measured in the React cockpit, the bytes and the local time of the module stay the same, but the cockpit adds a round trip before every form (it reads the user task first), the module part gets about 100 ms slower on the slow line because the cockpit's own requests share it, and a cockpit with `Q-OWN-WINDOW` loads a whole page for every task (about 450 ms on the slow line with a warm cache).
+The fix: a short paragraph with the result for a React cockpit; a Vue and an Angular cockpit stay open.
+
+## F-68 The statements about the blueprints' nginx image and their new builds are out of date
+
+Where: `references/module-loading.md`, section "What loading costs"
+Found while: building the blueprints twice and serving them with nginx for the measurement of the loading paths
+The problem: the text said the nginx image of the blueprints does not compress, and that a new build makes React fetch its framework chunk again while Vue and Angular keep theirs. Today the image has `gzip on`, the React blueprint keeps its framework chunk (3 KB for a new build), and the Angular blueprint fetches its framework chunk again (52 KB), because the chunk imports helpers from `main-<hash>.js`, which gets a new name with every build.
+The fix: the sentence about gzip says the image switches gzip on, and one bullet names the new behaviour of the later blueprint builds. The fault of the Angular blueprint's build belongs to the blueprints, not to the skill.
+
+## F-69 "Cells drawn by a workflow module" names a direction no probe had tried
+
+Where: `references/module-loading.md`, section "Cells drawn by a workflow module"
+Found while: probing cells drawn by a React, a Vue and an Angular module in the list of the React cockpit (MEASUREMENTS.md, part A)
+The problem: the text called the direction "one framework runtime per module and many mounts" unproven. In the React cockpit it worked for every pair and for Vue and Angular side by side: at most 18 cells at once with 30,000 rows, 1 to 2 MB more heap after 32,000 mounts, no frame over 50 ms while scrolling, a click shown within 12 ms (29 ms with zoneless Angular), and no state kept by a cell.
+The fix: a short paragraph with the result. The rule stays: not asked and not generated until the comparison with Module Federation and other cockpit frameworks is done.
