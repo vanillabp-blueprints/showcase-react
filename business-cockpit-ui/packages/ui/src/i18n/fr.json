@@ -147,6 +147,7 @@
   "task.barrierSuspended": "Cette tâche est suspendue. Elle ne peut pas être traitée avant d'être de nouveau active.",
   "task.changedByOthers": "{name} a modifié cette tâche. Parlez-en avec cette personne avant d'enregistrer ou de terminer, pour ne pas perdre de données.",
   "task.loading": "Chargement de la tâche",
+  "task.notFound": "Cette tâche n'existe pas, ou vous ne pouvez pas la voir.",
   "task.notLoaded": "La tâche n'a pas pu être chargée.",
   "taskHeader.giveBack": "Rendre",
   "taskHeader.title": "Actions sur la tâche",

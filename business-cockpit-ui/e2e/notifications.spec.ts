@@ -157,7 +157,7 @@ test('TF-014 a mail link opens the task page, also task and aufgabe', async ({ r
     for (const path of [`/tasks/${userTaskId}`, `/aufgaben/${userTaskId}`, `/task/${userTaskId}`, `/aufgabe/${userTaskId}`]) {
       const page = await openFromAMail(browser, path);
       await expect(page).toHaveURL(`/tasks/${userTaskId}`);
-      await expect(page).toHaveTitle(/^Task - /);
+      await expect(page).toHaveTitle(/^Task of the mail - /);
       await page.context().close();
     }
   } finally {

@@ -9,7 +9,7 @@ import type { Workflow } from '../api/generated/official-gui-api';
 import { usePageHeaderPlace } from '../header/pageHeaderPlace';
 import { useHeaderInTheLookOf } from '../header/stateOfTheOpenPage';
 import { WorkflowHeader } from '../header/WorkflowHeader';
-import { useTexts } from '../i18n/i18n';
+import { textInLanguage, useLanguage, useTexts } from '../i18n/i18n';
 import { stateOf } from '../lists/rowLook';
 import { visuallyHidden } from '../lists/visuallyHidden';
 import { ModulePart } from '../modules/ModulePart';
@@ -138,7 +138,6 @@ function useNoteOfTheCase(workflow: Workflow | undefined, change: (changeOfTheCa
 // page reads it again and the parts get the new case, without drawing them again.
 export function WorkflowPage() {
   const texts = useTexts();
-  useDocumentTitle(texts('screens.case'));
   const moduleHost = useModuleHost();
   const headerPlace = usePageHeaderPlace();
   const { workflowId } = useParams();
@@ -147,6 +146,9 @@ export function WorkflowPage() {
   const closeToast = useCallback(() => setToast(undefined), []);
   const workflow = load.state === 'loaded' ? load.workflow : undefined;
   const workflowAsLoaded = load.state === 'loaded' ? load.workflowAsLoaded : undefined;
+  const { language } = useLanguage();
+  // The tab shows the word until the data has loaded, and keeps it when the data does not load.
+  useDocumentTitle((workflow && textInLanguage(workflow.title, language)) || texts('screens.case'));
   const writeNote = useNoteOfTheCase(workflow, change, setToast);
   const [changeByOthers, setChangeByOthers] = useState<string>();
   const closeChangeByOthers = useCallback(() => setChangeByOthers(undefined), []);

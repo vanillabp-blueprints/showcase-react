@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { ModuleHost } from '@acme/bc-module-host';
 import type { Column } from '@acme/bc-module-kit';
+import { isThePageLeaving } from '../shell/pageIsLeaving';
 import { PAGE_SIZE } from './listLimits';
 import { rowsOf, type PageWindow, type WindowContent } from './window/pageWindow';
 
@@ -87,7 +88,8 @@ class ColumnsOfTheWindow<Row extends RowOfAModule> {
             this.takeTheContent(this.pageWindow.getContent());
           },
           (error: unknown) => {
-            if (!this.failedModules.has(row.workflowModuleId)) {
+            // A page that the browser leaves stops its requests, which is no fault of the module.
+            if (!this.failedModules.has(row.workflowModuleId) && !isThePageLeaving()) {
               console.error(`The columns of the workflow module ${row.workflowModuleId} could not be loaded.`, error);
               this.failedModules.add(row.workflowModuleId);
             }

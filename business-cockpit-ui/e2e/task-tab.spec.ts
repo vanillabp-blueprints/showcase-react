@@ -2,7 +2,7 @@
 // tab, and the list stays. The red button "back to the list" brings the list to the front and closes
 // the task tab. A browser test cannot see which window the window manager shows in front, so the
 // tests check the calls the task tab makes and what the list answers.
-import type { BrowserContext, Page } from '@playwright/test';
+import type { BrowserContext, Locator, Page } from '@playwright/test';
 import { isANormal404 } from './fixtures/console.ts';
 import { expect, test } from './fixtures/login.ts';
 import { forgetModule, moduleTester, reactModule, registerModule } from './fixtures/modules.ts';
@@ -52,6 +52,19 @@ async function openFromTheList(page: Page, context: BrowserContext, title: strin
 }
 
 const backButton = (taskTab: Page) => taskTab.getByRole('banner').getByRole('button', { name: 'Back to the list' });
+
+/**
+ * Clicks a control that closes its own tab, and waits until the tab is closed. The tab may close
+ * while Playwright still ends the click, and the click then fails because its page is gone. That is
+ * what the test wants, so only a failed click on a tab that is still open counts.
+ */
+async function clickAndWaitUntilTheTabCloses(taskTab: Page, control: Locator) {
+  const closed = taskTab.waitForEvent('close');
+  await control.click().catch((error: unknown) => {
+    if (!taskTab.isClosed()) throw error;
+  });
+  await closed;
+}
 const question = (taskTab: Page) => taskTab.getByRole('dialog', { name: 'Leave the task?' });
 
 /** Counts the calls of `focus()` on the list, as the task tab makes them through its opener. */
@@ -143,9 +156,7 @@ test('TF-017 back to the list asks only for an active task of the user', async (
   // and closing the tab does not warn any more.
   await heldTab.getByRole('banner').getByRole('button', { name: 'Give back' }).click();
   await expect(heldTab.getByRole('banner').getByRole('button', { name: 'Claim' })).toBeVisible();
-  const closed = heldTab.waitForEvent('close');
-  await backButton(heldTab).click();
-  await closed;
+  await clickAndWaitUntilTheTabCloses(heldTab, backButton(heldTab));
   expect(nativeDialogs).toBe(1);
 
   // A task of nobody and an ended task of the user go back at once, without a question.
@@ -157,9 +168,7 @@ test('TF-017 back to the list asks only for an active task of the user', async (
     taskTab.on('dialog', () => {
       throw new Error(`The tab of "${title}" asked the browser before it closed.`);
     });
-    const tabClosed = taskTab.waitForEvent('close');
-    await backButton(taskTab).click();
-    await tabClosed;
+    await clickAndWaitUntilTheTabCloses(taskTab, backButton(taskTab));
   }
 });
 
@@ -173,9 +182,7 @@ test('TF-018 back to the list brings the list to the front and closes the tab', 
   let tabsOpened = 0;
   context.on('page', () => (tabsOpened += 1));
   await backButton(taskTab).click();
-  const tabClosed = taskTab.waitForEvent('close');
-  await question(taskTab).getByRole('button', { name: 'Back to the list' }).click();
-  await tabClosed;
+  await clickAndWaitUntilTheTabCloses(taskTab, question(taskTab).getByRole('button', { name: 'Back to the list' }));
   expect(await focusCalls()).toBe(1);
   expect(tabsOpened).toBe(0);
 

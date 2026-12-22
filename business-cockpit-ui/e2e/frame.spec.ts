@@ -351,6 +351,20 @@ test('NAV-038 every screen sets the title of the browser tab', async ({ page, lo
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /^Vorgänge/ }).click();
   await expect(page).toHaveTitle('Vorgänge - Cockpit');
+
+  // A task and a case show their title in the language of the user once their data is there.
+  const userTaskId = await reportUserTask(page.request, { assignee: 'jane', title: { en: 'Check order 4711', de: 'Bestellung 4711 prüfen' } });
+  const workflowId = await reportWorkflow(page.request, { accessibleToUsers: ['jane'], title: { en: 'Order 4711', de: 'Bestellung 4711' } });
+  await page.goto(`/aufgaben/${userTaskId}`);
+  await expect(page).toHaveTitle('Bestellung 4711 prüfen - Cockpit');
+  await page.goto(`/vorgaenge/${workflowId}`);
+  await expect(page).toHaveTitle('Bestellung 4711 - Cockpit');
+
+  // Until the data of the case is there, the tab shows the word for a case.
+  await page.route(`**/gui/api/v1/workflow/${workflowId}`, () => {});
+  await page.goto(`/vorgaenge/${workflowId}`);
+  await expect(page.getByRole('main').getByRole('progressbar')).toBeVisible();
+  await expect(page).toHaveTitle('Fall - Cockpit');
 });
 
 test('NAV-032 every control is a component of MUI', async ({ page, loginAs }) => {
@@ -360,7 +374,8 @@ test('NAV-032 every control is a component of MUI', async ({ page, loginAs }) =>
 
   const plainControls = () => page.evaluate(() => [...document.querySelectorAll(
     'button, a, input, select, textarea, [role=button], [role=link], [role=menuitem], [role=checkbox]')]
-    .filter((control) => ![...control.classList].some((name) => name.startsWith('Mui')))
+    // The input inside a checkbox or a switch of MUI has no class of its own; the component around it has.
+    .filter((control) => ![control, control.parentElement].some((element) => [...(element?.classList ?? [])].some((name) => name.startsWith('Mui'))))
     .map((control) => control.outerHTML.slice(0, 120)));
 
   expect(await plainControls()).toEqual([]);

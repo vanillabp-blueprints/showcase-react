@@ -3,12 +3,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams } from 'react-router';
 import { UI_URI_TYPE_ES_MODULES, USER_TASK_FORM, type BcPageParts } from '@acme/bc-module-kit';
+import { GuiApiError } from '../api/client';
 import { OfficialTasklistApi } from '../api/clients';
 import type { User, UserTask } from '../api/generated/official-gui-api';
 import { TaskHeader } from '../header/TaskHeader';
 import { useHeaderInTheLookOf } from '../header/stateOfTheOpenPage';
 import { usePageHeaderPlace } from '../header/pageHeaderPlace';
-import { useTexts } from '../i18n/i18n';
+import { textInLanguage, useLanguage, useTexts } from '../i18n/i18n';
 import { stateOf } from '../lists/rowLook';
 import { canBeOpenedHere } from '../lists/UnknownUiUriType';
 import { visuallyHidden } from '../lists/visuallyHidden';
@@ -27,18 +28,25 @@ import { tellTheListsThatTheTaskChanged } from './taskChannel';
 import { frameOfThePageAreas, pageThatFillsTheRoom } from './TaskFrame';
 
 const tasklist = new OfficialTasklistApi();
+const notFound = 404;
 
 // The form is drawn for the task as it was loaded. An action in the header or an update changes the
 // task, but must not draw the form again, which would lose the input of the user. The parts get the
 // changed task as their property instead.
-type LoadOfTheTask = { state: 'loading' } | { state: 'failed' } | { state: 'loaded'; userTask: UserTask; taskAsLoaded: UserTask };
+type LoadOfTheTask =
+  | { state: 'loading' }
+  | { state: 'notFound' }
+  | { state: 'failed' }
+  | { state: 'loaded'; userTask: UserTask; taskAsLoaded: UserTask };
 
 // The persons the page has of a task, for the name in the toast about a change by others.
 const personsOf = (userTask: UserTask | undefined) => [userTask?.assignee, ...(userTask?.candidateUsers ?? [])];
 
 // Loads the user task and marks it as read, and tells the lists in other tabs that it is read now.
-// A failed load can be tried again. `tellAboutAChangeBy` gets the name of another user who changed
-// the open task.
+// A failed load can be tried again. A task that does not exist, or that the user may not see,
+// answers 404; that is no fault of the cockpit, and trying again would not help. The server gives
+// the same answer for both, so the page does not tell them apart either. `tellAboutAChangeBy` gets
+// the name of another user who changed the open task.
 function useTaskMarkedAsRead(userTaskId: string | undefined, tellAboutAChangeBy: (name: string) => void) {
   const [load, setLoad] = useState<LoadOfTheTask>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -54,8 +62,13 @@ function useTaskMarkedAsRead(userTaskId: string | undefined, tellAboutAChangeBy:
         tellTheListsThatTheTaskChanged(userTask.id);
       },
       (error: unknown) => {
+        if (isLeft) return;
+        if (error instanceof GuiApiError && error.status === notFound) {
+          setLoad({ state: 'notFound' });
+          return;
+        }
         console.error(`The user task ${userTaskId} could not be loaded.`, error);
-        if (!isLeft) setLoad({ state: 'failed' });
+        setLoad({ state: 'failed' });
       },
     );
     return () => {
@@ -134,7 +147,6 @@ function useInputGuardedWhileItMayBeLost(userTask: UserTask | undefined) {
 // cockpit does not know gets a note instead, and nothing of its module is loaded.
 export function TaskScreen() {
   const texts = useTexts();
-  useDocumentTitle(texts('screens.task'));
   const moduleHost = useModuleHost();
   const headerPlace = usePageHeaderPlace();
   const currentUser = useCurrentUser();
@@ -158,6 +170,9 @@ export function TaskScreen() {
   const { claim, dialog: questionBeforeClaim } = useClaimThatAsksFirst(actions.claim);
   const userTask = load.state === 'loaded' ? load.userTask : undefined;
   const taskAsLoaded = load.state === 'loaded' ? load.taskAsLoaded : undefined;
+  const { language } = useLanguage();
+  // The tab shows the word until the data has loaded, and keeps it when the data does not load.
+  useDocumentTitle((userTask && textInLanguage(userTask.title, language)) || texts('screens.task'));
   useHeaderInTheLookOf(userTask && stateOf(userTask));
   useInputGuardedWhileItMayBeLost(userTask);
   const args = useMemo(() => [taskAsLoaded], [taskAsLoaded]);
@@ -177,6 +192,7 @@ export function TaskScreen() {
         {texts('screens.task')}
       </Typography>
       {load.state === 'loading' && <CircularProgress aria-label={texts('task.loading')} />}
+      {load.state === 'notFound' && <Alert severity="info">{texts('task.notFound')}</Alert>}
       {load.state === 'failed' && (
         <Alert
           severity="error"

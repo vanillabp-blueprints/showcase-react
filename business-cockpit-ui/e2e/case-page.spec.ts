@@ -71,8 +71,8 @@ test('NAV-004 a deep link opens its screen after the login', async ({ page, brow
     { path: '/tasks', title: /^All tasks - / },
     { path: '/workflows', title: /^Cases - / },
     { path: '/notifications', title: /^Notifications - / },
-    { path: `/tasks/${userTaskId}`, title: /^Task - / },
-    { path: `/workflows/${workflowId}`, title: /^Case - / },
+    { path: `/tasks/${userTaskId}`, title: /^Task of the deep link - / },
+    { path: `/workflows/${workflowId}`, title: new RegExp(`^Case of ${reactModule.id} - `) },
   ];
   for (const { path, title } of screens) {
     const screen = await openInANewBrowser(browser, path);
@@ -116,7 +116,7 @@ test('WP-001 opening a case shows the parts of workflowPage', async ({ page, log
   // The React test module names one web component for the whole page, and that one is drawn.
   const part = page.locator('[data-testid="workflow-page"] section[data-bc-area="all"] > *').first();
   expect(await part.evaluate((element) => element.tagName.toLowerCase())).toMatch(new RegExp(`^${reactModule.id}-[a-z0-9]+-loan-approval--page$`));
-  await expect(page).toHaveTitle(/^Case - /);
+  await expect(page).toHaveTitle(`Case of ${reactModule.id} - Cockpit`);
 
   // A case the user may not see answers 404, and the page says so instead of loading a module.
   await page.goto('/workflows/a-case-nobody-reported');

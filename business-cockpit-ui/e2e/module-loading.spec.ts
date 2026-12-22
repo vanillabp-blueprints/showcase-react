@@ -75,6 +75,15 @@ async function openTaskOf(page: Page, module: TestModule) {
   return userTaskId;
 }
 
+/**
+ * Opens the list of all tasks in the main window. Only the header of the main window shows the
+ * buttons of the modules; the header of a task tab has none (`CUST-004`).
+ */
+async function openTheMainWindow(page: Page) {
+  await page.goto('/tasks');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('All tasks');
+}
+
 /** The web component of the module in the first area of the task page. */
 const firstPartOf = (page: Page) => page.locator('[data-testid="task-form"] section[data-bc-area] > :not([data-bc-barrier])').first();
 
@@ -146,7 +155,7 @@ test('EXT-009 a refused action gets REFUSED with the status', async ({ page }) =
 test('EXT-010 the header asks every module, a list only the module of the row', async ({ page }) => {
   const errors = errorsOf(page);
   const asked = moduleFilesAskedFor(page);
-  await openTaskOf(page, reactModule);
+  await openTheMainWindow(page);
 
   // The header shows the buttons of all three modules the user may see.
   await expect(page.locator('header').getByTestId('header-button')).toHaveCount(3);
@@ -154,6 +163,7 @@ test('EXT-010 the header asks every module, a list only the module of the row', 
     expect(asked).toContain(fileOfEntry(module, 'Header'));
   }
   // The page of a user task asks only the module of the task.
+  await openTaskOf(page, reactModule);
   expect(asked).toContain(fileOfEntry(reactModule, 'UserTaskForm'));
   expect(asked).not.toContain(fileOfEntry(vueModule, 'UserTaskForm'));
   expect(asked).not.toContain(fileOfEntry(angularModule, 'UserTaskForm'));
@@ -167,8 +177,10 @@ test('EXT-011 a module without an entry causes no error', async ({ page, request
   await page.route('**/wm/plain-test-module/bc-manifest.json', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ manifestVersion: 1, entries: { UserTaskList: 'user-task-list.js' } }) }),
   );
-  await openTaskOf(page, reactModule);
+  await openTheMainWindow(page);
   await expect(page.locator('header').getByTestId('header-button')).toHaveCount(3);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await openTaskOf(page, reactModule);
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
@@ -287,8 +299,9 @@ test('EXT-027 the entry names have no ./ in front', async ({ page }) => {
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...manifest, entries: entriesWithDotSlash }) }),
   );
 
-  await openTaskOf(page, reactModule);
+  await openTheMainWindow(page);
   await expect(page.locator('header').getByTestId('header-button')).toHaveCount(2);
+  await openTaskOf(page, reactModule);
   expect(asked).toContain(fileOfEntry(reactModule, 'UserTaskForm'));
   expect(asked).not.toContain(fileOfEntry(vueModule, 'Header'));
   expect(errors).toEqual([]);
@@ -296,11 +309,13 @@ test('EXT-027 the entry names have no ./ in front', async ({ page }) => {
 
 test('EXT-029 a page shows a Vue and an Angular part side by side', async ({ page }) => {
   const errors = errorsOf(page);
-  await openTaskOf(page, vueModule);
-  // The React cockpit shows the form of the Vue module and the button of the Angular module.
+  // The React cockpit shows the button of the Vue module next to the button of the Angular module.
+  await openTheMainWindow(page);
   const header = page.locator('header');
   await expect(header.getByRole('button', { name: 'New rental' })).toBeVisible();
   await expect(header.getByRole('button', { name: 'Order a taxi' })).toBeVisible();
+  // And it shows the form of the Vue module on the page of its task.
+  await openTaskOf(page, vueModule);
   await expect(page.getByTestId('task-form').getByTestId('task-title')).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -331,8 +346,10 @@ test('EXT-031 no page loads zone.js and Angular works without it', async ({ page
   const errors = errorsOf(page);
   const asked: string[] = [];
   page.on('request', (request) => asked.push(request.url()));
-  await openTaskOf(page, angularModule);
   // The Angular form drew the title it got as a property, so its change detection runs zoneless.
+  await openTaskOf(page, angularModule);
+  // The button of the Angular module in the header of the main window works without zone.js as well.
+  await openTheMainWindow(page);
   await expect(page.locator('header').getByRole('button', { name: 'Order a taxi' })).toBeVisible();
   expect(asked.filter((url) => /zone/i.test(url))).toEqual([]);
   expect(await page.evaluate(() => 'Zone' in window)).toBe(false);
@@ -369,21 +386,31 @@ test('EXT-033 a retry reads the manifest again, then offers a reload', async ({ 
 
 test('EXT-034 data entries fetch no file of a framework', async ({ page }) => {
   const errors = errorsOf(page);
-  // The buttons of the header are visual entries. They never answer here, so the page fetches the
-  // data entries Header and UserTaskForm of every module and nothing else.
+  // The buttons of the header are visual entries. They never answer here, so the main window
+  // fetches the data entries Header of every module, and the page of a task the data entry
+  // UserTaskForm of its module, and nothing else.
   for (const module of testModules) {
     await page.route(`**${fileOfEntry(module, 'HeaderButton')}`, () => undefined);
   }
+  const expectNoFrameworkIn = async (fetched: string[]) => {
+    for (const path of fetched.filter((path) => path.endsWith('.js'))) {
+      const code = await (await page.request.get(path)).text();
+      for (const mark of marksOfAFramework) expect(code, `${path} holds ${mark}`).not.toContain(mark);
+    }
+  };
+  // The list loads so many files of the dev server that the resource timing of the browser drops
+  // some, so the main window counts the requests instead.
+  const askedByTheMainWindow = moduleFilesAskedFor(page);
+  await openTheMainWindow(page);
+  await expect(page.locator('header').getByLabel('Loading the part of the module')).toHaveCount(testModules.length);
+  for (const each of testModules) expect(askedByTheMainWindow).toContain(fileOfEntry(each, 'Header'));
+  await expectNoFrameworkIn(askedByTheMainWindow);
   for (const module of testModules) {
     await page.goto(`/tasks/${await reportTaskOfNobody(page, module)}`);
     await expect(page.getByText(`The module ${module.id} has no form for this task.`)).toBeVisible();
     const fetched = await moduleFilesFetched(page);
     expect(fetched).toContain(fileOfEntry(module, 'UserTaskForm'));
-    for (const each of testModules) expect(fetched).toContain(fileOfEntry(each, 'Header'));
-    for (const path of fetched.filter((path) => path.endsWith('.js'))) {
-      const code = await (await page.request.get(path)).text();
-      for (const mark of marksOfAFramework) expect(code, `${path} holds ${mark}`).not.toContain(mark);
-    }
+    await expectNoFrameworkIn(fetched);
   }
   expect(errors).toEqual([]);
 });
@@ -771,9 +798,11 @@ test('EXT-048 a new build is used for the next part without a reload', async ({ 
   await page.waitForTimeout(500);
   expect(await form.locator(firstBuild.form).evaluate((element) => (element as unknown as { mark: string }).mark)).toBe('drawn before the new build');
 
-  // The next part comes from the new build, and the header asks its data entry again.
+  // The next part comes from the new build.
   await moveWithoutReload(page, `/tasks/${taskB}`);
   await expect(form.getByText(`${secondBuild.form} for ${taskB}`, { exact: true })).toBeVisible();
+  // Back in the list, the header of the main window asks its data entry again.
+  await moveWithoutReload(page, '/tasks');
   await expect(header.getByText(secondBuild.button, { exact: true })).toBeVisible();
   await expect(header.getByText(firstBuild.button, { exact: true })).toHaveCount(0);
   await moveWithoutReload(page, `/tasks/${taskA}`);
@@ -1075,12 +1104,6 @@ test('EXT-056 each area gets its properties', async ({ page }) => {
   expect(await propsOf(body)).toEqual([...functionsOfEveryPart, 'area', 'currentUser', 'language', 'userTask'].sort());
   expect(await body.evaluate((part) => (part as unknown as { area: string }).area)).toBe('body');
 
-  // Another visual part: the button of the header.
-  const headerButton = page.locator('[data-testid="header-parts"] section > *', { has: page.getByText('New loan') });
-  await expect(headerButton).toBeAttached();
-  expect(await hostPropertiesOf(headerButton)).toEqual(['language', 'currentUser', 'workflowModule']);
-  expect(await propsOf(headerButton)).toEqual([...functionsOfEveryPart, 'currentUser', 'language', 'workflowModule'].sort());
-
   // A dialog.
   await page.getByTestId('second-opinion').click();
   const dialog = page.locator('[data-testid="module-dialog"] section[data-bc-area] > :not([data-bc-barrier])');
@@ -1090,6 +1113,13 @@ test('EXT-056 each area gets its properties', async ({ page }) => {
   expect(await dialog.evaluate((part) => (part as unknown as { workflowModule: { id: string } }).workflowModule.id)).toBe(reactModule.id);
   await page.getByTestId('disagree').click();
   await expect(page.getByTestId('opinion')).toHaveText('disagreed');
+
+  // Another visual part: the button of the header of the main window.
+  await openTheMainWindow(page);
+  const headerButton = page.locator('[data-testid="header-parts"] section > *', { has: page.getByText('New loan') });
+  await expect(headerButton).toBeAttached();
+  expect(await hostPropertiesOf(headerButton)).toEqual(['language', 'currentUser', 'workflowModule']);
+  expect(await propsOf(headerButton)).toEqual([...functionsOfEveryPart, 'currentUser', 'language', 'workflowModule'].sort());
   expect(errors).toEqual([]);
 });
 

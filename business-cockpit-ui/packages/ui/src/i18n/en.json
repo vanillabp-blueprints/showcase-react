@@ -147,6 +147,7 @@
   "task.barrierSuspended": "This task is suspended. It cannot be worked on until it is active again.",
   "task.changedByOthers": "{name} has changed this task. Please talk to them before you save or complete, to avoid losing data.",
   "task.loading": "Loading the task",
+  "task.notFound": "This task does not exist, or you may not see it.",
   "task.notLoaded": "The task could not be loaded.",
   "taskHeader.giveBack": "Give back",
   "taskHeader.title": "Actions on the task",

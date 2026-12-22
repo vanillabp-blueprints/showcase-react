@@ -147,6 +147,7 @@
   "task.barrierSuspended": "Diese Aufgabe ist angehalten. Sie kann erst bearbeitet werden, wenn sie wieder aktiv ist.",
   "task.changedByOthers": "{name} hat diese Aufgabe geändert. Bitte sprechen Sie mit dieser Person, bevor Sie speichern oder abschließen, damit keine Daten verloren gehen.",
   "task.loading": "Die Aufgabe wird geladen",
+  "task.notFound": "Diese Aufgabe gibt es nicht, oder Sie dürfen sie nicht sehen.",
   "task.notLoaded": "Die Aufgabe konnte nicht geladen werden.",
   "taskHeader.giveBack": "Zurückgeben",
   "taskHeader.title": "Aktionen zur Aufgabe",

@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
+import { isANormal404 } from './fixtures/console.ts';
 import { expect, test } from './fixtures/login.ts';
 
 const loginPathOfTheBackend = '/oauth2/authorization/keycloak';
@@ -124,7 +125,25 @@ test('AUTH-008 the groups come from current-user, not from the token', async ({ 
   expect([...namesGivenByTheOrganisation].sort()).toEqual(groupsOfTheUserDirectory);
 });
 
-test('AUTH-009 a deep link without a login gets the login before index.html', async ({ page }) => {
+/** Collects every console error and every uncaught error of the page, but the normal 404 answers. */
+function errorsOf(page: Page) {
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error' && !isANormal404(message)) errors.push(message.text());
+  });
+  page.on('pageerror', (error) => errors.push(error.message));
+  return errors;
+}
+
+// The task 4711 of the deep links does not exist. Its page says so, and that is no error.
+const theTaskDoesNotExist = 'This task does not exist, or you may not see it.';
+
+test('AUTH-009 a deep link without a login gets the login before index.html', async ({ page, loginAs, logout }) => {
+  // An earlier test may have left another language for john. Signing him in once resets his
+  // settings, and the test then starts without a login.
+  await loginAs('john');
+  await logout();
+  const errors = errorsOf(page);
   const filesOfTheUserInterface: string[] = [];
   page.on('request', (request) => {
     if (!request.url().includes(loginPathOfTheBackend) && request.resourceType() !== 'document') {
@@ -142,10 +161,13 @@ test('AUTH-009 a deep link without a login gets the login before index.html', as
   await page.getByRole('button', { name: 'john' }).click();
   await expect(page).toHaveURL('/tasks/4711');
   await expect(page.getByLabel('User logged in')).toHaveText('John');
+  await expect(page.getByRole('main')).toContainText(theTaskDoesNotExist);
+  expect(errors).toEqual([]);
 });
 
 test('AUTH-010 after a 401 the user is back on the same screen', async ({ page, loginAs, logout }) => {
   await loginAs('jane');
+  const errors = errorsOf(page);
   await endTheLoginAtTheNextRequest(page, logout);
 
   await page.goto('/tasks/4711');
@@ -154,6 +176,9 @@ test('AUTH-010 after a 401 the user is back on the same screen', async ({ page, 
   await page.getByRole('button', { name: 'jane' }).click();
   await expect(page).toHaveURL('/tasks/4711');
   await expect(page.getByLabel('User logged in')).toHaveText('Jane');
+  await expect(page.getByRole('main')).toContainText(theTaskDoesNotExist);
+  // Chromium logs each answer 401 of the ended login, which the test causes on purpose.
+  expect(errors.filter((text) => !text.includes('status of 401'))).toEqual([]);
 });
 
 test('AUTH-007 the logout ends the session and a reload asks for a new login', async ({ page, loginAs }) => {
