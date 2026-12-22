@@ -502,3 +502,31 @@ Where: `references/behaviour.md`, section "The tools and the look of a list"; `r
 Found while: building the switch between the light and the dark look (a `CUST-` item from `Q-THEME`)
 The problem: the text said the background of every list is white. With a dark look the white list glared and hid the light text of the rows. Neither the section nor `TL-032` said what a dark look takes.
 The fix: the section and `TL-032` now say that the list is white in the light look and takes the dark background of the theme, for example the paper colour of the design library, in a dark look.
+
+
+## F-65 The simulator invents its own names of persons and the title
+
+Where: `references/project.md`, section "The simulator of the UI repository"
+Found while: running the specs of the task page and the case page against the running cockpit
+The problem: the text says the simulator, the tests and `keycloak/realm.json` use the same users,
+but not that the simulator must answer a person the way the cockpit does. The generated simulator
+answered `displayShort` with the first name (`Jane`), the cockpit with its Keycloak directory
+answers `Doe, J.`. The simulator also answered another short title than the backend. So ACT-019,
+WP-001 and every test that names a person passed only against the simulator.
+The fix: the simulator answers `display` and `displayShort` as the user directory of the backend
+gives them, and the titles of `GET /app/info` as the backend's `application.yaml` has them.
+
+## F-66 Nothing says which end-to-end tests run against the running cockpit, and how
+
+Where: `references/blueprints-check.md`, section "Running the cockpit against the blueprints"
+Found while: running the end-to-end tests of the module parts against the running cockpit
+The problem: the last check runs the blueprints and the conformance test against the backend, but
+the specs of module loading, extension points and module columns ran against the simulator only.
+Their fixtures depend on controls only the simulator has: a login without the identity provider,
+reports without the BPMS API user, forgetting all data and removing a module. Two traps came up
+only against the backend: the rows of earlier runs, and an update event that comes a moment after
+the list loaded, so a test that answered a held request before the browser asked for it hung.
+The fix: a paragraph says which specs run against the running cockpit and what the switch of the
+fixtures changes: login at the identity provider, the BPMS API user, a server of the built test
+modules, hiding a module with a group nobody has, emptying the data at the start of a run, and
+waiting for the request itself.
