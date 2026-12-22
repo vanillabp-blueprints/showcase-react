@@ -322,34 +322,21 @@ The cockpit is in the folders `business-cockpit-backend` and `business-cockpit-u
 repository. In a dev container, the browser outside reaches a port at its number plus
 `$HOST_PORTOFFSET`.
 
-1. Start the cockpit with the steps 1 to 5 of
-   ["Try it by hand" of the backend](../business-cockpit-backend/README.md#try-it-by-hand): build the
-   user interface and the backend, start Keycloak (`8180`), MongoDB (`27017`) and Mailpit (`8025`),
-   the nginx image of the user interface (`8081`) and the cockpit (`8080`). Leave out the blueprint
-   applications of the later steps.
+1. Start the cockpit with the steps 1 to 3 of
+   ["Trying it by hand" of the user interface](../business-cockpit-ui/README.md#trying-it-by-hand):
+   start Keycloak (`8180`), MongoDB (`7017`), Mailpit (`8025`) and the local npm registry
+   (`4873`), build the user interface and publish its packages, start its nginx image and build and
+   start the cockpit (`8080`). That guide starts the nginx image on `8090`, the port of this
+   service. Start it on `8081` instead (`-p 8081:80`) and the cockpit with
+   `--user-interface.uri=http://127.0.0.1:8081`. Leave out the blueprint applications of step 5.
 
    The realm `business-cockpit` is imported on the first start of an empty Keycloak. After a
-   change of `keycloak/realm.json`, run `docker compose down` and start again.
+   change of `keycloak/realm.json`, run `docker compose up -d --force-recreate keycloak`.
 
-2. The local npm registry for the packages of the cockpit (`@acme/*`), once:
-
-   ```bash
-   cd business-cockpit-ui
-   cp -n .npmrc.example .npmrc
-   docker compose up -d --build
-   npm run build && npm run publish:npm
-   ```
-
-   Verdaccio 7 answers 401 to a token it did not issue. If your user `~/.npmrc` has the line
-   `//localhost:4873/:_authToken=fake`, get a token of the registry and hand the install a
-   configuration with it:
-
-   ```bash
-   curl -s -X PUT -H 'content-type: application/json' -d '{"name":"admin","password":"admin"}' \
-     http://localhost:4873/-/user/org.couchdb.user:admin
-   # write the token as //localhost:4873/:_authToken=<token> into a file, then:
-   npm install --userconfig <that file>
-   ```
+2. The local npm registry for the packages of the cockpit (`@acme/*`) is the Verdaccio of
+   `business-cockpit-backend`, started in step 1. Step 1 also publishes the packages, with
+   `npm ci && npm run publish:snapshot` in `business-cockpit-ui`. Then install the packages with
+   `npm install` in `loan-approval/ui` and in `loan-maintenance/ui`.
 
 ## Build
 
@@ -376,7 +363,10 @@ java -jar application/target/showcase-application.jar                           
 
 The service takes the profile `local` by default: every system is the simulator on port 8079 and
 the service reports to the cockpit at `http://localhost:8080` (user `bpms-api`, password
-`local-bpms-api-password`). Proof that it is up and serves its parts for the cockpit:
+`local-bpms-api-password`). The cockpit of this repository names the user `local` with the
+password `local` in its profile `local`, so start the service there with
+`--vanillabp.cockpit.rest.authentication.username=local --vanillabp.cockpit.rest.authentication.password=local`.
+Proof that it is up and serves its parts for the cockpit:
 
 ```bash
 curl -s http://localhost:8090/loan-approval/bc-manifest.json
@@ -432,7 +422,7 @@ the old loan requests, and their pages fail with "There is no such loan request"
 restart:
 
 ```bash
-docker exec business-cockpit-backend-mongodb-1 mongosh --quiet \
+docker exec business-cockpit-backend-mongo-1 mongosh --quiet \
   -u business-cockpit -p business-cockpit --authenticationDatabase business-cockpit \
   business-cockpit --eval '
     db.workflow.deleteMany({workflowModuleId: {$in: ["loan-approval", "loan-maintenance"]}});
@@ -531,17 +521,16 @@ password of every user is the name of the user.
 | `grace` | `RISK_MANAGERS`          | `loan-approval`, `loan-maintenance` |
 | `john`  | none                     | nothing                         |
 
-The realm has more users of the cockpit itself (`jane`, `joe`, `mary`, `clerk`, `officer`,
-`visitor`) which this service does not use. `alice` requests loans and calls customers, `lea`
-hands a case to another advisor, `frank` checks documents and contracts, `bob` rates and assesses
-risk, `carol` assesses and approves (but never the loan she assessed), `dave` approves, `grace`
-starts portfolio reviews.
+The realm has more users of the cockpit itself (`jane`, `mary`, `officer`, `visitor`) which this
+service does not use. `alice` requests loans and calls customers, `lea` hands a case to another
+advisor, `frank` checks documents and contracts, `bob` rates and assesses risk, `carol` assesses and
+approves (but never the loan she assessed), `dave` approves, `grace` starts portfolio reviews.
 
 ## The dev shells
 
 Each workflow module has the parts for the cockpit in an npm project, with the dev shell which
 stands in for the cockpit while somebody works on them. Start the simulator and the application with
-the process driver (see "Demo scenarios and the process driver"), after the packages of the cockpit are installed (the Verdaccio steps above, `npm install --userconfig ...`), then:
+the process driver (see "Demo scenarios and the process driver"), after the packages of the cockpit are installed (the Verdaccio step above), then:
 
 ```bash
 cd loan-approval/ui && npm run start          # http://127.0.0.1:5175
