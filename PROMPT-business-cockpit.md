@@ -1,6 +1,6 @@
 > /business-cockpit-creator Create a new Business Cockpit. The workspace is a Git repository: work in
 > the current branch. The UI repository is the folder `business-cockpit-ui`, the backend repository
-> the folder `business-cockpit-backend`. Use sub-agents, one per story, and bring every change back
+> the folder `business-cockpit-backend`. Use sub-agents, one per story or a few stories, and bring every change back
 > into this branch.
 >
 > Use the contents of the file PRESETS.md to answer the questions of the interview. The file
@@ -24,9 +24,10 @@ loop of findings to the prompt above.
   generator, so copying would hide the faults of the skill.
 - When the skill is wrong, unclear, contradicts itself or the code of `vanillabp/business-cockpit`,
   or misses something you need, that is a finding. Do not work around it in silence:
-  1. Append the finding to `/home/vscode/worktrees/wg7-react/REPORT-skill-findings.md` (create the
-     file with a heading `# Findings against the skill business-cockpit-creator` if it is missing).
-     Format, one entry per finding:
+  1. Append the finding to `/home/vscode/worktrees/wg7-react/.run/findings-for-report.txt`
+     (the harness does not let a sub-agent write report files into the repository; the main agent
+     moves the entries into `REPORT-skill-findings.md`). Take the next free number over both files.
+     Format:
 
      ```markdown
      ## F-<next free number> <one-line title>
@@ -71,8 +72,7 @@ sentences, no em dashes, no buzzwords. Follow `references/code-that-reads-like-p
 ### Commits
 
 Commit only in `/home/vscode/worktrees/wg7-react`, locally, never push. One commit per story, with the
-message the skill gives (`S18 <title> (<ids>)`), and include `REPORT-skill-findings.md` if you
-changed it. Commit with:
+message the skill gives (`S18 <title> (<ids>)`). Never touch `REPORT-skill-findings.md`. Commit with:
 
 ```bash
 git -c user.name="Stephan Pelikan" -c user.email="stephan.pelikan@phactum.at" commit -m "<subject>" -m "<why, one or two lines>" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
@@ -85,3 +85,4 @@ Do not add `.m2-local`, `node_modules`, build output or test reports (they belon
 
 At most 150 words: story id, done or not, commit SHA, the result of `sh plan/checks/<id>.sh`, the
 finding ids you added, and anything that blocks the next story. Nothing else.
+
