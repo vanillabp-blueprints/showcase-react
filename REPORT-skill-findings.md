@@ -49,7 +49,7 @@ The fix: one paragraph that says to pin `typescript` to 6.0 in every workspace t
 
 Where: `references/project.md`, section "The simulator of the UI repository"
 Found while: writing the simulator that checks the BPMS API against `v1_1.yaml`
-The problem: the text says the simulator checks each request against `apis/bpms-api/openapi/v1_1.yaml` at `Q-COCKPIT-VERSION`, and that the OpenAPI files come out of released jars. But no released jar holds `v1_1.yaml`: `bpms-api` 1.0.0 on Maven Central is a pom only, and `bpms-api-server` and `bpms-api-client` carry no YAML. `fetch-openapi.mjs` loads only the two GUI API files.
+The problem: the text says the simulator checks each request against `apis/bpms-api/openapi/v1_1.yaml` at `Q-COCKPIT-VERSION`, and that the OpenAPI files come out of released jars. But no released jar holds `v1_1.yaml`: the artifact `bpms-api` ends at 0.4.5 on Maven Central, and in 1.0.0 `bpms-api-server` and `bpms-api-client` carry no YAML. `fetch-openapi.mjs` loads only the two GUI API files.
 The fix: two sentences that say `fetch-openapi.mjs` loads `v1_1.yaml` as the raw file at the release tag, and sends no token there.
 
 ## F-8 The skill does not say which address the browser of an end-to-end test opens
