@@ -67,6 +67,11 @@ test that sends one valid and one invalid request per BPMS operation.
 - **Q-DRAFT-ANGULAR-NEWEST**: Both are right. The cockpit and the dev shells stay on the interview's
   framework release (Angular 20). The test modules take the newest release (22.x) side by side, each
   in its own workspace. Closed.
+- **Angular 22 for the dev shell** (2026-12-23): The Angular dev shell moves from Angular 20 to 22, in
+  place of the first half of `Q-DRAFT-ANGULAR-NEWEST`. The build tools of Angular 20 pin old packages
+  which the workspace had to override across major versions. And Angular 20 and 21 write the styles
+  of a component into the head of the page, not into the shadow root of the part. So the peer range
+  is `^22.0.0`. The test module and the dev shell now share one Angular.
 
 ## Dev shells
 

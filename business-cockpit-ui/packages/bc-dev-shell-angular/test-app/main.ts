@@ -1,8 +1,6 @@
 // The test application of the Angular dev shell: the Angular test module of the cockpit's tests,
 // run in its dev shell the way a module developer runs their own module. Everything is imported
 // from the source files of the module, so `ng serve` swaps a component while the developer types.
-// The test module takes the newest Angular release, the dev shell stays on Angular 20, so the paths
-// of tsconfig.json bring the components to the one Angular of this application.
 import { bootstrapDevShell } from '@acme/bc-dev-shell-angular';
 import { WORKFLOW_MODULE_ID } from '../../../e2e/modules/angular-module/src/bc-build';
 import { header } from '../../../e2e/modules/angular-module/src/data/header';

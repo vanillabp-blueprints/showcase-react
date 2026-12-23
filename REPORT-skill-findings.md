@@ -558,3 +558,10 @@ Where: `references/backend.md`, section "The parent pom"
 Found while: moving the backend from Spring Boot 4.1.3 to 4.2.1
 The problem: the text says the application chooses its Spring Boot itself, and also "Do not import `spring-cloud-dependencies`". Cockpit 1.0.0 brings the gateway of the Spring Cloud train 2025.1, which accepts Spring Boot 4.0 and 4.1 only. On 4.2.1 the start ended with `CompatibilityNotMetException`.
 The fix: the ban holds for the Spring Boot of the cockpit only. A new section "A newer Spring Boot" says to import the train built for the chosen Spring Boot, 2026.0 for 4.2. With it all 32 integration tests of the backend pass.
+
+## F-71 The skill let an Angular dev shell stay on a version that needs an internal class of Angular
+
+Where: `references/rough-edges.md`, section "Angular in a shadow root"; `references/project.md`, sections "The dev shell libraries" and "The three test modules"; `references/module-loading.md`, section "Nothing is shared"; `references/interview.md`, `Q-MODULE-FRAMEWORKS`
+Found while: moving the Angular dev shell from Angular 20 to 22
+The problem: finding F-55 described a way around the styles of Angular 20 with the internal `ɵSharedStylesHost`. Angular 21 has the same fault, which the text did not say, and nobody told the user of the interview that Angular 22 is the first version without it. The text also asked every Angular module for `provideZonelessChangeDetection()`, which is the default since Angular 21.
+The fix: the skill asks for Angular 22 or newer for the dev shell and for modules whose components have styles, names what TypeScript 6.0 wants, and drops the way around. In the generated dev shell the way around is gone, and the comparison with the cockpit (DS-018, DS-019) still passes.

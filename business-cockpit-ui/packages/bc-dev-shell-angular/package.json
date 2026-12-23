@@ -25,29 +25,29 @@
     "dev": "npm run build && ng serve"
   },
   "peerDependencies": {
-    "@angular/common": "^20.0.0",
-    "@angular/core": "^20.0.0",
-    "@angular/forms": "^20.0.0",
-    "@angular/platform-browser": "^20.0.0"
+    "@angular/common": "^22.0.0",
+    "@angular/core": "^22.0.0",
+    "@angular/forms": "^22.0.0",
+    "@angular/platform-browser": "^22.0.0"
   },
   "dependencies": {
     "@acme/bc-module-kit": ">=0.1.0-SNAPSHOT <0.1.1",
     "@acme/bc-theme": ">=0.1.0-SNAPSHOT <0.1.1",
-    "@angular/cdk": "20.2.14",
-    "@angular/material": "20.2.14",
+    "@angular/cdk": "22.3.4",
+    "@angular/material": "22.3.4",
     "tslib": "2.9.1"
   },
   "devDependencies": {
-    "@angular/build": "20.3.43",
-    "@angular/cli": "20.3.43",
-    "@angular/common": "20.3.36",
-    "@angular/compiler": "20.3.36",
-    "@angular/compiler-cli": "20.3.36",
-    "@angular/core": "20.3.36",
-    "@angular/forms": "20.3.36",
-    "@angular/platform-browser": "20.3.36",
+    "@angular/build": "22.3.2",
+    "@angular/cli": "22.3.2",
+    "@angular/common": "22.3.4",
+    "@angular/compiler": "22.3.4",
+    "@angular/compiler-cli": "22.3.4",
+    "@angular/core": "22.3.4",
+    "@angular/forms": "22.3.4",
+    "@angular/platform-browser": "22.3.4",
     "@hey-api/openapi-ts": "0.99.0",
     "rxjs": "7.8.2",
-    "typescript": "5.9.3"
+    "typescript": "6.0.3"
   }
 }

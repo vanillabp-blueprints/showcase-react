@@ -7,11 +7,7 @@
     "strict": true,
     "skipLibCheck": true,
     "isolatedModules": true,
-    "useDefineForClassFields": false,
-    "baseUrl": ".",
-    "paths": {
-      "@angular/*": ["../node_modules/@angular/*"]
-    }
+    "useDefineForClassFields": false
   },
   "angularCompilerOptions": {
     "strictTemplates": true

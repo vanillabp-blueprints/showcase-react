@@ -19,7 +19,8 @@ Two repositories, both folders of one Git repository:
 
 The main answers of the interview, from `INTERVIEW.md`:
 
-- React 19 with MUI 9 for the cockpit. Workflow modules in React 19, Vue 3.5 and Angular 20.
+- React 19 with MUI 9 for the cockpit. Workflow modules in React 19, Vue 3.5 and Angular 22.
+  The interview named Angular 20; the dev shell moved to 22 later, see `plan/DECISIONS.md`.
 - The user interface runs behind the backend in an nginx image of its own (`Q-HOSTING` is
   `behind`). The login is OIDC with the Keycloak of the `docker-compose.yaml`, and the logout ends
   the session at Keycloak as well.
@@ -55,9 +56,6 @@ running cockpit (70 tests).
 
 ## What is not finished
 
-- The nginx image builds and passes its own tests, `nginx/nginx-image.test.mjs`. The run against the
-  running cockpit used the official nginx image with the configuration and the built files mounted,
-  so the built image has not yet served a running cockpit.
 - Scrolling through 30,000 rows with the heap limit, the dev shell, and the tests that need a
   second logged-in user or a million rows ran against the simulator only. Against the running
   cockpit they would need 30,000 reports and a second login through Keycloak in the test.

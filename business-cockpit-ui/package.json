@@ -53,21 +53,6 @@
       "cross-spawn": "7.1.2",
       "js-yaml": "4.3.3",
       "semver": "7.8.6"
-    },
-    "@angular/build@^20": {
-      "vite": "7.3.8",
-      "vitest": {
-        "vite": "8.4.4"
-      },
-      "beasties": "0.5.5",
-      "semver@^7": "7.8.6"
-    },
-    "@angular/cli@^20": {
-      "cross-spawn": "7.1.2",
-      "tar": "8.1.12",
-      "glob": "14.0.9",
-      "minimatch": "11.0.21",
-      "semver@^7": "7.8.6"
     }
   }
 }
