@@ -73,14 +73,16 @@ public class GuiSecurityConfiguration {
         return http
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(AbstractHttpConfigurer::disable)
-                // The anonymous login stays on. Without it a request without a login has no
-                // authentication at all, and the library answers 401 to the current user instead
-                // of 200 without a body.
+                // Without the anonymous login, a request without a login has no authentication at all.
+                // So the library answers 401 to the question for the current user as well.
+                .anonymous(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(requests -> requests
                         // A request dispatched again, for the update stream or when the browser
                         // went away, passed this chain on its first dispatch. The cookie is read
                         // once per request, so a second check would find no login and log an error.
-                        .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR)
+                        // When Tomcat finds the connection gone first, it includes the error page into
+                        // the answer that has started already, and that dispatch is an INCLUDE.
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR, DispatcherType.INCLUDE)
                         .permitAll()
                         // The library asks for these before anybody is logged in. The user settings
                         // below /gui/api/v1/app/current-user/ stay closed.

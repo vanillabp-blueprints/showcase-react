@@ -110,12 +110,12 @@ Found while: writing `keycloak/realm.json` (S08)
 The problem: The list of the realm says nothing about `fullScopeAllowed`. With the default `true`, Keycloak 26.8 logs a warning that the switch is deprecated at every token of the directory client, which is every few minutes in the log of Keycloak. Turning it off alone makes the admin API answer 403, because the token then lacks `view-users`.
 The fix: The list now says to set `fullScopeAllowed` to `false` on both clients and to give the directory client its role through `clientScopeMappings` of `realm-management`.
 
-## F-16 The chain of the skill turns off the anonymous login, and current-user then answers 401
+## F-16 The skill promised 200 without a body from current-user, but its chain answers 401
 
-Where: `references/backend.md`, section "OIDC, the default"
+Where: `references/backend.md`, section "OIDC, the default"; `references/gui-api.md`, section "Protection and login"; `references/reference-1.0.0.md`, items `AUTH-002`, `BE-005` and `BE-008`
 Found while: writing the login test of the backend (S08)
-The problem: The chain of the section has `.anonymous(AbstractHttpConfigurer::disable)`, copied from `container`. Without the anonymous login a request without a login has no authentication. `UserContext.getUserLoggedInDetails()` of the library 1.0.0 then throws `BcUnauthorizedException`, and `GET /gui/api/v1/app/current-user` answers 401. The OpenAPI file and `gui-api.md` say it answers 200 without a body, and the user interface relies on that. The chain of `container` on `main` has the same line, so the cockpit itself may break the contract too.
-The fix: The line is gone from the chain, and a paragraph says why the anonymous login stays on.
+The problem: The chain of the section has `.anonymous(AbstractHttpConfigurer::disable)`, copied from `container`. Without the anonymous login a request without a login has no authentication, and `GET /gui/api/v1/app/current-user` answers 401. The OpenAPI file of the release 1.0.0 and `gui-api.md` said it answers 200 without a body.
+The fix: First the line went from the chain, so the backend answered as the OpenAPI file says. That was the wrong way round: the cockpit answers 401 on purpose, and the OpenAPI file is corrected after 1.0.0. So the anonymous login is off again, and every page names the 401. Only a request that logs in itself gets 200 without a body, and the user interface takes both answers as "not logged in".
 
 ## F-17 The simulator of the UI repository has no word about the login and the logout
 
@@ -565,3 +565,17 @@ Where: `references/rough-edges.md`, section "Angular in a shadow root"; `referen
 Found while: moving the Angular dev shell from Angular 20 to 22
 The problem: finding F-55 described a way around the styles of Angular 20 with the internal `ɵSharedStylesHost`. Angular 21 has the same fault, which the text did not say, and nobody told the user of the interview that Angular 22 is the first version without it. The text also asked every Angular module for `provideZonelessChangeDetection()`, which is the default since Angular 21.
 The fix: the skill asks for Angular 22 or newer for the dev shell and for modules whose components have styles, names what TypeScript 6.0 wants, and drops the way around. In the generated dev shell the way around is gone, and the comparison with the cockpit (DS-018, DS-019) still passes.
+
+## F-72 The checklist of a project had links to pages only the skill has
+
+Where: `SKILL.md`, section "Phase 2: generate"
+Found while: checking the links of this repository before it was published
+The problem: The skill says to copy `references/reference-1.0.0.md` into `CHECKLIST.md`. Its five links to other pages of the skill then lead nowhere.
+The fix: the step says to turn each link into the full address of the page in vanillabp/skills.
+
+## F-73 A browser that goes away can still leave an error in the log
+
+Where: `references/backend.md`, section "When a browser goes away"; `references/reference-1.0.0.md`, item `BE-033`
+Found while: reading the log of the backend after the end-to-end tests against the running cockpit
+The problem: the chain lets the dispatches `ASYNC` and `ERROR` through. When Tomcat finds the connection gone before Spring does, it includes the error page into the answer that has started already. That dispatch is an `INCLUDE`, the chain refused it, and the log held "Access Denied" with a stack trace.
+The fix: the rule names `INCLUDE` as well, as `container` does on `main`. The same tests then left no error in the log.

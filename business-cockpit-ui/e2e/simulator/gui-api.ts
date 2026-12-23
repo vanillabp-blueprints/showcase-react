@@ -666,12 +666,11 @@ export function answerGuiApiRequest(
   if (method === 'GET' && path === '/app/info') {
     return { status: 200, json: appInformation };
   }
-  // Open to everybody, so the user interface can ask before anybody signed in.
-  if (method === 'GET' && path === '/app/current-user') {
-    return { status: 200, json: currentUser ? userAsTheCockpitAnswersIt(store, currentUser) : undefined };
-  }
   if (!currentUser) {
     return unauthorized;
+  }
+  if (method === 'GET' && path === '/app/current-user') {
+    return { status: 200, json: userAsTheCockpitAnswersIt(store, currentUser) };
   }
   const visibleModules = () => store.workflowModulesVisibleTo(currentUser.groups);
   if (method === 'GET' && path === '/workflow-module') {

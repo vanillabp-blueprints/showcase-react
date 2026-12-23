@@ -8,6 +8,7 @@ import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.time.Duration;
+import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -30,6 +31,8 @@ class LoginIT {
     private static final String PASSWORD = "officer";
 
     /** An endpoint of the library which answers a user who is logged in, and nobody else. */
+    private static final String CURRENT_USER = "/gui/api/v1/app/current-user";
+
     private static final String NEEDS_A_LOGIN = "/gui/api/v1/app/current-user/group-hierarchy";
 
     /** Sends only what a request names itself. */
@@ -51,19 +54,19 @@ class LoginIT {
 
     @Test
     void BE_008_the_gui_api_answers_401_without_a_login_and_no_redirect() {
-        final var groupHierarchy = browser.get(cockpit(NEEDS_A_LOGIN), "application/json");
+        for (final var path : List.of(NEEDS_A_LOGIN, CURRENT_USER)) {
+            final var answer = browser.get(cockpit(path), "application/json");
 
-        assertThat(groupHierarchy.statusCode()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
-        assertThat(groupHierarchy.headers().firstValue(HttpHeaders.LOCATION)).isEmpty();
+            assertThat(answer.statusCode()).as(path).isEqualTo(HttpStatus.UNAUTHORIZED.value());
+            assertThat(answer.headers().firstValue(HttpHeaders.LOCATION)).as(path).isEmpty();
+            assertThat(answer.headers().firstValue(HttpHeaders.WWW_AUTHENTICATE)).as(path).isEmpty();
+        }
     }
 
     @Test
     void BE_005_the_open_paths_answer_without_a_login_and_the_settings_stay_closed() {
         assertThat(browser.get(cockpit("/gui/api/v1/app/info"), "application/json").statusCode())
                 .as("the information about the application").isEqualTo(HttpStatus.OK.value());
-        final var nobody = browser.get(cockpit("/gui/api/v1/app/current-user"), "application/json");
-        assertThat(nobody.statusCode()).as("the current user").isEqualTo(HttpStatus.OK.value());
-        assertThat(nobody.body()).as("the current user").isEmpty();
 
         assertThat(browser.get(cockpit("/gui/api/v1/app/current-user/settings/bc:theme"), "application/json").statusCode())
                 .as("a setting of the user").isEqualTo(HttpStatus.UNAUTHORIZED.value());
@@ -86,7 +89,7 @@ class LoginIT {
         assertThat(location(backAtTheCockpit).getPath()).isEqualTo("/tasks");
         assertThat(browser.cookie("bc")).isPresent();
 
-        final var currentUser = browser.get(cockpit("/gui/api/v1/app/current-user"), "application/json");
+        final var currentUser = browser.get(cockpit(CURRENT_USER), "application/json");
         assertThat(currentUser.statusCode()).isEqualTo(HttpStatus.OK.value());
         // the id is preferred_username, and the group comes from the user directory
         assertThat(currentUser.body())

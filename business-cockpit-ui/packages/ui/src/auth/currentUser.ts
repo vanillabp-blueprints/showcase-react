@@ -4,9 +4,11 @@ import { sendTheBrowserToTheLogin } from './login';
 
 const whoIsLoggedIn = new OfficialCurrentUserApi();
 
-// Asks the backend who is logged in. Nobody logged in is an answer without a body, not an error
-// status, so the check looks at the body. Without a user the browser goes to the login, and the
-// promise never settles: the page is about to leave, and nothing should draw in the meantime.
+// Asks the backend who is logged in. Without a login the backend answers 401, and the client of the
+// GUI API handles that like every other 401. An answer 200 without a body means the same: a request
+// which logs in itself gets it, because only its answer carries the login cookie. Then the browser
+// goes to the login here, and the promise never settles: the page is about to leave, and nothing
+// should draw in the meantime.
 export async function loadTheUserOrGoToTheLogin(): Promise<User> {
   const user = await whoIsLoggedIn.currentUser();
   if (!user?.id) {

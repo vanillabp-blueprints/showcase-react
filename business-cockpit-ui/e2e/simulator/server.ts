@@ -228,6 +228,12 @@ async function answer(request: IncomingMessage, response: ServerResponse) {
     openUpdateStream(response);
     return;
   }
+  // The simulator for the dev shells answers 200 without a body while no user is chosen, where the
+  // cockpit answers 401.
+  if (!currentUser && method === 'GET' && path === `${officialGuiApiBasePath}/app/current-user`) {
+    answerJson(response, 200);
+    return;
+  }
   if (guiApiPath !== undefined) {
     const guiAnswer = answerGuiApiRequest(store, currentUser, method, guiApiPath, await readJsonBody(request), url.searchParams);
     if (guiAnswer?.text !== undefined) {

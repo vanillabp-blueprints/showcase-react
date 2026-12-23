@@ -44,6 +44,30 @@ test('AUTH-002 without a body of current-user the browser goes to the login', as
   await expect(page).toHaveURL(loginPathOfTheBackend);
 });
 
+test('AUTH-002 after a 401 of current-user the browser goes to the login', async ({ page, loginAs, logout }) => {
+  await loginAs('jane');
+  // The login ends after the page has loaded and before the user interface asks for the user.
+  let statusOfCurrentUser: number | undefined;
+  await page.route('**/gui/api/v1/app/current-user', async (route) => {
+    await logout();
+    const answer = await route.fetch({ headers: { ...route.request().headers(), cookie: '' } });
+    statusOfCurrentUser = answer.status();
+    await route.fulfill({ response: answer });
+  }, { times: 1 });
+
+  await page.goto('/');
+
+  await expect(page).toHaveURL(loginPathOfTheBackend);
+  expect(statusOfCurrentUser).toBe(401);
+});
+
+test('without a chosen user the simulator for the dev shells answers 200 without a body', async ({ request }) => {
+  const answer = await request.get('/official-api/gui/api/v1/app/current-user');
+
+  expect(answer.status()).toBe(200);
+  expect(await answer.text()).toBe('');
+});
+
 test('AUTH-003 after the login the user interface shows the user', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveURL(loginPathOfTheBackend);
