@@ -8,22 +8,38 @@ The service is complete: both modules with all their processes, the five simulat
 process drivers for the demo scenarios, the parts for the cockpit in German and English, and the
 profiles of the four process engines.
 
-- [The practices it shows](#the-practices-it-shows)
-- [Start the whole application](#start-the-whole-application)
-- [Play the business cases by hand](#play-the-business-cases-by-hand)
-- [What you need](#what-you-need)
-- [Start the cockpit and its stack](#start-the-cockpit-and-its-stack)
-- [Build](#build)
-- [Start the service with the simulated systems](#start-the-service-with-the-simulated-systems)
-- [The service forgets its data on restart](#the-service-forgets-its-data-on-restart)
-- [Durations for a demo](#durations-for-a-demo)
-- [Demo scenarios and the process driver](#demo-scenarios-and-the-process-driver)
-- [Log in to the cockpit](#log-in-to-the-cockpit)
-- [The dev shells](#the-dev-shells)
-- [The process engines](#the-process-engines)
-- [The tests](#the-tests)
-- [The plan](#the-plan)
-- [The package: loans and overdrafts](#showcase-package-loans-and-overdrafts)
+1. [The practices it shows](#the-practices-it-shows)<br>
+   Each practice from real projects, with the classes which show it.
+2. [Start the whole application](#start-the-whole-application)<br>
+   The order in which the cockpit, the systems and the service start.
+3. [Play the business cases by hand](#play-the-business-cases-by-hand)<br>
+   What to enter and what to do in each user task.
+4. [What you need](#what-you-need)<br>
+   The tools a build and a start need.
+5. [Start the cockpit and its stack](#start-the-cockpit-and-its-stack)<br>
+   Start the cockpit of this repository and the local npm registry.
+6. [Build](#build)<br>
+   Build every module and run all tests with Maven.
+7. [Start the service with the simulated systems](#start-the-service-with-the-simulated-systems)<br>
+   Start the simulator and the service, and see that both are up.
+8. [Durations for a demo](#durations-for-a-demo)<br>
+   The profile which turns days into seconds.
+9. [Demo scenarios and the process driver](#demo-scenarios-and-the-process-driver)<br>
+   Bring a loan request to a chosen point with one call.
+10. [Log in to the cockpit](#log-in-to-the-cockpit)<br>
+   The test users and what each of them sees.
+11. [The dev shells](#the-dev-shells)<br>
+   Develop the parts of a workflow module without the cockpit.
+12. [The process engines](#the-process-engines)<br>
+   Pick the process engine with a Maven profile.
+13. [The tests](#the-tests)<br>
+   Which tests exist and what they start.
+14. [The plan](#the-plan)<br>
+   Where the stories, their checks and the open questions are.
+15. [Before you start: fill in the cockpit placeholders](#before-you-start-fill-in-the-cockpit-placeholders)<br>
+   For a new run of the package: the values the start prompt needs.
+16. [The files](#the-files)<br>
+   For a new run of the package: what each file of the package is for.
 
 ## The practices it shows
 

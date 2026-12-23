@@ -13,6 +13,25 @@ It has two Maven modules:
 
 Build it with Maven 3.9. Maven 3.10 is not supported yet.
 
+1. [Starting it on your machine](#starting-it-on-your-machine)<br>
+   Start the services and the backend alone.
+2. [The test users](#the-test-users)<br>
+   Who can log in, and with which groups.
+3. [Developing the user interface](#developing-the-user-interface)<br>
+   Let the backend pass the user interface to its dev server.
+4. [The local npm registry](#the-local-npm-registry)<br>
+   What the registry of the compose file holds.
+5. [The order of the builds](#the-order-of-the-builds)<br>
+   Which repository is built first, and why.
+6. [The types jar](#the-types-jar)<br>
+   The Java constants for the workflow modules.
+7. [The image of the user interface](#the-image-of-the-user-interface)<br>
+   How the nginx image and the backend work together.
+8. [The configuration of a deployment](#the-configuration-of-a-deployment)<br>
+   The environment variables a deployment sets.
+9. [Behind an ingress](#behind-an-ingress)<br>
+   Which forwarded headers the backend trusts.
+
 ## Starting it on your machine
 
 To try the whole cockpit by hand, with the user interface and demo data from a blueprint
