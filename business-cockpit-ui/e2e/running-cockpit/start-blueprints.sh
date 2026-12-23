@@ -12,7 +12,7 @@
 #
 # The blueprints are built against the releases of VanillaBP and of the Business Cockpit from Maven
 # Central. Their workflow modules and UI jars are snapshots, so this script installs them into the
-# local Maven repository of the worktree first, as the README of each application says.
+# local Maven repository first, as the README of each application says.
 #
 # BC_COCKPIT_URL is the address of the cockpit backend, http://localhost:8080 by default. The
 # applications report with the BPMS API user of the profile local of the backend.

@@ -3,8 +3,8 @@
 Reference: 1.0.0
 Started: 2026-12-20
 Last answer: 2026-12-20
-UI repository: /home/vscode/worktrees/wg7-react/business-cockpit-ui, a folder of the Git repository /home/vscode/worktrees/wg7-react (the user's decision)
-Backend repository: /home/vscode/worktrees/wg7-react/business-cockpit-backend, a folder of the same Git repository (the user's decision); the check scripts reach it as `../business-cockpit-backend`
+UI repository: the folder `business-cockpit-ui` of the Git repository `showcase-react` (the user's decision)
+Backend repository: the folder `business-cockpit-backend`, a folder of the same Git repository (the user's decision); the check scripts reach it as `../business-cockpit-backend`
 Answered: 68 of 68 questions that apply
 
 Nobody was asked in this run. The answers come from `../PRESETS.md` and from `plan/DECISIONS.md`,

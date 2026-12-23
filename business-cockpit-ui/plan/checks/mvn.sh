@@ -1,12 +1,22 @@
 #!/bin/sh
-# Runs Maven 3.9 for the checks of the plan. Maven 3.10 breaks the build, so the checks never take
-# the mvn on the PATH. Other builds run on the same machine, so the call waits for the shared lock.
-# The local repository of the worktree reads what it lacks from the shared one, so parallel builds
-# never see each other's snapshots.
+# Runs Maven for the checks of the plan: the mvn on the PATH, or the one the variable MVN names.
+# The build needs Maven 3.9, and an error deep in the build would not say so. So this script asks
+# for the version first.
+#
+# Maven itself reads more options from the variable MAVEN_ARGS, for example another local
+# repository: MAVEN_ARGS="-Dmaven.repo.local=/path/to/repository".
 set -e
-mvn="${MVN:-/home/vscode/apache-maven-3.9.16/bin/mvn}"
-worktree="$(cd "$(dirname "$0")/../../.." && pwd)"
-exec flock /tmp/claude-1000/maven.lock "$mvn" -B \
-  -Dmaven.repo.local="$worktree/.m2-local" \
-  -Dmaven.repo.local.tail="$HOME/.m2/repository" \
-  "$@"
+mvn="${MVN:-mvn}"
+if ! command -v "$mvn" >/dev/null; then
+  echo "There is no '$mvn'. Install Maven 3.9, or name it: MVN=/path/to/maven-3.9/bin/mvn" >&2
+  exit 1
+fi
+version="$("$mvn" --version | grep -o 'Apache Maven [0-9.]*' | head -1)"
+case "$version" in
+  "Apache Maven 3.9."*) ;;
+  *)
+    echo "The build needs Maven 3.9, but '$mvn' is ${version:-no Maven}. Name another one: MVN=/path/to/maven-3.9/bin/mvn" >&2
+    exit 1
+    ;;
+esac
+exec "$mvn" -B "$@"
