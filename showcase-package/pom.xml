@@ -67,12 +67,6 @@
     <operaton-engine.version>2.2.2</operaton-engine.version>
     <cibseven-engine.version>3.0.0</cibseven-engine.version>
     <!--
-      CIB seven 3.0 reads JSON with json-path 3, for Jackson 3. Spring Boot manages json-path 2,
-      and with it the engine does not start once SPIN is on the classpath. So the cibseven
-      profiles manage the version CIB seven names.
-    -->
-    <cibseven-json-path.version>3.0.0</cibseven-json-path.version>
-    <!--
       The Business Cockpit is released on its own, not with VanillaBP. This is the version of
       its BOM, which manages the versions of the cockpit libraries. The cockpit adapters are not
       in the BOM. There is one per BPMS. The ones for Camunda 7 and Operaton have this version

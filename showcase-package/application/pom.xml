@@ -289,16 +289,6 @@
       <properties>
         <bpms>cibseven</bpms>
       </properties>
-      <dependencyManagement>
-        <dependencies>
-          <!-- json-path 3 for the SPIN of CIB seven 3.0, see cibseven-json-path.version -->
-          <dependency>
-            <groupId>com.jayway.jsonpath</groupId>
-            <artifactId>json-path</artifactId>
-            <version>${cibseven-json-path.version}</version>
-          </dependency>
-        </dependencies>
-      </dependencyManagement>
       <dependencies>
         <dependency>
           <groupId>io.vanillabp</groupId>

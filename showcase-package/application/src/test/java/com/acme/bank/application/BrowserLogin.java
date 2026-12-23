@@ -137,13 +137,15 @@ final class BrowserLogin {
 
   }
 
+  // A redirect may name a path only, as the cockpit does after the login. A browser reads it
+  // relative to the address it asked, and so does this one.
   private static URI redirectOf(
       final HttpResponse<?> response) {
 
     return response
         .headers()
         .firstValue("Location")
-        .map(URI::create)
+        .map(response.uri()::resolve)
         .orElseThrow(() -> new IllegalStateException("No redirect from " + response.uri()));
 
   }
