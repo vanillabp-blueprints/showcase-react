@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.acme.bank</groupId>
+    <artifactId>loan-approval</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>loan-approval-test-driver</artifactId>
+  <name>The process driver of 'loan-approval'</name>
+  <description>Brings a loan approval to a named point of its process. It plays the users through the API of the user interface of the workflow module, and it controls the systems around the application through the test API of the simulator. It is a module of its own, so the application in production never has it.</description>
+
+  <dependencies>
+    <!--
+      The driver does not depend on the workflow module. It is a user of the module, not a part
+      of it: it knows the module only through the client of the API of its user interface, from
+      '../gui-api'. So the tests of the workflow module can depend on the driver without a cycle.
+
+      The second thing the driver uses is the client of the simulator's test API, generated from
+      its OpenAPI file.
+    -->
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>loan-approval-gui-api-client</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!-- The client of the test API of the simulator: the driver tells treasury to publish the interest rates. -->
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>simulator-api-client</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!-- The client of the simulated cockpit: it logs in the people the driver plays. -->
+    <dependency>
+      <groupId>io.vanillabp.businesscockpit</groupId>
+      <artifactId>dev-shell-simulator-api-client</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-restclient</artifactId>
+    </dependency>
+    <!-- The driver waits for the application to reach a state. -->
+    <dependency>
+      <groupId>org.awaitility</groupId>
+      <artifactId>awaitility</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.projectlombok</groupId>
+      <artifactId>lombok</artifactId>
+      <optional>true</optional>
+    </dependency>
+    <!-- For the unit tests of the driver. The driver is tested with the workflow module. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <!--
+        The REST API of the driver is written as the OpenAPI file
+        'src/main/resources/loan-approval/openapi/process-driver.yaml'. Only a browser, the dev
+        shell and the tests of a user interface call it, so it has no client module.
+        'ProcessDriverController' implements the interface generated from it.
+      -->
+      <plugin>
+        <groupId>org.openapitools</groupId>
+        <artifactId>openapi-generator-maven-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>process-driver-api</id>
+            <goals>
+              <goal>generate</goal>
+            </goals>
+            <configuration>
+              <inputSpec>${project.basedir}/src/main/resources/loan-approval/openapi/process-driver.yaml</inputSpec>
+              <apiPackage>com.acme.bank.testdriver.loanapproval.api</apiPackage>
+              <modelPackage>com.acme.bank.testdriver.loanapproval.api.model</modelPackage>
+              <configOptions>
+                <!-- Only the interface. The controller implements it. -->
+                <interfaceOnly>true</interfaceOnly>
+                <skipDefaultInterface>true</skipDefaultInterface>
+                <!-- The paths in the file are complete, so the interface needs no path of its own. -->
+                <requestMappingMode>none</requestMappingMode>
+                <!-- A method returns the answer itself. Spring Boot turns it into the response. -->
+                <useResponseEntity>false</useResponseEntity>
+              </configOptions>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

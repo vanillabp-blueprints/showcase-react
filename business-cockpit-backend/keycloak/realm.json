@@ -1,0 +1,187 @@
+{
+  "realm": "business-cockpit",
+  "displayName": "ACME Business Cockpit (local)",
+  "enabled": true,
+  "sslRequired": "none",
+  "clients": [
+    {
+      "clientId": "business-cockpit",
+      "name": "ACME Business Cockpit",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "business-cockpit-local",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "rootUrl": "http://localhost:8080",
+      "baseUrl": "/",
+      "redirectUris": [
+        "http://localhost:8080/login/oauth2/code/keycloak",
+        "http://localhost:*"
+      ],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:8080/##http://localhost:*"
+      },
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "basic",
+        "email"
+      ],
+      "fullScopeAllowed": false
+    },
+    {
+      "clientId": "business-cockpit-directory",
+      "name": "User directory of the ACME Business Cockpit",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "business-cockpit-directory-local",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": [
+        "kc-admin-api",
+        "roles",
+        "basic"
+      ],
+      "fullScopeAllowed": false
+    }
+  ],
+  "groups": [
+    {
+      "name": "LOAN_OFFICERS"
+    },
+    {
+      "name": "RISK_ASSESSMENT"
+    },
+    {
+      "name": "LOAN_APPROVAL"
+    },
+    {
+      "name": "LOAN_APPROVAL_USERS"
+    },
+    {
+      "name": "CUSTOMER_SERVICE"
+    }
+  ],
+  "users": [
+    {
+      "username": "visitor",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Vera",
+      "lastName": "Visitor",
+      "email": "visitor@acme.com",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "visitor",
+          "temporary": false
+        }
+      ],
+      "groups": []
+    },
+    {
+      "username": "officer",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Oscar",
+      "lastName": "Officer",
+      "email": "officer@acme.com",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "officer",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/LOAN_OFFICERS"
+      ]
+    },
+    {
+      "username": "jane",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Jane",
+      "lastName": "Doe",
+      "email": "jane@doe.com",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "jane",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/LOAN_OFFICERS",
+        "/RISK_ASSESSMENT",
+        "/LOAN_APPROVAL"
+      ]
+    },
+    {
+      "username": "mary",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Mary",
+      "lastName": "Doe",
+      "email": "mary@doe.com",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "mary",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/LOAN_APPROVAL_USERS"
+      ]
+    },
+    {
+      "username": "john",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "John",
+      "lastName": "Doe",
+      "email": "john@doe.com",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "john",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/CUSTOMER_SERVICE"
+      ]
+    },
+    {
+      "username": "service-account-business-cockpit-directory",
+      "enabled": true,
+      "serviceAccountClientId": "business-cockpit-directory",
+      "clientRoles": {
+        "realm-management": [
+          "view-users"
+        ]
+      }
+    }
+  ],
+  "clientScopeMappings": {
+    "realm-management": [
+      {
+        "client": "business-cockpit-directory",
+        "roles": [
+          "view-users"
+        ]
+      }
+    ]
+  }
+}

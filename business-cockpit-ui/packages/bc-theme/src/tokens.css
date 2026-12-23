@@ -1,0 +1,111 @@
+/*
+ * The look of the ACME Business Cockpit (Q-THEME), from the design system vanillabp/design-system
+ * at commit 0beb2da7e29008ac9ac1ee33cbd06b9efde1fd5b (Q-DESIGN-SYSTEM). The design system is a
+ * style guide and no npm package, so its values are written here: tokens/colors.css,
+ * typography.css, spacing.css, shape.css and fonts.css. When the design system changes, compare
+ * these files with the new commit.
+ *
+ * The names are the ones the types library exports as THEME_TOKENS, so a part of a workflow module
+ * reads the same values inside its shadow root. values.js holds the same values for code.
+ */
+
+/* JetBrains Mono comes from Google Fonts, as in tokens/fonts.css of the design system. A browser
+   ignores an @import after any other rule, so it stays the first rule of this file. */
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap');
+
+/* Carlito ships the weights 400 and 700 only. */
+@font-face { font-family: 'Carlito'; src: url('../assets/fonts/Carlito-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Carlito'; src: url('../assets/fonts/Carlito-Bold.ttf') format('truetype'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Carlito'; src: url('../assets/fonts/Carlito-Italic.ttf') format('truetype'); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Carlito'; src: url('../assets/fonts/Carlito-BoldItalic.ttf') format('truetype'); font-weight: 700; font-style: italic; font-display: swap; }
+
+/* The light look. */
+:root {
+  --bc-color-background: #ffffff;
+  --bc-color-background-subtle: #fffbf0;
+  --bc-color-background-sunken: #fdf4e0;
+  --bc-color-surface-accent: #ffe699;
+  --bc-color-border: #f0dfb8;
+  --bc-color-border-strong: #bf9000;
+  --bc-color-text: #663300;
+  --bc-color-text-muted: #975e26;
+  --bc-color-text-subtle: #a36629;
+  --bc-color-accent-text: #806000;
+  --bc-color-on-accent: #663300;
+  --bc-color-accent-graphic: #bf9000;
+  --bc-color-primary: #ffc000;
+  --bc-color-primary-hover: #e6ad00;
+  --bc-color-primary-edge: #806000;
+  --bc-color-on-primary: #663300;
+  --bc-shadow-1: 0 1px 2px rgb(102 51 0 / 0.06), 0 2px 8px rgb(102 51 0 / 0.05);
+  --bc-shadow-2: 0 2px 4px rgb(102 51 0 / 0.07), 0 8px 24px rgb(102 51 0 / 0.07);
+
+  --bc-font-body: 'Carlito', Calibri, system-ui, sans-serif;
+  --bc-font-display: 'Carlito', Calibri, system-ui, sans-serif;
+  --bc-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --bc-font-weight-regular: 400;
+  --bc-font-weight-bold: 700;
+  --bc-font-size-h1: clamp(2rem, 3.5vw, 2.75rem);
+  --bc-font-size-h2: clamp(1.5rem, 2.2vw, 1.875rem);
+  --bc-font-size-h3: 1.25rem;
+  --bc-font-size-body: 1.0625rem;
+  --bc-font-size-small: 0.9375rem;
+  --bc-font-size-code: 0.875rem;
+  --bc-line-height-body: 1.65;
+
+  --bc-space-1: 0.25rem;
+  --bc-space-2: 0.5rem;
+  --bc-space-3: 0.75rem;
+  --bc-space-4: 1rem;
+  --bc-space-5: 1.5rem;
+  --bc-space-6: 2rem;
+  --bc-space-8: 3rem;
+
+  --bc-radius-sm: 6px;
+  --bc-radius-md: 12px;
+  --bc-radius-lg: 20px;
+  --bc-radius-pill: 999px;
+}
+
+/* The dark look. The design system inverts the roles, not the palette. The frame of the user
+   interface sets the attribute when the dark look is on, the same switch as rows.css. */
+:root[data-bc-theme='dark'] {
+  --bc-color-background: #181106;
+  --bc-color-background-subtle: #211608;
+  --bc-color-background-sunken: #100b04;
+  --bc-color-surface-accent: #663300;
+  --bc-color-border: #3a2a10;
+  --bc-color-border-strong: #ffc000;
+  --bc-color-text: #fff8eb;
+  --bc-color-text-muted: #c9bfb0;
+  --bc-color-text-subtle: #c9bfb0;
+  --bc-color-accent-text: #ffc000;
+  --bc-color-on-accent: #ffe699;
+  --bc-color-accent-graphic: #ffc000;
+  --bc-color-primary-edge: transparent;
+  --bc-shadow-1: none;
+  --bc-shadow-2: none;
+}
+
+/* The base styles of the page, from tokens/base.css of the design system. */
+html {
+  margin: 0;
+  background: var(--bc-color-background);
+}
+
+/* The font size goes on the body, not on html, so 1rem stays the size of the browser. */
+body {
+  margin: 0;
+  background: var(--bc-color-background);
+  color: var(--bc-color-text);
+  font-family: var(--bc-font-body);
+  font-size: var(--bc-font-size-body);
+  line-height: var(--bc-line-height-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+code,
+pre {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-font-size-code);
+}

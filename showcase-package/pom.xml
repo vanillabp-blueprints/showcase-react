@@ -1,0 +1,252 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>4.2.1</version>
+    <relativePath/>
+  </parent>
+
+  <groupId>com.acme.bank</groupId>
+  <artifactId>showcase</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+  <packaging>pom</packaging>
+  <name>Showcase: loan approval and loan maintenance</name>
+  <description>The loan service of the bank: two workflow modules, loan-approval and loan-maintenance, reporting to the Business Cockpit.</description>
+
+
+  <modules>
+    <module>external-systems/core-banking/core-banking-api</module>
+    <module>external-systems/core-banking/port</module>
+    <module>external-systems/core-banking/core-banking-adapter</module>
+    <module>external-systems/credit-rating/credit-agency-api</module>
+    <module>external-systems/credit-rating/port</module>
+    <module>external-systems/credit-rating/credit-agency-adapter</module>
+    <module>external-systems/partner-offer/partner-bank-api</module>
+    <module>external-systems/partner-offer/port</module>
+    <module>external-systems/partner-offer/partner-bank-adapter</module>
+    <module>external-systems/e-signature/e-signature-api</module>
+    <module>external-systems/e-signature/port</module>
+    <module>external-systems/e-signature/e-signature-adapter</module>
+    <module>external-systems/correspondence/correspondence-api</module>
+    <module>external-systems/correspondence/port</module>
+    <module>external-systems/correspondence/correspondence-adapter</module>
+    <module>external-systems/interest-rates/treasury-api</module>
+    <module>simulator</module>
+    <module>interaction-api</module>
+    <module>audit</module>
+    <module>loan-approval</module>
+    <module>loan-maintenance</module>
+    <module>application</module>
+  </modules>
+
+  <properties>
+    <!--
+      The name of the BPMS profile, set by every BPMS profile below and used twice: the build
+      filters it into 'application.yaml' (so the application loads
+      'application-<bpms>.yaml'), and the tests get it as a system property. That way the
+      profile is named ONCE, on the Maven command line.
+    -->
+    <bpms>none</bpms>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <java.version>25</java.version>
+    <!-- All VanillaBP artifacts are version managed by the VanillaBP BOM. -->
+    <vanillabp.version>2.0.1</vanillabp.version>
+    <!-- BPMS adapters are released independently of the platform, so they carry their own version. -->
+    <camunda7-adapter.version>2.0.1</camunda7-adapter.version>
+    <camunda8-adapter.version>2.0.1-8.10</camunda8-adapter.version>
+    <cibseven-adapter.version>2.0.1-3.0</cibseven-adapter.version>
+    <operaton-adapter.version>2.0.1</operaton-adapter.version>
+    <!--
+      The engine versions of the BPMS adapters above. The JSON dataformat of the engine has to have
+      the same version as the engine, so these follow the adapters.
+    -->
+    <camunda7-engine.version>7.24.0</camunda7-engine.version>
+    <operaton-engine.version>2.2.2</operaton-engine.version>
+    <cibseven-engine.version>3.0.0</cibseven-engine.version>
+    <!--
+      The Business Cockpit is released on its own, not with VanillaBP. This is the version of
+      its BOM, which manages the versions of the cockpit libraries. The cockpit adapters are not
+      in the BOM. There is one per BPMS. The ones for Camunda 7 and Operaton have this version
+      as well. The ones for Camunda 8 and CIB seven carry the line of their BPMS in their
+      version, like the BPMS adapters they belong to. The simulator builds on the dev shell
+      simulator of the same release, which is not in the BOM either.
+    -->
+    <businesscockpit.version>1.0.0</businesscockpit.version>
+    <businesscockpit-camunda8.version>1.0.0-8.10</businesscockpit-camunda8.version>
+    <!-- From 1.0.1 on with the CIB seven line, for example 1.0.1-3.0. The release 1.0.0 has none. -->
+    <businesscockpit-cibseven.version>1.0.0</businesscockpit-cibseven.version>
+    <!-- Generates the Java code of every API from its OpenAPI file. -->
+    <openapi-generator.version>7.27.0</openapi-generator.version>
+    <!-- Measures which code of the workflow module its integration tests run. -->
+    <jacoco.version>0.8.16</jacoco.version>
+  </properties>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>io.vanillabp</groupId>
+        <artifactId>vanillabp-bom</artifactId>
+        <version>${vanillabp.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <!--
+        The BOM of the Business Cockpit imports a VanillaBP BOM of its own. It comes after the
+        VanillaBP BOM above, so the VanillaBP version of this POM wins.
+      -->
+      <dependency>
+        <groupId>io.vanillabp.businesscockpit</groupId>
+        <artifactId>business-cockpit-bom</artifactId>
+        <version>${businesscockpit.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <build>
+    <pluginManagement>
+      <plugins>
+        <!--
+          The settings every API module shares. Each 'client' and 'server' module adds an
+          execution per OpenAPI file, with its packages and its side:
+
+            client  library 'spring-http-interface': an interface with @HttpExchange, which
+                    the caller turns into a client with a RestClient
+            server  'interfaceOnly': an interface with @RequestMapping, which a controller
+                    implements
+
+          The generated code needs no library beyond Spring Web, Jackson and Jakarta
+          annotations: no Swagger annotations, no jackson-databind-nullable, no bean
+          validation. The models are Java records.
+        -->
+        <plugin>
+          <groupId>org.openapitools</groupId>
+          <artifactId>openapi-generator-maven-plugin</artifactId>
+          <version>${openapi-generator.version}</version>
+          <configuration>
+            <generatorName>spring</generatorName>
+            <generateSupportingFiles>false</generateSupportingFiles>
+            <configOptions>
+              <useSpringBoot4>true</useSpringBoot4>
+              <useTags>true</useTags>
+              <useRecords>true</useRecords>
+              <useJspecify>true</useJspecify>
+              <openApiNullable>false</openApiNullable>
+              <useBeanValidation>false</useBeanValidation>
+              <documentationProvider>none</documentationProvider>
+              <annotationLibrary>none</annotationLibrary>
+              <hideGenerationTimestamp>true</hideGenerationTimestamp>
+              <generateJsonIncludeAnnotations>false</generateJsonIncludeAnnotations>
+              <generateJsonSetterNullsAnnotations>false</generateJsonSetterNullsAnnotations>
+            </configOptions>
+          </configuration>
+        </plugin>
+      </plugins>
+    </pluginManagement>
+    <plugins>
+      <!--
+        A project must never show a deprecated API - it is copied, and what is copied
+        spreads. Making the compiler say so is cheaper than noticing it years later.
+      -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <configuration>
+          <!--
+            Lombok is an annotation processor found on the classpath. A JDK 23 or newer does not
+            run such a processor unless the build says so, and then the getters and the logger it
+            writes are simply absent. Saying it here keeps the project building on every JDK
+            from 21 upwards.
+          -->
+          <proc>full</proc>
+          <compilerArgs>
+            <arg>-Xlint:deprecation,removal</arg>
+          </compilerArgs>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <systemPropertyVariables>
+            <!-- The BPMS profile of the build, so a test loads the same configuration as the application. -->
+            <spring.profiles.active>${bpms}</spring.profiles.active>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
+      <!-- Tests named *IT are integration tests and run in 'verify', not in 'test'. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-failsafe-plugin</artifactId>
+        <configuration>
+          <systemPropertyVariables>
+            <!-- The BPMS profile of the build, so a test loads the same configuration as the application. -->
+            <spring.profiles.active>${bpms}</spring.profiles.active>
+          </systemPropertyVariables>
+        </configuration>
+        <executions>
+          <execution>
+            <goals>
+              <goal>integration-test</goal>
+              <goal>verify</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+      <!--
+        A workflow module never depends on an adapter, neither on a BPMS adapter nor on a
+        cockpit adapter. Its tests may use one, so the test scope is allowed. Outside the
+        tests, the application brings the adapters. This rule breaks the build if a module
+        of this project names an adapter outside the test scope, directly or through
+        another dependency. The application module switches the rule off.
+
+        The REST adapters below 'external-systems' are not caught by it, and they are allowed
+        in the workflow module's tests for the same reason: the module knows only the ports.
+      -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>no-adapter-in-a-workflow-module</id>
+            <goals>
+              <goal>enforce</goal>
+            </goals>
+            <configuration>
+              <rules>
+                <bannedDependencies>
+                  <excludes>
+                    <exclude>io.vanillabp*:*-adapter-spring-boot*</exclude>
+                    <exclude>io.vanillabp*:*-adapter-quarkus*</exclude>
+                    <!-- The Quarkus extension of VanillaBP belongs to the application, like an adapter. -->
+                    <exclude>io.vanillabp:vanillabp-quarkus-integration</exclude>
+                  </excludes>
+                  <includes>
+                    <include>io.vanillabp*:*-adapter-spring-boot*:*:*:test</include>
+                    <include>io.vanillabp*:*-adapter-quarkus*:*:*:test</include>
+                    <include>io.vanillabp:vanillabp-quarkus-integration:*:*:test</include>
+                  </includes>
+                  <message>A workflow module depends on an adapter or on vanillabp-quarkus-integration only in the test scope. The application brings them.</message>
+                </bannedDependencies>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+
+  <!--
+    The BPMS is a Maven profile, never a code change: '-Pcamunda7' (the default),
+    '-Pcamunda8', '-Poperaton' or '-Pcibseven'. Not a single Java file of this project
+    differs between them - only which adapter is on the classpath and which directory the
+    BPMN files are read from.
+
+    The profiles are declared by the modules which need the adapter: the application, and
+    the workflow module for the sake of its test.
+  -->
+</project>

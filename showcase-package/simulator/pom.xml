@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.acme.bank</groupId>
+    <artifactId>showcase</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>simulator</artifactId>
+  <packaging>pom</packaging>
+  <name>The simulator</name>
+  <description>The simulator, which plays every system around the application, and its test API.</description>
+
+  <!--
+      api          the test API of the simulator as an OpenAPI file, with the modules 'client'
+                   (for the process driver and the tests) and 'server' (for the simulator)
+      application  the simulator itself, a Spring Boot application of its own
+  -->
+  <modules>
+    <module>api</module>
+    <module>application</module>
+  </modules>
+</project>

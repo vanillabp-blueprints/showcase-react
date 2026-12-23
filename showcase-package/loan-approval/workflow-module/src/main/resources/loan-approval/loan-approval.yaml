@@ -1,0 +1,70 @@
+# Configuration of the workflow module 'loan-approval'.
+#
+# The file is named after the workflow module ID and is loaded automatically, with a lower
+# priority than application.yaml. Everything only this module needs belongs here.
+#
+# What is not here: the addresses of the systems around the module. The module knows them only
+# by their ports. The addresses belong to the adapters, and the application sets them per
+# profile, 'local' for the simulator and 'real' for the real systems.
+vanillabp:
+  workflow-modules:
+    loan-approval:
+      # A message may come a moment before the process waits for it: the agency answers while the
+      # task "Ask credit agency" is still being committed, and the credit check reports its result
+      # while the loan request moves on to "Credit check finished". The engine keeps the message
+      # that long and delivers it when the process waits.
+      message-time-to-live: PT10M
+      # What the Business Cockpit has to know about this module. Where the cockpit server is,
+      # is not a matter of the module. The application writes it, below 'vanillabp.cockpit'.
+      # https://github.com/vanillabp/business-cockpit/wiki/Configuration#what-a-workflow-module-tells-the-cockpit
+      cockpit:
+        # Where the cockpit reaches this module. The cockpit serves the module to the browser
+        # below '/wm/loan-approval/' and forwards each request to this address. The application
+        # sets the address it runs at per profile.
+        workflow-module-uri: http://localhost:8090/loan-approval
+        ui-uri-type: ES_MODULES
+        ui-uri-path: /bc-manifest.json
+        i18n-languages:
+          - en
+          - de
+        # The names in the BPMN files are English. They become the titles in the cockpit.
+        bpmn-description-language: en
+        # Who caused a report: the application says so, with the user the cockpit says is logged in.
+        initiator-source: by-application
+      workflows:
+        loan_approval:
+          # The multi-instance task "Check document" loops over the documents which nobody checked
+          # yet. A list is neither a boolean nor a text, so the value is declared: the engine counts
+          # the entries to know how many tasks it opens, and hands each task one of them.
+          #
+          # The decision table "Determine risk class" reads the score and the amount in euro. A
+          # decision table is about numbers, so both are declared: the amount in euro is a double
+          # which tells 99,999.99 from 100,000.00, and the score is a whole number.
+          #
+          # The multi-instance task "Send contract copy" loops over the recipients of the copies,
+          # the customer and the partner bank if there is one, so that list is declared as well.
+          #
+          # The section "Get partner offer" runs once per partner bank, so the list of the partner
+          # banks which are asked is declared too. Each run writes the row of its own partner bank
+          # and nothing the others write, see PartnerOfferService.
+          declared-aggregate-values:
+            - documentsToCheck
+            - score
+            - amountInEuro
+            - contractCopyRecipients
+            - partnerBankIds
+          # The tasks "Check document" are open at the same time and each of them is completed by a
+          # transaction of its own. A task writes its own row (the draft and the decision), never a
+          # column the others write. The documents of the loan request are written once per round,
+          # by the transaction which completes the last task, and that transaction holds a lock on
+          # the loan request, so the completions pass one after the other. VanillaBP cannot see
+          # that in the code, so the review is stated here. Whoever changes the document check
+          # reads the code of Service.completeCheckDocument again.
+          concurrent-branches-reviewed: true
+        document_check:
+          concurrent-branches-reviewed: true
+        overdraft_request:
+          # The decision table "Determine overdraft limit" reads the score, a whole number. The
+          # overdraft request has no parallel branches: nothing runs at the same time.
+          declared-aggregate-values:
+            - score

@@ -1,0 +1,101 @@
+# The dev shell simulator brings its own defaults: an in-memory database for what the cockpit
+# adapter reports, and the key which signs the login token of the dev shell. They count less than
+# this file, so it names only what this simulator wants to have different or in addition.
+#
+# The simulator answers on the port the dev shell of a workflow module expects its cockpit on.
+# The profile 'local' of the application points every system there. The dev shell simulator has
+# the same port as its default. It is written here anyway, because the application depends on it.
+server:
+  port: 8079
+spring:
+  application:
+    name: simulator
+  # An error of a simulated system is answered as a problem detail (RFC 9457), as a real system does.
+  mvc:
+    problemdetails:
+      enabled: true
+# Every simulated system answers below a path of its own, the one the application names in the
+# base-url of the adapter of this system.
+openapi:
+  coreBanking:
+    base-path: /core-banking
+  creditAgency:
+    base-path: /credit-agency
+  eSignatureService:
+    base-path: /e-signature
+  # All three partner banks answer below this path. The reference of a request ends with the id of
+  # the partner bank it is meant for, which is how the simulator tells them apart.
+  partnerBank:
+    base-path: /partner-bank
+  correspondenceService:
+    base-path: /correspondence
+# The users the simulated cockpit knows. The dev shell simulator refuses to start without one. A
+# dev shell lets you switch between them. The first one is the default.
+dev-shell-simulator:
+  users:
+    - id: alice
+      email: alice@example.com
+      first-name: Alice
+      last-name: Adler
+      groups: ADVISORS
+    - id: erin
+      email: erin@example.com
+      first-name: Erin
+      last-name: Engel
+      groups: ADVISORS
+    - id: lea
+      email: lea@example.com
+      first-name: Lea
+      last-name: Lang
+      groups: TEAM_LEADS
+    - id: frank
+      email: frank@example.com
+      first-name: Frank
+      last-name: Fink
+      groups: BACK_OFFICE
+    - id: bob
+      email: bob@example.com
+      first-name: Bob
+      last-name: Berger
+      groups: RISK_TEAM
+    - id: carol
+      email: carol@example.com
+      first-name: Carol
+      last-name: Cerny
+      groups: RISK_TEAM,APPROVERS
+    - id: dave
+      email: dave@example.com
+      first-name: Dave
+      last-name: Doppler
+      groups: APPROVERS
+    - id: grace
+      email: grace@example.com
+      first-name: Grace
+      last-name: Gruber
+      groups: RISK_MANAGERS
+    - id: john
+      email: john@example.com
+      first-name: John
+      last-name: Jaeger
+      groups: ""
+logging:
+  level:
+    com.acme.bank.simulator: INFO
+simulator:
+  credit-agency:
+    # The real agency answers within minutes. The simulated one answers a moment after it took the
+    # request, and calls again after the retry delay when the bank did not take the answer.
+    answer-delay: PT0.3S
+    retry-delay: PT1S
+  partner-bank:
+    # A real partner bank takes hours or days. The simulated ones answer a moment after they took the
+    # request (the bank which answers only after a reminder, a moment after the reminder), and call again
+    # after the retry delay when the bank did not take the answer.
+    answer-delay: PT0.3S
+    retry-delay: PT1S
+  e-signature:
+    # The real service mails the contract and the signer takes minutes or days. The simulated signer
+    # answers a moment after the contract arrived, and the service calls again after the retry delay
+    # when the bank did not take the event.
+    answer-delay: PT0.5S
+    retry-delay: PT1S

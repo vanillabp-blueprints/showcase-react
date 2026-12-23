@@ -1,0 +1,500 @@
+openapi: 3.0.3
+info:
+  title: Test API of the simulator
+  version: 1.0.0
+  description: The test API of the simulator. It prepares what a simulated system knows and makes a system
+    act. It knows nothing about loans or workflows. Which steps a test needs, and in which order, only
+    the process drivers and the tests know. The calls come with the business steps which need them. Every
+    action is a GET, so a person can use it in a browser as well.
+servers:
+- url: http://localhost:8079
+tags:
+- name: Status
+  description: Whether the simulator runs
+- name: CreditAgency
+  description: What the simulated credit agency was asked, and what it answered
+- name: Treasury
+  description: Makes the simulated treasury publish interest rates
+- name: ESignature
+  description: What the simulated e-signature service was asked to have signed, and what it answered
+- name: PartnerBank
+  description: What the simulated partner banks were asked, and what each of them answered
+- name: Correspondence
+  description: Which letters and e-mails the simulated correspondence service was asked to send
+- name: CoreBanking
+  description: Which loans the simulated core banking paid out
+paths:
+  /simulator/test-api/status:
+    get:
+      tags:
+      - Status
+      operationId: status
+      summary: Says that the simulator runs
+      description: A test asks this before it starts, and skips when nobody answers.
+      responses:
+        '200':
+          description: Always 'running'
+          content:
+            text/plain:
+              schema:
+                type: string
+  /simulator/test-api/credit-agency/inquiries/{requestReference}:
+    get:
+      tags:
+      - CreditAgency
+      operationId: inquiry
+      summary: Tells what the agency knows about an inquiry
+      description: The inquiry is found by the reference of the bank, which is the number of the credit check.
+        A test asks how often the agency was asked, why, and how often it answered.
+      parameters:
+      - name: requestReference
+        in: path
+        required: true
+        description: The reference of the bank, for example CC-2026-004711
+        schema:
+          type: string
+      responses:
+        '200':
+          description: What the agency knows
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgencyInquiry'
+        '404':
+          description: The agency was never asked with this reference
+  /simulator/test-api/credit-agency/inquiries/{requestReference}/answer-again:
+    get:
+      tags:
+      - CreditAgency
+      operationId: answerAgain
+      summary: Makes the agency send its answer to an inquiry once more
+      description: The real agency sends an answer twice now and then, for example when it did not see the
+        bank's 204. The simulated agency does the same on request. An inquiry which has no answer, because
+        the customer never gets one, is refused.
+      parameters:
+      - name: requestReference
+        in: path
+        required: true
+        description: The reference of the bank
+        schema:
+          type: string
+      responses:
+        '204':
+          description: The answer was sent again. Its result is in lastAnswerStatus of the inquiry.
+        '404':
+          description: The agency was never asked with this reference
+        '409':
+          description: The agency has no answer to send
+  /simulator/test-api/treasury/publications:
+    get:
+      tags:
+      - Treasury
+      operationId: publishInterestRates
+      summary: Makes treasury publish the interest rates
+      description: The simulated treasury calls the interest rate API of the bank with a publication. It has
+        the six rates of the example in the requirement (LOW 4.90 and 5.20, MEDIUM 5.40 and 5.80, HIGH 6.90
+        and 7.40 percent), each plus the shift. The answer of the bank is told, not thrown, so a test can
+        send a publication twice and see both answers.
+      parameters:
+      - name: bankUrl
+        in: query
+        required: false
+        description: The address of the API of the bank, up to and including its base path, for example
+          http://localhost:8090/api. Without it the address from simulator.treasury.bank-url is used.
+        schema:
+          type: string
+      - name: publicationId
+        in: query
+        required: false
+        description: The id of the publication. Without it a new one is made from the date and a counter.
+        schema:
+          type: string
+      - name: rateShift
+        in: query
+        required: false
+        description: Added to every rate of the example, in percent points. A test uses it to tell
+          publications apart.
+        schema:
+          type: number
+          default: 0
+      responses:
+        '200':
+          description: The publication was sent. answeredWith is the status the bank answered.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishedRates'
+  /simulator/test-api/e-signature/envelopes/{documentReference}:
+    get:
+      tags:
+      - ESignature
+      operationId: envelope
+      summary: Tells what the e-signature service knows about an envelope
+      description: The envelope is found by the document reference of the bank. A test asks who signs, what
+        the contract says, whether the signer answered and how the bank took the answer. The document text is
+        the bytes of the PDF read as ISO-8859-1, which shows the text of a PDF made without compression.
+      parameters:
+      - name: documentReference
+        in: path
+        required: true
+        description: The reference of the bank, for example LR-2026-000123-CONTRACT-1
+        schema:
+          type: string
+      responses:
+        '200':
+          description: What the service knows
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeRecord'
+        '404':
+          description: The service was never asked with this document reference
+  /simulator/test-api/e-signature/envelopes/{documentReference}/answer-again:
+    get:
+      tags:
+      - ESignature
+      operationId: answerEnvelopeAgain
+      summary: Makes the e-signature service send its answer to an envelope once more
+      description: A real service sends an event twice now and then, for example when it did not see the
+        bank's 204. The simulated service does the same on request. An envelope nobody answered, because
+        the signer never answers or the envelope is voided, is refused.
+      parameters:
+      - name: documentReference
+        in: path
+        required: true
+        description: The reference of the bank
+        schema:
+          type: string
+      responses:
+        '204':
+          description: The answer was sent again. Its result is in lastAnswerStatus of the envelope.
+        '404':
+          description: The service was never asked with this document reference
+        '409':
+          description: The envelope has no answer to send
+  /simulator/test-api/partner-bank/requests/{requestReference}:
+    get:
+      tags:
+      - PartnerBank
+      operationId: partnerRequest
+      summary: Tells what a simulated partner bank knows about an offer request
+      description: The request is found by the reference of the bank, which ends with the id of the partner
+        bank, for example LR-2026-000123-PB-NORTH. A test asks what the bank was asked to take, whether it was
+        reminded, what it answered and how the bank took the answer.
+      parameters:
+      - name: requestReference
+        in: path
+        required: true
+        description: The reference of the bank, for example LR-2026-000123-PB-NORTH
+        schema:
+          type: string
+      responses:
+        '200':
+          description: What the partner bank knows
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartnerRequestRecord'
+        '404':
+          description: The partner bank was never asked with this reference
+  /simulator/test-api/partner-bank/silent/{partnerBankId}:
+    put:
+      tags:
+      - PartnerBank
+      operationId: silencePartnerBank
+      summary: Makes a simulated partner bank say nothing
+      description: A silent partner bank takes requests and reminders like any other, but never answers. A
+        test uses it to see what the bank does with a partner bank which does not answer. The partner bank
+        stays silent until it is allowed to speak again.
+      parameters:
+      - name: partnerBankId
+        in: path
+        required: true
+        description: The partner bank, for example PB-SOUTH
+        schema:
+          type: string
+      responses:
+        '204':
+          description: The partner bank says nothing from now on
+    delete:
+      tags:
+      - PartnerBank
+      operationId: unsilencePartnerBank
+      summary: Lets a simulated partner bank answer again
+      description: Undoes the silence of the partner bank. A request which was never answered stays
+        unanswered.
+      parameters:
+      - name: partnerBankId
+        in: path
+        required: true
+        description: The partner bank, for example PB-SOUTH
+        schema:
+          type: string
+      responses:
+        '204':
+          description: The partner bank answers again
+  /simulator/test-api/correspondence/letters/{reference}:
+    get:
+      tags:
+      - Correspondence
+      operationId: letter
+      summary: Tells which letter the correspondence service took with a reference
+      description: A test asks for the template, the recipient, the data and how often the same reference
+        came. The service sends a letter once per reference.
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        description: The reference of the bank, for example LR-2026-000123-LOAN_REJECTED
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The letter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LetterRecord'
+        '404':
+          description: The service never took a letter with this reference
+  /simulator/test-api/core-banking/loans/{loanRequestNumber}:
+    get:
+      tags:
+      - CoreBanking
+      operationId: loanPayout
+      summary: Tells what the simulated core banking paid out for a loan request
+      description: A test asks for the loan account, the values of the payout and how often the bank
+        asked. Core banking opens one loan account per loan request number.
+      parameters:
+      - name: loanRequestNumber
+        in: path
+        required: true
+        description: The number of the loan request, for example LR-2026-000123
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The payout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanPayoutRecord'
+        '404':
+          description: Core banking never paid out a loan for this loan request number
+  /simulator/test-api/core-banking/current-accounts/{iban}:
+    get:
+      tags:
+      - CoreBanking
+      operationId: currentAccount
+      summary: Tells which overdraft limit the simulated core banking set on a current account
+      description: A test asks for the limit, the reference of the overdraft request which set it and how
+        often the bank asked. Core banking sets a limit once per reference.
+      parameters:
+      - name: iban
+        in: path
+        required: true
+        description: The IBAN of the current account, for example AT611904300234573202
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OverdraftLimitRecord'
+        '404':
+          description: Core banking never set an overdraft limit on this current account
+components:
+  schemas:
+    OverdraftLimitRecord:
+      type: object
+      required: [iban, overdraftLimit, reference, setAt, requestsReceived]
+      properties:
+        iban:
+          type: string
+        overdraftLimit:
+          type: number
+        reference:
+          type: string
+        setAt:
+          type: string
+          format: date-time
+        requestsReceived:
+          type: integer
+    LoanPayoutRecord:
+      type: object
+      required: [loanAccountNumber, loanRequestNumber, customerNumber, amount, termMonths, interestRatePercent, monthlyInstalment, payoutIban, paidOutAt, requestsReceived, accountsOpened]
+      properties:
+        loanAccountNumber:
+          type: string
+        loanRequestNumber:
+          type: string
+        customerNumber:
+          type: string
+        amount:
+          type: number
+        termMonths:
+          type: integer
+        interestRatePercent:
+          type: number
+        monthlyInstalment:
+          type: number
+        payoutIban:
+          type: string
+        partnerBankId:
+          type: string
+          nullable: true
+        paidOutAt:
+          type: string
+          format: date-time
+        requestsReceived:
+          type: integer
+          description: How often the bank asked to pay out this loan request
+        accountsOpened:
+          type: integer
+          description: How many loan accounts core banking opened for it. It is one, however often the bank asked.
+    EnvelopeRecord:
+      type: object
+      required: [documentReference, envelopeId, title, signerName, signerEmail, language, expiresAt, status, documentText, requestsReceived, answersTaken]
+      properties:
+        documentReference:
+          type: string
+        envelopeId:
+          type: string
+        title:
+          type: string
+        signerName:
+          type: string
+        signerEmail:
+          type: string
+        language:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          description: SENT, SIGNED, DECLINED or VOIDED
+        documentText:
+          type: string
+          description: The bytes of the PDF read as ISO-8859-1
+        requestsReceived:
+          type: integer
+          description: How often the bank sent a contract with this reference
+        answersTaken:
+          type: integer
+          description: How often the bank took a call of the service with an event, which means it answered with 2xx
+        lastAnswerStatus:
+          type: integer
+          description: The status the bank answered the last call with. Empty before the first call.
+    PartnerRequestRecord:
+      type: object
+      required: [requestReference, partnerReference, partnerBankId, loanRequestNumber, shareAmount, loanAmount, currency, termMonths, riskClass, creditScore, callbackUrl, receivedAt, requestsReceived, remindersReceived, status, answersTaken]
+      properties:
+        requestReference:
+          type: string
+        partnerReference:
+          type: string
+          description: The reference the partner bank gave the request
+        partnerBankId:
+          type: string
+          description: The partner bank, for example PB-NORTH
+        loanRequestNumber:
+          type: string
+        shareAmount:
+          type: number
+        loanAmount:
+          type: number
+        currency:
+          type: string
+        termMonths:
+          type: integer
+        riskClass:
+          type: string
+        creditScore:
+          type: integer
+        callbackUrl:
+          type: string
+        receivedAt:
+          type: string
+          format: date-time
+          description: When the partner bank took the request the first time
+        requestsReceived:
+          type: integer
+          description: How often the bank sent a request with this reference
+        remindersReceived:
+          type: integer
+          description: How often the bank reminded the partner bank
+        status:
+          type: string
+          description: WAITING while the partner bank has not answered, then OFFERED or REFUSED
+        answersTaken:
+          type: integer
+          description: How often the bank took a call of the partner bank with its answer, which means it answered with 2xx
+        lastAnswerStatus:
+          type: integer
+          description: The status the bank answered the last call with. Empty before the first call.
+    LetterRecord:
+      type: object
+      required: [reference, letterId, template, recipientKind, recipientId, language, data, attachmentNames, requestsReceived, timesSent, sequenceNumber]
+      properties:
+        reference:
+          type: string
+        letterId:
+          type: string
+        template:
+          type: string
+        recipientKind:
+          type: string
+        recipientId:
+          type: string
+        language:
+          type: string
+        data:
+          type: object
+          additionalProperties: true
+        attachmentNames:
+          type: array
+          items:
+            type: string
+        requestsReceived:
+          type: integer
+          description: How often the bank asked with this reference
+        timesSent:
+          type: integer
+          description: How often the service sent the letter. A reference is sent once.
+        sequenceNumber:
+          type: integer
+          description: The place of the letter in the order the service sent its letters, counted from 1. A letter sent later has a higher number.
+    PublishedRates:
+      type: object
+      required: [publicationId, answeredWith]
+      properties:
+        publicationId:
+          type: string
+        answeredWith:
+          type: integer
+          description: The HTTP status of the answer of the bank. 204 means the rates are taken.
+    AgencyInquiry:
+      type: object
+      required: [requestReference, agencyReference, purpose, customerNumber, requestsReceived, answersTaken]
+      properties:
+        requestReference:
+          type: string
+        agencyReference:
+          type: string
+        purpose:
+          type: string
+          description: Why the bank asked, as the request said it
+        customerNumber:
+          type: string
+        requestsReceived:
+          type: integer
+          description: How often the bank asked with this reference
+        answersTaken:
+          type: integer
+          description: How often the bank took a call of the agency with the answer, which means it answered with 2xx
+        lastAnswerStatus:
+          type: integer
+          description: The status the bank answered the last call with. Empty before the first call.

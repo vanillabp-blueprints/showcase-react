@@ -1,0 +1,35 @@
+{
+  "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
+  "version": 1,
+  "cli": { "analytics": false },
+  "newProjectRoot": "projects",
+  "projects": {
+    "dev-shell-test-app": {
+      "projectType": "application",
+      "root": "test-app",
+      "sourceRoot": "test-app",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "test-app/main.ts",
+            "index": "test-app/index.html",
+            "polyfills": [],
+            "tsConfig": "test-app/tsconfig.json",
+            "outputPath": "test-app/dist",
+            "styles": ["@angular/material/prebuilt-themes/azure-blue.css", "@acme/bc-theme/tokens.css", "@acme/bc-theme/rows.css"],
+            "preserveSymlinks": false
+          },
+          "configurations": {
+            "development": { "optimization": false, "extractLicenses": false, "sourceMap": true }
+          },
+          "defaultConfiguration": "development"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "options": { "buildTarget": "dev-shell-test-app:build:development", "host": "127.0.0.1", "port": 5176, "proxyConfig": "proxy.conf.json", "prebundle": false }
+        }
+      }
+    }
+  }
+}

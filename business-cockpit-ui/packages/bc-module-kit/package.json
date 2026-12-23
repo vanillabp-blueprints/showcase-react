@@ -1,0 +1,40 @@
+{
+  "name": "@acme/bc-module-kit",
+  "version": "0.1.0-SNAPSHOT",
+  "description": "What a workflow module installs to bring its parts into the ACME Business Cockpit.",
+  "type": "module",
+  "sideEffects": false,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./check": {
+      "types": "./dist/check.d.ts",
+      "import": "./dist/check.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "bc-check-entries": "bin/bc-check-entries.mjs"
+  },
+  "files": [
+    "dist",
+    "bin"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@acme/bc-types": ">=0.1.0-SNAPSHOT <0.1.1"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3",
+    "@types/node": "24.19.5"
+  }
+}

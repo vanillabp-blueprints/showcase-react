@@ -1,0 +1,203 @@
+openapi: 3.1.0
+info:
+  title: Credit agency callback
+  version: 1.0.0
+  description: The callback of the Credit agency, offered by the bank. Taken from the callbacks of the
+    API of the system.
+servers:
+- url: https://loans.bank.example/callbacks/credit-agency
+paths:
+  /:
+    post:
+      operationId: creditReportReady
+      summary: The agency reports the score (offered by the bank)
+      description: 'The bank answers 204 when it has taken the score. It answers 204 as well when it
+
+        got the same answer before. It answers 404 when it knows neither reference. The
+
+        agency tries again for 24 hours on any other answer.
+
+        '
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreditReport'
+            example:
+              agencyReference: AG-77812093
+              requestReference: CC-2026-004711
+              score: 820
+              reportedAt: '2026-11-19T09:14:03+01:00'
+      responses:
+        '204':
+          description: The bank has taken the score.
+        '404':
+          description: The bank knows neither reference.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Unknown credit check
+                status: 404
+                detail: No credit check with agency reference AG-77812093 is waiting.
+components:
+  securitySchemes:
+    apiKey:
+      type: apiKey
+      in: header
+      name: X-Api-Key
+  responses:
+    BadRequest:
+      description: The request is not valid.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Invalid request
+            status: 400
+            detail: customer.dateOfBirth is missing.
+    Unauthorized:
+      description: The API key is missing or wrong.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Unauthorized
+            status: 401
+            detail: The API key is not valid.
+    Unavailable:
+      description: The agency cannot take requests right now. Try again later.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+          description: Seconds to wait before the next try.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Service unavailable
+            status: 503
+            detail: Maintenance until 06:00.
+  schemas:
+    CreditReportRequest:
+      type: object
+      required:
+      - requestReference
+      - customer
+      - callbackUrl
+      properties:
+        requestReference:
+          type: string
+          description: The bank's reference of the credit check.
+          maxLength: 40
+        purpose:
+          $ref: '#/components/schemas/InquiryPurpose'
+        customer:
+          $ref: '#/components/schemas/Customer'
+        callbackUrl:
+          type: string
+          format: uri
+    InquiryPurpose:
+      type: string
+      description: 'Why the bank asks: for a new loan, for an overdraft, or to monitor a loan the bank
+        has
+
+        already paid out. The agency keeps the reason with the inquiry. Without a purpose the
+
+        agency takes `NEW_CREDIT`.
+
+        '
+      enum:
+      - NEW_CREDIT
+      - OVERDRAFT
+      - PORTFOLIO_MONITORING
+    Customer:
+      type: object
+      required:
+      - customerNumber
+      - firstName
+      - lastName
+      - dateOfBirth
+      - address
+      properties:
+        customerNumber:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        dateOfBirth:
+          type: string
+          format: date
+        address:
+          $ref: '#/components/schemas/Address'
+    Address:
+      type: object
+      required:
+      - street
+      - postalCode
+      - city
+      - country
+      properties:
+        street:
+          type: string
+        postalCode:
+          type: string
+        city:
+          type: string
+        country:
+          type: string
+          description: ISO 3166-1 alpha-2 country code.
+          pattern: ^[A-Z]{2}$
+    CreditReportAccepted:
+      type: object
+      required:
+      - agencyReference
+      - requestReference
+      properties:
+        agencyReference:
+          type: string
+        requestReference:
+          type: string
+    CreditReport:
+      type: object
+      required:
+      - agencyReference
+      - requestReference
+      - score
+      - reportedAt
+      properties:
+        agencyReference:
+          type: string
+        requestReference:
+          type: string
+        score:
+          type: integer
+          minimum: 0
+          maximum: 1000
+          description: Higher is better.
+        reportedAt:
+          type: string
+          format: date-time
+    Problem:
+      type: object
+      description: Problem details as in RFC 9457.
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string

@@ -1,0 +1,82 @@
+openapi: 3.0.3
+info:
+  title: Process driver of 'loan-maintenance'
+  description: >
+    Brings a new case of the module to a state of its process, for the dev shell and for the tests of a
+    user interface. It exists only where the module 'test-driver' is on the classpath and
+    'process-driver.enabled' is true. It has GET requests only, so a person can use it in a browser.
+    The build generates the Java interface 'ProcessDriverApi' from this file, and
+    'ProcessDriverController' implements it.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8090
+tags:
+  - name: process-driver
+    description: Bringing a case to a state of its process
+paths:
+  /loan-maintenance/api/process-driver/states:
+    get:
+      tags:
+        - process-driver
+      operationId: states
+      summary: Lists the states a case can be brought to
+      responses:
+        '200':
+          description: The names of the states
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+  /loan-maintenance/api/process-driver/advance-to:
+    get:
+      tags:
+        - process-driver
+      operationId: advanceTo
+      summary: Brings a new case to a state
+      description: >
+        The answer names the open user task. A state where the workflow ended, or where nothing waits
+        for a person, has none: tell it by the missing id.
+      parameters:
+        - name: state
+          in: query
+          required: true
+          description: The name of the state, one of those 'states' lists
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The case, once it reached the state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reached'
+        '400':
+          description: The state is unknown. The answer lists the known states.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: The case did not reach the state. The answer says why.
+          content:
+            text/plain:
+              schema:
+                type: string
+components:
+  schemas:
+    Reached:
+      type: object
+      required:
+        - state
+      properties:
+        state:
+          type: string
+          description: The state it reached
+        caseId:
+          type: string
+          description: The id of the case, which is the id of the workflow aggregate. Missing while no case exists.
+        userTaskId:
+          type: string
+          description: The id of the user task which is open in this state.

@@ -1,0 +1,47 @@
+# The values for the services of docker-compose.yaml on a developer's machine. These passwords and
+# this key are for local use only. Start the application with the profile "local".
+
+spring:
+  mongodb:
+    # directConnection: the replica set names its member "mongo:27017", a name which resolves only
+    # inside the compose network.
+    uri: mongodb://business-cockpit:business-cockpit@localhost:7017/business-cockpit?directConnection=true
+  security:
+    oauth2:
+      client:
+        registration:
+          keycloak:
+            client-secret: business-cockpit-local
+        provider:
+          keycloak:
+            issuer-uri: http://localhost:8180/realms/business-cockpit
+  mail:
+    host: localhost
+    port: 1025
+
+user-interface:
+  # the nginx image of the UI repository, started on a developer's machine with
+  # "docker run -p 8090:80 <image>". The profile ui-dev-server takes the dev server instead.
+  uri: http://127.0.0.1:8090
+
+bpms-api:
+  username: local
+  password: "{noop}local"
+
+actuator:
+  username: operations
+  password: operations
+
+business-cockpit:
+  application-uri: http://localhost:8080
+  user-directory:
+    keycloak:
+      server-url: http://localhost:8180
+      client-secret: business-cockpit-directory-local
+  jwt:
+    hmacSHA256-base64: bG9jYWwtb25seS1rZXktb2YtdGhlLWFjbWUtY29ja3A=
+  notification:
+    # every 10 seconds instead of every minute, so a test by hand does not wait long
+    interval: PT10S
+    smtp:
+      from: business-cockpit@localhost

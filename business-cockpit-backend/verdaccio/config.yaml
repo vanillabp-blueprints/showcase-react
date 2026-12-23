@@ -1,0 +1,23 @@
+# The local npm registry of a developer's machine, never of a server.
+# The scope @acme stays in this registry. Every other package comes from npmjs.com.
+storage: /verdaccio/storage
+uplinks:
+  npmjs:
+    url: https://registry.npmjs.org/
+packages:
+  # No proxy: a scope @acme on npmjs.com must never mix with the packages of ACME. Anybody may
+  # publish without a login, which is safe on a developer's machine only. Nobody may unpublish, so
+  # a published snapshot stays and the next one gets a higher counter.
+  '@acme/*':
+    access: $all
+    publish: $all
+    # Without this line Verdaccio lets everybody who may publish also unpublish. No user is in the
+    # group nobody, because this registry has no logins.
+    unpublish: nobody
+  '**':
+    access: $all
+    proxy: npmjs
+log:
+  type: stdout
+  format: pretty
+  level: warn

@@ -1,0 +1,9 @@
+# Everything specific to CIB seven, loaded only while the 'cibseven' profile applies. The
+# Maven profile of the same name activates it for the test as well.
+vanillabp:
+  adapters:
+    cibseven:
+      # The same mode as in the application's profile file, so this test runs the
+      # configuration the project ships. Without this line the test would fall back to the
+      # default 'by-adapter' and address CIB seven differently than the application does.
+      name-clash-avoidance: use-prefix

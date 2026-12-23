@@ -1,0 +1,24 @@
+{
+  "name": "@acme/react-test-module",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A workflow module in React for the tests of the cockpit: the loan approval.",
+  "type": "module",
+  "sideEffects": [
+    "./src/visual/*"
+  ],
+  "bc": {
+    "workflowModuleId": "react-test-module"
+  },
+  "scripts": {
+    "build": "node build.mjs && bc-check-entries dist/bc-manifest.json --limit 32kb --metafile meta.json"
+  },
+  "dependencies": {
+    "@acme/bc-module-kit": ">=0.1.0-SNAPSHOT <0.1.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

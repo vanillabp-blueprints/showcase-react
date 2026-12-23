@@ -1,0 +1,359 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.acme.bank</groupId>
+    <artifactId>showcase</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>application</artifactId>
+  <name>The application</name>
+  <description>The Spring Boot application of the loan service: the two workflow modules, the adapters of their ports, the adapter of the BPMS and the cockpit adapter. A profile decides whether the adapters talk to the simulator or to the real systems.</description>
+
+  <dependencies>
+    <!-- The workflow module. It wires itself. -->
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>loan-approval-workflow-module</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>loan-maintenance-workflow-module</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!--
+      The parts of the modules for the cockpit, as JARs. Spring Boot serves META-INF/resources/
+      of every JAR, so the application answers /loan-approval/bc-manifest.json and the files
+      next to it, which the cockpit loads (blueprint cockpit-user-task-application). No code
+      serves them.
+    -->
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>loan-approval-ui</artifactId>
+      <version>${project.version}</version>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>loan-maintenance-ui</artifactId>
+      <version>${project.version}</version>
+      <scope>runtime</scope>
+    </dependency>
+    <!--
+      The adapters of the module's ports. The application chooses them, as it chooses the
+      BPMS adapter. Another adapter for the same port, for another product, is a change of
+      this list and not of the workflow module.
+    -->
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>core-banking-adapter</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>credit-agency-adapter</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>partner-bank-adapter</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>e-signature-adapter</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.acme.bank</groupId>
+      <artifactId>correspondence-adapter</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.h2database</groupId>
+      <artifactId>h2</artifactId>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.vanillabp</groupId>
+      <artifactId>test-utils</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!--
+      The workflow modules ask the cockpit who sent a request. The tests ask it, as a person who
+      logged in, which workflow modules it lists. A declaration with the scope 'test' here would
+      win over the compile scope the module brings.
+    -->
+    <dependency>
+      <groupId>io.vanillabp.businesscockpit</groupId>
+      <artifactId>official-gui-api-spring-boot-client</artifactId>
+    </dependency>
+    <!--
+      The adapters of the systems around the application talk REST with it. A declaration with
+      the scope 'test' here would win over the compile scope the adapters bring, and the
+      application would start without the HTTP client.
+    -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-restclient</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.awaitility</groupId>
+      <artifactId>awaitility</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <finalName>showcase-application</finalName>
+    <plugins>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+        <configuration>
+          <excludes>
+            <exclude>
+              <groupId>org.projectlombok</groupId>
+              <artifactId>lombok</artifactId>
+            </exclude>
+          </excludes>
+        </configuration>
+      </plugin>
+      <!--
+        The application brings the adapters, so the rule of the parent POM which keeps them
+        out of a workflow module is switched off here.
+      -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>no-adapter-in-a-workflow-module</id>
+            <phase>none</phase>
+          </execution>
+        </executions>
+      </plugin>
+      <!--
+        Two profiles are active in a test: the BPMS profile, as everywhere, and the profile of
+        the systems around the application. The tests run with 'local', like a developer. The
+        integration tests bring up the Business Cockpit with its stack if nobody runs one, and
+        stop what they started. They find its backend next to this project.
+      -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <systemPropertyVariables>
+            <spring.profiles.active>${bpms},local</spring.profiles.active>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-failsafe-plugin</artifactId>
+        <configuration>
+          <systemPropertyVariables>
+            <spring.profiles.active>${bpms},local</spring.profiles.active>
+            <cockpit.backend.folder>${project.basedir}/../../business-cockpit-backend</cockpit.backend.folder>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+
+  <!--
+    This is the only place a BPMS is named: the application decides which adapters are
+    loaded. Per BPMS there are two: the BPMS adapter, which runs the workflows, and the cockpit
+    adapter of the same BPMS, which reports their user tasks to the Business Cockpit. The
+    workflow module does not know and does not care.
+  -->
+  <profiles>
+    <profile>
+      <id>camunda7</id>
+      <activation>
+        <activeByDefault>true</activeByDefault>
+      </activation>
+      <properties>
+        <bpms>camunda7</bpms>
+      </properties>
+      <dependencies>
+        <dependency>
+          <groupId>io.vanillabp</groupId>
+          <artifactId>camunda7-adapter-spring-boot</artifactId>
+          <version>${camunda7-adapter.version}</version>
+        </dependency>
+        <dependency>
+          <groupId>io.vanillabp.businesscockpit</groupId>
+          <artifactId>businesscockpit-camunda7-adapter-spring-boot</artifactId>
+          <version>${businesscockpit.version}</version>
+        </dependency>
+        <!--
+          Camunda's Cockpit, Tasklist and Admin at /camunda. Optional in every sense: the
+          adapter works without it, and an application which does not want the web
+          applications leaves the dependency out.
+        -->
+        <dependency>
+          <groupId>io.vanillabp</groupId>
+          <artifactId>camunda7-adapter-spring-boot-webapps</artifactId>
+          <version>${camunda7-adapter.version}</version>
+        </dependency>
+        <!--
+          The JSON dataformat for the list the model loops over, see 'serialization-format' in
+          application-camunda7.yaml. Its version is the engine version of the adapter.
+        -->
+        <dependency>
+          <groupId>org.camunda.bpm</groupId>
+          <artifactId>camunda-engine-plugin-spin</artifactId>
+          <version>${camunda7-engine.version}</version>
+        </dependency>
+        <dependency>
+          <groupId>org.camunda.spin</groupId>
+          <artifactId>camunda-spin-dataformat-json-jackson</artifactId>
+          <version>${camunda7-engine.version}</version>
+        </dependency>
+      </dependencies>
+    </profile>
+    <profile>
+      <id>camunda8</id>
+      <properties>
+        <bpms>camunda8</bpms>
+      </properties>
+      <dependencies>
+        <dependency>
+          <groupId>io.vanillabp</groupId>
+          <artifactId>camunda8-adapter-spring-boot</artifactId>
+          <version>${camunda8-adapter.version}</version>
+        </dependency>
+        <dependency>
+          <groupId>io.vanillabp.businesscockpit</groupId>
+          <artifactId>businesscockpit-camunda8-adapter-spring-boot</artifactId>
+          <version>${businesscockpit-camunda8.version}</version>
+        </dependency>
+      </dependencies>
+    </profile>
+    <profile>
+      <id>operaton</id>
+      <properties>
+        <bpms>operaton</bpms>
+      </properties>
+      <dependencies>
+        <dependency>
+          <groupId>io.vanillabp</groupId>
+          <artifactId>operaton-adapter-spring-boot</artifactId>
+          <version>${operaton-adapter.version}</version>
+        </dependency>
+        <dependency>
+          <groupId>io.vanillabp.businesscockpit</groupId>
+          <artifactId>businesscockpit-operaton-adapter-spring-boot</artifactId>
+          <version>${businesscockpit.version}</version>
+        </dependency>
+        <!--
+          Operaton's Cockpit, Tasklist and Admin at /operaton. Optional, like the web
+          applications of the camunda7 profile.
+        -->
+        <dependency>
+          <groupId>io.vanillabp</groupId>
+          <artifactId>operaton-adapter-spring-boot-webapps</artifactId>
+          <version>${operaton-adapter.version}</version>
+        </dependency>
+        <!--
+          The JSON dataformat for the list the model loops over, see 'serialization-format' in
+          application-operaton.yaml. Its version is the engine version of the adapter.
+        -->
+        <dependency>
+          <groupId>org.operaton.bpm</groupId>
+          <artifactId>operaton-engine-plugin-spin</artifactId>
+          <version>${operaton-engine.version}</version>
+        </dependency>
+        <dependency>
+          <groupId>org.operaton.spin</groupId>
+          <artifactId>operaton-spin-dataformat-json-jackson</artifactId>
+          <version>${operaton-engine.version}</version>
+        </dependency>
+      </dependencies>
+    </profile>
+    <profile>
+      <id>cibseven</id>
+      <properties>
+        <bpms>cibseven</bpms>
+      </properties>
+      <dependencies>
+        <dependency>
+          <groupId>io.vanillabp</groupId>
+          <artifactId>cibseven-adapter-spring-boot</artifactId>
+          <version>${cibseven-adapter.version}</version>
+        </dependency>
+        <dependency>
+          <groupId>io.vanillabp.businesscockpit</groupId>
+          <artifactId>businesscockpit-cibseven-adapter-spring-boot</artifactId>
+          <version>${businesscockpit-cibseven.version}</version>
+        </dependency>
+        <!--
+          Not here: 'cibseven-adapter-spring-boot-webapps', CIB seven's Cockpit, Tasklist and Admin.
+          Its current version calls a method Spring Framework 7 removed, so the application does
+          not start with it. Add it again when a release of it runs on Spring Boot 4.
+        -->
+        <!--
+          The JSON dataformat for the list the model loops over, see 'serialization-format' in
+          application-cibseven.yaml. Its version is the engine version of the adapter.
+        -->
+        <dependency>
+          <groupId>org.cibseven.bpm</groupId>
+          <artifactId>cibseven-engine-plugin-spin</artifactId>
+          <version>${cibseven-engine.version}</version>
+        </dependency>
+        <dependency>
+          <groupId>org.cibseven.spin</groupId>
+          <artifactId>cibseven-spin-dataformat-json-jackson</artifactId>
+          <version>${cibseven-engine.version}</version>
+        </dependency>
+      </dependencies>
+    </profile>
+    <!--
+      Not a BPMS: puts the process driver into the application, for the dev shell and for the
+      tests of a user interface. Nothing switches it on by itself, and a build for production
+      never names it. The driver still does nothing until 'process-driver.enabled' is true.
+      Name the BPMS next to it, because naming any profile switches off the one which is active
+      by default:
+
+        mvn -Pcamunda7,test-driver -pl application spring-boot:run \
+          -Dspring-boot.run.jvmArguments=-Dprocess-driver.enabled=true
+    -->
+    <profile>
+      <id>test-driver</id>
+      <dependencies>
+        <dependency>
+          <groupId>com.acme.bank</groupId>
+          <artifactId>loan-approval-test-driver</artifactId>
+          <version>${project.version}</version>
+        </dependency>
+        <dependency>
+          <groupId>com.acme.bank</groupId>
+          <artifactId>loan-maintenance-test-driver</artifactId>
+          <version>${project.version}</version>
+        </dependency>
+        <!--
+          The drivers wait with it. The declaration with the scope 'test' above would win over the
+          one the drivers bring, and the application would not start.
+        -->
+        <dependency>
+          <groupId>org.awaitility</groupId>
+          <artifactId>awaitility</artifactId>
+          <scope>compile</scope>
+        </dependency>
+      </dependencies>
+    </profile>
+  </profiles>
+</project>

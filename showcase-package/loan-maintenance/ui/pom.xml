@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.acme.bank</groupId>
+    <artifactId>loan-maintenance</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>loan-maintenance-ui</artifactId>
+  <name>User interface of 'loan-maintenance'</name>
+  <description>The parts of 'loan-maintenance' for the Business Cockpit, as a JAR. The npm project in this folder builds them, and the JAR puts them below META-INF/resources/loan-maintenance/. The application serves them from there: Spring Boot serves META-INF/resources/ of every JAR, and the cockpit loads /loan-maintenance/bc-manifest.json from the application (blueprint cockpit-user-task-application).</description>
+
+  <properties>
+    <!-- '-Dui.skip=true' builds the JAR without running npm, and it holds no parts then. -->
+    <ui.skip>false</ui.skip>
+  </properties>
+
+  <build>
+    <plugins>
+      <!--
+        Builds the parts with npm. The packages of the cockpit have to be installed in
+        node_modules before (npm install from the local registry, see README.md).
+      -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <version>3.7.0</version>
+        <executions>
+          <execution>
+            <id>npm-build</id>
+            <goals>
+              <goal>exec</goal>
+            </goals>
+            <phase>generate-resources</phase>
+            <configuration>
+              <skip>${ui.skip}</skip>
+              <executable>npm</executable>
+              <arguments>
+                <argument>run</argument>
+                <argument>--silent</argument>
+                <argument>build</argument>
+              </arguments>
+              <workingDirectory>${project.basedir}</workingDirectory>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-resources-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>parts-into-the-jar</id>
+            <goals>
+              <goal>copy-resources</goal>
+            </goals>
+            <phase>process-resources</phase>
+            <configuration>
+              <skip>${ui.skip}</skip>
+              <outputDirectory>${project.build.outputDirectory}/META-INF/resources/loan-maintenance</outputDirectory>
+              <resources>
+                <resource>
+                  <directory>${project.basedir}/dist/micro-frontends</directory>
+                </resource>
+              </resources>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

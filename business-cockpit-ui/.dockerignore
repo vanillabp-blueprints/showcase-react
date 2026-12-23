@@ -1,0 +1,4 @@
+# The nginx image needs the built user interface and its configuration only.
+*
+!nginx/
+!packages/ui/dist/

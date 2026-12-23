@@ -1,0 +1,29 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:loan-maintenance-test;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+  jpa:
+    # No database session stays open while a response is written, so every read of an
+    # aggregate happens inside a transaction of the service. Set on purpose, because Spring
+    # Boot warns at every start while it is not set.
+    open-in-view: false
+    hibernate:
+      ddl-auto: create-drop
+# The addresses of the systems around the module are not here. The tests ask where the simulator
+# runs and set them before the application starts.
+process-driver:
+  # The tests bring loan approvals to the states of the process with the driver.
+  enabled: true
+vanillabp:
+  # Every report to the cockpit goes through the outbox first. A short poll interval lets the
+  # test see the reports a moment after they were written. An application keeps the default.
+  outbox:
+    poll-interval: PT0.2S
+logging:
+  level:
+    com.acme.bank: INFO
+loan-maintenance:
+  # The scheduled review starts every thirty seconds, so a test sees it without waiting for the
+  # first of a month. The application starts it on the first day of the month at 06:00.
+  portfolio-review-cron: "0/30 * * * * ?"

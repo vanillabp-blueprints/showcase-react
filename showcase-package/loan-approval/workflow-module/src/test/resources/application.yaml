@@ -1,0 +1,42 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:loan-approval-test;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+  jpa:
+    # No database session stays open while a response is written, so every read of an
+    # aggregate happens inside a transaction of the service. Set on purpose, because Spring
+    # Boot warns at every start while it is not set.
+    open-in-view: false
+    hibernate:
+      ddl-auto: create-drop
+# The addresses of the systems around the module are not here. The tests ask where the simulator
+# runs and set them before the application starts.
+process-driver:
+  # The tests bring loan approvals to the states of the process with the driver.
+  enabled: true
+vanillabp:
+  # Every report to the cockpit goes through the outbox first. A short poll interval lets the
+  # test see the reports a moment after they were written. An application keeps the default.
+  outbox:
+    poll-interval: PT0.2S
+logging:
+  level:
+    com.acme.bank: INFO
+# The durations of the business rules, shortened so a test sees what the timers do. The model has
+# 14 days, the bank's own default is the same.
+loan-approval:
+  offer-valid-for: PT20S
+  # The withdrawal period and the payout run in seconds: 14 and 28 days in the bank, and the run
+  # every working day at 16:00.
+  withdrawal-period: PT3S
+  large-loan-withdrawal-period: PT9S
+  payout-run-cron: "*/5 * * * * *"
+  # The deadline for missing documents: 14 days in the bank.
+  missing-documents-within: PT20S
+  # The agency has 2 days to answer in the bank. A customer it never answers gets the manual rating
+  # after seconds.
+  agency-answer-within: PT8S
+  # A partner bank is reminded after 2 days and its answer is given up after 3 days in the bank.
+  partner-reminder-after: PT6S
+  partner-answer-within: PT14S

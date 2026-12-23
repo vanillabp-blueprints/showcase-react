@@ -1,0 +1,23 @@
+{
+  "name": "@acme/vue-test-module",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A workflow module in Vue for the tests of the cockpit: the car rental.",
+  "type": "module",
+  "sideEffects": [
+    "./src/visual/*"
+  ],
+  "bc": {
+    "workflowModuleId": "vue-test-module"
+  },
+  "scripts": {
+    "build": "node build.mjs && bc-check-entries dist/bc-manifest.json --limit 32kb --metafile meta.json"
+  },
+  "dependencies": {
+    "@acme/bc-module-kit": ">=0.1.0-SNAPSHOT <0.1.1",
+    "vue": "3.5.48"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

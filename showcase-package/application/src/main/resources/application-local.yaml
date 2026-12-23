@@ -1,0 +1,61 @@
+# Every system around the application is the simulator, started with
+#
+#   mvn -pl simulator/application spring-boot:run
+#
+# It answers on one port and plays each system below a path of its own. The adapters are the
+# same as in the profile 'real'. Only these addresses differ.
+core-banking:
+  client:
+    base-url: http://localhost:8079/core-banking
+    read-timeout: PT5S
+credit-agency:
+  client:
+    base-url: http://localhost:8079/credit-agency
+    read-timeout: PT5S
+  # The address the agency calls with a score. The simulator calls this application.
+  callback-url: http://localhost:8090/callbacks/credit-agency/
+partner-bank:
+  client:
+    base-url: http://localhost:8079/partner-bank
+    read-timeout: PT5S
+  # The address the partner banks call with an offer or a refusal. The simulator calls this application.
+  callback-url: http://localhost:8090/callbacks/partner-bank/
+e-signature:
+  client:
+    base-url: http://localhost:8079/e-signature
+    read-timeout: PT5S
+  # The address the e-signature service calls when the customer signs. The simulator calls this application.
+  callback-url: http://localhost:8090/callbacks/e-signature/
+correspondence:
+  client:
+    base-url: http://localhost:8079/correspondence
+    read-timeout: PT5S
+# The process drivers (Maven profile test-driver) call the modules in this application.
+loan-approval-gui-api:
+  client:
+    base-url: http://localhost:8090
+loan-maintenance-gui-api:
+  client:
+    base-url: http://localhost:8090
+process-driver:
+  # Treasury publishes the interest rates when the driver asks the simulator. The real cockpit logs
+  # people in by itself, so the driver plays the user of the dev shell and names no simulated cockpit.
+  simulator-url: http://localhost:8079
+vanillabp:
+  cockpit:
+    rest:
+      # The Business Cockpit, the one which runs on its own (see the README). The account is the
+      # one of 'bpms-api' in its application-local.yaml.
+      base-url: http://localhost:8080
+      authentication:
+        basic: true
+        username: bpms-api
+        password: local-bpms-api-password
+# The workflow modules ask the same cockpit who sent a request (the official GUI API), with the
+# cookie of the user's login, which the library hands on by itself. The address leaves out the path
+# of the API. Without the key a module knows nobody and refuses every call which needs a user.
+spring:
+  http:
+    serviceclient:
+      official-gui-api:
+        base-url: http://localhost:8080

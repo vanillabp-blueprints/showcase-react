@@ -1,0 +1,21 @@
+# Everything specific to Camunda 7, loaded only while the 'camunda7' profile applies. The
+# Maven profile of the same name activates it for the test as well.
+vanillabp:
+  adapters:
+    camunda7:
+      # The same mode as in the application's profile file, so this test runs the
+      # configuration the project ships. Without this line the test would fall back to the
+      # default 'by-adapter' and address Camunda 7 differently than the application does.
+      name-clash-avoidance: use-prefix
+      # The timers of the tests are seconds long, and two timers of one wait (the reminder and the
+      # deadline of a partner bank) must fire one after the other. The engine would poll every 5 to
+      # 60 seconds and fire both in one round. It waits until the next timer is due instead.
+      sleep-until-something-is-due: true
+      # The list the model loops over has no variable type in the engine, so it is stored as an
+      # object. Without a format that object is Java serialization, which the web applications
+      # cannot show. JSON can be read. The SPIN plugin, a dependency of this profile, provides the
+      # format, and the engine learns about the plugin here.
+      serialization-format: application/json
+      engine-plugins:
+        spin:
+          plugin-class: org.camunda.spin.plugin.impl.SpinProcessEnginePlugin

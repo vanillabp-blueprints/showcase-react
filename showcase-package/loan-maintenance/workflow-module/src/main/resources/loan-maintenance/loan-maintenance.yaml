@@ -1,0 +1,55 @@
+# Configuration of the workflow module 'loan-maintenance'.
+#
+# The file is named after the workflow module ID and is loaded automatically, with a lower
+# priority than application.yaml. Everything only this module needs belongs here.
+#
+# What is not here: the addresses of the systems around the module. The module knows them only
+# by their ports. The addresses belong to the adapters, and the application sets them per
+# profile, 'local' for the simulator and 'real' for the real systems.
+vanillabp:
+  workflow-modules:
+    loan-maintenance:
+      # A message may come a moment before the process waits for it: the credit check of a loan
+      # reports its score while the run of "Review loan" for that loan moves on to "Credit check
+      # finished". The engine keeps the message that long and delivers it when the process waits.
+      message-time-to-live: PT10M
+      # What the Business Cockpit has to know about this module. Where the cockpit server is,
+      # is not a matter of the module. The application writes it, below 'vanillabp.cockpit'.
+      # https://github.com/vanillabp/business-cockpit/wiki/Configuration#what-a-workflow-module-tells-the-cockpit
+      cockpit:
+        # Where the cockpit reaches this module. The cockpit serves the module to the browser
+        # below '/wm/loan-maintenance/' and forwards each request to this address. The application
+        # sets the address it runs at per profile.
+        workflow-module-uri: http://localhost:8090/loan-maintenance
+        ui-uri-type: ES_MODULES
+        ui-uri-path: /bc-manifest.json
+        i18n-languages:
+          - en
+          - de
+        # The names in the BPMN files are English. They become the titles in the cockpit.
+        bpmn-description-language: en
+        # Who caused a report: the application says so, with the user the cockpit says is logged in
+        # (a requested review) or the system (a scheduled one).
+        initiator-source: by-application
+      workflows:
+        portfolio_review:
+          # The section "Review loan" runs once per selected loan, so the list of the loans is
+          # declared: the engine counts the entries to know how many runs it starts, and hands each
+          # run one of them. The decision "Loan at risk?" asks whether the loan of its run is in the
+          # list of the loans at risk, so that list is declared as well. Neither is a decision of
+          # its own: the module decides when the score arrives, see Service.finished.
+          declared-aggregate-values:
+            - loanAccountNumbers
+            - atRiskLoanAccountNumbers
+          # The runs of the section run at the same time. Every run writes the row of its own loan
+          # (ReviewedLoan) and never a column the others write. The only attribute of the review
+          # which a run changes is the list of the loans at risk, and that is written by the
+          # transaction which takes the score, with the review locked, so the answers pass one after
+          # the other. VanillaBP cannot see that in the code, so the review is stated here. Whoever
+          # changes the section reads Service.finished and AssessmentService again.
+          concurrent-branches-reviewed: true
+          # Two expressions of the model walk into the application on purpose: the decision "Loan
+          # at risk?" asks the list of the loans at risk whether it holds the loan of the run, and
+          # the timer of the monthly start reads the cron of the property which a demo shortens.
+          # Both are the one place the rule lives in, so the model is meant as it is.
+          accept-expressions-in-the-model: true

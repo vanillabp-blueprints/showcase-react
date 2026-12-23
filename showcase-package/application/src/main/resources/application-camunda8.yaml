@@ -1,0 +1,19 @@
+# Everything specific to Camunda 8, loaded only while the 'camunda8' profile is active. The
+# Maven profile of the same name activates it, so the BPMS is chosen once.
+vanillabp:
+  adapters:
+    camunda8:
+      # Camunda 8 is a remote engine: point this at your cluster.
+      rest-address: http://localhost:8080
+      # The identifiers of this workflow module are prefixed in the BPMS, which keeps modules
+      # apart without a tenant, and a BPMS is licensed per tenant. BPMN files, business code and
+      # configuration keep the plain names, the adapter translates at every boundary. Switching
+      # the mode of a running application is a migration rather than a setting.
+      name-clash-avoidance: use-prefix
+      # With a lease, the cluster takes the answer of the current activation only. The key
+      # has no default. The 8.8 and 8.9 lines accept it and do nothing. On an 8.10 cluster
+      # older than 8.10.10, a leased job can wait a whole job-timeout for nobody, and the
+      # adapter warns at startup. Choose 'do-not-use' there. The cluster never takes a
+      # lease off a job again. The wiki says why:
+      # https://github.com/vanillabp/camunda8-adapter/wiki/Configuration#a-job-somebody-else-holds
+      job-lease: use

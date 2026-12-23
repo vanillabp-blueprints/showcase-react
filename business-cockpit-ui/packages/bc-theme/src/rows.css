@@ -1,0 +1,24 @@
+/*
+ * The colours of the rows of the lists (Q-THEME). The design system has none, so these are the
+ * defaults of MUI 9: a new, a changed and a removed row get the main colour of success, warning and
+ * error as a background, with 12 % opacity in the light look and 24 % in the dark look. An ended row
+ * is grey, and a suspended row has the lighter colour of secondary text. The user interface, the
+ * legend and the dev shells read these custom properties, so a colour changes in one place.
+ */
+:root {
+  --bc-row-new: rgba(46, 125, 50, 0.12);
+  --bc-row-changed: rgba(237, 108, 2, 0.12);
+  --bc-row-removed: rgba(211, 47, 47, 0.12);
+  --bc-row-ended: #eeeeee;
+  --bc-row-suspended-text: rgba(0, 0, 0, 0.6);
+}
+
+/* The dark look. The frame of the user interface sets the attribute when the dark look is on, so
+   the rows follow the same switch as the rest of the page. */
+:root[data-bc-theme='dark'] {
+  --bc-row-new: rgba(102, 187, 106, 0.24);
+  --bc-row-changed: rgba(255, 167, 38, 0.24);
+  --bc-row-removed: rgba(244, 67, 54, 0.24);
+  --bc-row-ended: #424242;
+  --bc-row-suspended-text: rgba(255, 255, 255, 0.7);
+}

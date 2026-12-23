@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="Definitions_overdraft_limit" name="Overdraft limit" namespace="http://camunda.org/schema/1.0/dmn">
+  <!-- Decision table of requirement 8. A row is a range of the credit score (0 to 1000, higher is
+       better), the output is the share of the requested limit in percent. The module rounds the
+       granted limit down to full 100 EUR and rejects a limit below 200 EUR. The first rule which
+       fits decides. The last rule has no condition: a score nobody listed, and so a score below 400,
+       gets no share, the answer which spends no money. The business changes the numbers in this
+       file, not the code. -->
+  <decision id="overdraft_limit" name="Determine overdraft limit">
+    <decisionTable id="DecisionTable_overdraft_limit" hitPolicy="FIRST">
+      <input id="Input_score" label="Credit score">
+        <inputExpression id="InputExpression_score" typeRef="number">
+          <text>score</text>
+        </inputExpression>
+      </input>
+      <output id="Output_share" label="Share of the requested limit in percent" name="sharePercent" typeRef="number" />
+      <rule id="Rule_1">
+        <inputEntry id="Score_1">
+          <text>[750..1000]</text>
+        </inputEntry>
+        <outputEntry id="Out_1">
+          <text>100</text>
+        </outputEntry>
+      </rule>
+      <rule id="Rule_2">
+        <inputEntry id="Score_2">
+          <text>[600..749]</text>
+        </inputEntry>
+        <outputEntry id="Out_2">
+          <text>50</text>
+        </outputEntry>
+      </rule>
+      <rule id="Rule_3">
+        <inputEntry id="Score_3">
+          <text>[400..599]</text>
+        </inputEntry>
+        <outputEntry id="Out_3">
+          <text>25</text>
+        </outputEntry>
+      </rule>
+      <rule id="Rule_4">
+        <inputEntry id="Score_4">
+          <text></text>
+        </inputEntry>
+        <outputEntry id="Out_4">
+          <text>0</text>
+        </outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+</definitions>

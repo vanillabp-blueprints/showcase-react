@@ -1,0 +1,37 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "updateInternalDeps": false,
+  "packageRules": [
+    {
+      "description": "The packages of this repository depend on each other with one version. scripts/set-version.mjs changes it, never Renovate.",
+      "matchPackageNames": ["@acme/**"],
+      "enabled": false
+    },
+    {
+      "description": "React of the user interface, the React dev shell and the React test module, in one pull request.",
+      "matchPackageNames": ["react", "react-dom", "@types/react", "@types/react-dom"],
+      "groupName": "react"
+    },
+    {
+      "description": "Vue of the Vue dev shell and the Vue test module.",
+      "matchPackageNames": ["vue", "vue-tsc", "@vitejs/plugin-vue"],
+      "groupName": "vue"
+    },
+    {
+      "description": "Angular of the Angular dev shell and the Angular test module. Its packages share one version.",
+      "matchPackageNames": ["@angular/**", "@angular-devkit/**", "zone.js"],
+      "groupName": "angular"
+    },
+    {
+      "description": "MUI, the design library of the user interface, with the styling engine it needs.",
+      "matchPackageNames": ["@mui/**", "@emotion/**"],
+      "groupName": "mui"
+    },
+    {
+      "description": "Vuetify, the design library of the Vue dev shell.",
+      "matchPackageNames": ["vuetify"],
+      "groupName": "vuetify"
+    }
+  ]
+}

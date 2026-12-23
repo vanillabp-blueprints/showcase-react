@@ -1,0 +1,29 @@
+{
+  "name": "@acme/bc-module-host",
+  "version": "0.1.0-SNAPSHOT",
+  "description": "The registry and the loader of workflow module parts in the ACME Business Cockpit.",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node --test \"test/*.test.mjs\""
+  },
+  "dependencies": {
+    "@acme/bc-module-kit": ">=0.1.0-SNAPSHOT <0.1.1"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3"
+  }
+}

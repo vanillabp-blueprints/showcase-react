@@ -1,0 +1,35 @@
+# The real systems. The addresses come from the environment of the deployment.
+core-banking:
+  client:
+    base-url: ${CORE_BANKING_URL}
+    read-timeout: PT5S
+credit-agency:
+  client:
+    base-url: ${CREDIT_AGENCY_URL}
+    read-timeout: PT5S
+  # The address the agency calls with a score: this application, as the agency reaches it.
+  callback-url: ${CREDIT_AGENCY_CALLBACK_URL}
+partner-bank:
+  client:
+    base-url: ${PARTNER_BANK_URL}
+    read-timeout: PT5S
+  # The address the partner banks call with an offer or a refusal: this application, as the partner banks reach it.
+  callback-url: ${PARTNER_BANK_CALLBACK_URL}
+e-signature:
+  client:
+    base-url: ${E_SIGNATURE_URL}
+    read-timeout: PT5S
+  # The address the e-signature service calls when the customer signs: this application, as the service reaches it.
+  callback-url: ${E_SIGNATURE_CALLBACK_URL}
+correspondence:
+  client:
+    base-url: ${CORRESPONDENCE_URL}
+    read-timeout: PT5S
+vanillabp:
+  cockpit:
+    rest:
+      base-url: ${BUSINESS_COCKPIT_URL}
+      authentication:
+        basic: true
+        username: ${BUSINESS_COCKPIT_USERNAME}
+        password: ${BUSINESS_COCKPIT_PASSWORD}

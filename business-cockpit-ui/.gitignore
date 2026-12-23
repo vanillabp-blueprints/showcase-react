@@ -1,0 +1,41 @@
+node_modules/
+dist/
+
+# The OpenAPI files come out of the cockpit jars at every build.
+openapi/
+
+# Generated at every build from the OpenAPI files, never committed.
+packages/*/src/generated/
+packages/*/src/api/generated/
+
+# The UI jar and its pom.
+jars/target/
+
+# Results of the end-to-end tests.
+test-results/
+playwright-report/
+
+# The types of the simulator, generated from the OpenAPI files.
+e2e/simulator/generated/
+
+# Written by the build of each test module: its build id, its metafile and the cache of the Angular CLI.
+e2e/modules/*/src/bc-build.*
+e2e/modules/*/meta.json
+e2e/modules/*/.angular/
+
+# The cache of the Angular CLI and the build of the dev shells' test applications.
+packages/*/.angular/
+packages/*/test-app/dist/
+
+# The clone of the VanillaBP kit for the conformance test (its build lands in dist/conformance).
+.conformance-kit/
+
+# The folder of the local Maven repository server (jars/local-maven-server.mjs).
+jars/repository/
+
+# The clone and the builds of the Business Cockpit blueprints for the test against a running cockpit.
+.blueprints/
+e2e/probes/.work/
+e2e/probes/cells/modules/angular/src/build.ts
+e2e/probes/cells/modules/angular/.angular/
+e2e/probes/cells/modules/angular/dist/

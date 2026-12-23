@@ -1,0 +1,190 @@
+openapi: 3.1.0
+info:
+  title: Partner bank callback
+  version: 1.0.0
+  description: The callback of the Partner bank, offered by the bank. Taken from the callbacks of the
+    API of the system.
+servers:
+- url: https://loans.bank.example/callbacks/partner-bank
+paths:
+  /:
+    post:
+      operationId: partnerAnswered
+      summary: The partner bank answers with an offer or a refusal (offered by the bank)
+      description: 'The bank answers 204 when it has taken the answer, also for a repeated answer. It
+
+        answers 409 when the answer came after the deadline of 3 days, and then does not
+
+        take it. It answers 404 when it knows neither reference.
+
+        '
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartnerAnswer'
+            examples:
+              offer:
+                value:
+                  partnerReference: N-2026-55120
+                  requestReference: LR-2026-000123-PB-NORTH
+                  answer: OFFER
+                  fundingMarginPercent: 1.1
+                  shareAmount: 75000.0
+                  validUntil: '2026-12-19'
+              refusal:
+                value:
+                  partnerReference: E-883-2026
+                  requestReference: LR-2026-000123-PB-EAST
+                  answer: REFUSAL
+                  refusalReason: Our limit for this sector is used up.
+      responses:
+        '204':
+          description: The bank has taken the answer.
+        '404':
+          description: The bank knows neither reference.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Unknown offer request
+                status: 404
+                detail: No offer request N-2026-55120 is known.
+        '409':
+          description: The deadline has passed. The answer is not taken.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Too late
+                status: 409
+                detail: The deadline for LR-2026-000123-PB-NORTH ended on 2026-11-22.
+components:
+  securitySchemes:
+    clientCertificate:
+      type: mutualTLS
+  responses:
+    BadRequest:
+      description: The request is not valid.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Invalid request
+            status: 400
+            detail: shareAmount must be positive.
+    Unavailable:
+      description: The partner bank cannot take requests right now. Try again later.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Service unavailable
+            status: 503
+            detail: Try again in 10 minutes.
+  schemas:
+    OfferRequest:
+      type: object
+      required:
+      - requestReference
+      - loanRequestNumber
+      - shareAmount
+      - loanAmount
+      - currency
+      - termMonths
+      - riskClass
+      - creditScore
+      - callbackUrl
+      properties:
+        requestReference:
+          type: string
+          description: The bank's reference. One per loan request and partner bank.
+        loanRequestNumber:
+          type: string
+        shareAmount:
+          type: number
+          description: The share the partner bank shall take, half of the loan amount.
+        loanAmount:
+          type: number
+        currency:
+          type: string
+          enum:
+          - EUR
+        termMonths:
+          type: integer
+          minimum: 12
+          maximum: 120
+        riskClass:
+          type: string
+          enum:
+          - LOW
+          - MEDIUM
+          - HIGH
+        creditScore:
+          type: integer
+          minimum: 0
+          maximum: 1000
+        callbackUrl:
+          type: string
+          format: uri
+    OfferRequestAccepted:
+      type: object
+      required:
+      - partnerReference
+      - requestReference
+      properties:
+        partnerReference:
+          type: string
+        requestReference:
+          type: string
+    PartnerAnswer:
+      type: object
+      required:
+      - partnerReference
+      - requestReference
+      - answer
+      properties:
+        partnerReference:
+          type: string
+        requestReference:
+          type: string
+        answer:
+          type: string
+          enum:
+          - OFFER
+          - REFUSAL
+        fundingMarginPercent:
+          type: number
+          description: Only for OFFER. The margin the partner bank asks for its share. Lower is better
+            for the bank.
+        shareAmount:
+          type: number
+          description: Only for OFFER. Must be the share amount of the request, or the offer is not valid.
+        validUntil:
+          type: string
+          format: date
+          description: Only for OFFER.
+        refusalReason:
+          type: string
+          description: Only for REFUSAL.
+    Problem:
+      type: object
+      description: Problem details as in RFC 9457.
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
