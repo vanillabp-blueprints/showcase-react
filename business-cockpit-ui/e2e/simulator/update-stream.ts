@@ -53,7 +53,7 @@ export function openUpdateStream(response: ServerResponse) {
   }
   setTimeout(() => {
     if (openStreams.has(response)) {
-      send(response, 'ping', { id: 'ping', name: 'ping' });
+      send(response, 'ping', {});
     }
   }, 300);
 }
