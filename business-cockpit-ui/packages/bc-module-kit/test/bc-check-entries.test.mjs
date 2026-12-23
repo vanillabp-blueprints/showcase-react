@@ -2,7 +2,7 @@
 // data entry with the files it imports is too large or carries a framework.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkEntries, parseLimit, DEFAULT_LIMIT_BYTES } from '@acme/bc-module-kit/check';
+import { checkEntries, importsOf, parseLimit, DEFAULT_LIMIT_BYTES } from '@acme/bc-module-kit/check';
 import { aBuiltModule, columnsEntry, runTheScript } from './fixtures.mjs';
 
 const aCleanModule = () =>
@@ -166,4 +166,34 @@ test('PKG-041 an entry named with --data-entry is checked like the data entries 
   const withTheOption = runTheScript(['dist/bc-manifest.json', '--data-entry', 'PriceChart'], folder);
   assert.equal(withTheOption.exitCode, 1);
   assert.match(withTheOption.output, /data entry 'PriceChart' imports 'lit'/);
+});
+
+test('PKG-039 the check finds imports over several lines and skips what only looks like one', () => {
+  const source = [
+    "import {\n  a,\n  b as c,\n} from './a.js';",
+    'import * as all from "./b.js"',
+    'export{d}from"./c.js"',
+    'export class X {}\nimport "./d.js"',
+    'reimport("./no.js"); export default "./no-default.js";',
+    'x.import "./no-member.js"; import from;',
+    'const later = import("./e.js");',
+  ].join('\n');
+  assert.deepEqual(importsOf(source).sort(), ['./a.js', './b.js', './c.js', './d.js', './e.js']);
+});
+
+test('PKG-039 a long hostile file or limit does not keep the check busy', () => {
+  const length = 100_000;
+  const hostileInputs = [
+    () => importsOf(`import${'\t'.repeat(length)}`),
+    () => importsOf('import '.repeat(length)),
+    () => importsOf(`import{${'a,'.repeat(length)}`),
+    () => importsOf(`"${'import '.repeat(length)}`),
+    () => assert.throws(() => parseLimit(`9${' '.repeat(length)}x`)),
+  ];
+  for (const readTheInput of hostileInputs) {
+    const start = performance.now();
+    readTheInput();
+    assert.ok(performance.now() - start < 1000, `took ${Math.round(performance.now() - start)} ms`);
+  }
+  assert.equal(parseLimit(' 32 kb '), 32 * 1024);
 });

@@ -49,7 +49,9 @@ export function parseLimit(value: string | number): number {
   if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
     return Math.floor(value);
   }
-  const parts = /^\s*(\d+(?:\.\d+)?)\s*(b|kb|mb)?\s*$/i.exec(String(value));
+  // Trimmed first, so the expression has one place for blanks. With two of them, a long row of blanks
+  // could be split in many ways, and the check would take quadratic time.
+  const parts = /^(\d+(?:\.\d+)?)\s*(b|kb|mb)?$/i.exec(String(value).trim());
   if (!parts) {
     throw new TypeError(`The limit '${value}' is not a size. Write it as 32kb, 0.5mb or a number of bytes.`);
   }
@@ -62,20 +64,66 @@ export function findFrameworkCode(source: string): string[] {
   return [...new Set(frameworks)];
 }
 
-// `import x from './a.js'`, `import './a.js'`, `export { x } from './a.js'`, also minified as
-// `import{x}from"./a.js"`, and `import('./a.js')` with a fixed string.
-const staticImport = /(?:^|[^\w$.])(?:import|export)\s*(?:[\w$*{}\s,]*?\bfrom\s*)?(['"])([^'"\n]+)\1/g;
+// `import('./a.js')` with a fixed string.
 const dynamicImport = /(?:^|[^\w$.])import\s*\(\s*(['"`])([^'"`$\n]+)\1\s*\)/g;
+
+const quotedText = /(['"])([^'"\n]+)\1/g;
+// What may stand between `import` or `export` and the quoted file.
+const partOfTheClause = /[\w$*{}\s,]/;
+const partOfALongerName = /[\w$.]/;
+
+function isTheKeywordAt(source: string, index: number): boolean {
+  return (source.startsWith('import', index) || source.startsWith('export', index))
+    && (index === 0 || !partOfALongerName.test(source[index - 1]));
+}
+
+/** Whether the quote belongs to `import './a.js'` or to `import ... from './a.js'`, also with `export`. */
+function opensAStaticImport(source: string, quote: number): boolean {
+  let clauseStart = quote;
+  while (clauseStart > 0 && partOfTheClause.test(source[clauseStart - 1])) {
+    clauseStart -= 1;
+  }
+  let clauseEnd = quote;
+  while (clauseEnd > clauseStart && /\s/.test(source[clauseEnd - 1])) {
+    clauseEnd -= 1;
+  }
+  if (clauseEnd - 'import'.length >= clauseStart && isTheKeywordAt(source, clauseEnd - 'import'.length)) {
+    return true;
+  }
+  const from = clauseEnd - 'from'.length;
+  if (from < clauseStart || !source.startsWith('from', from) || (from > 0 && /\w/.test(source[from - 1]))) {
+    return false;
+  }
+  for (let index = clauseStart; index + 'import'.length <= from; index += 1) {
+    if (isTheKeywordAt(source, index)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// `import x from './a.js'`, `import './a.js'`, `export { x } from './a.js'`, also minified as
+// `import{x}from"./a.js"`. The search starts at the quoted text and reads back. An expression which
+// starts at every `import` would read the same text again for each of them, and a hostile file could
+// keep it busy for minutes.
+function staticImportsOf(source: string): string[] {
+  const files: string[] = [];
+  quotedText.lastIndex = 0;
+  for (let found = quotedText.exec(source); found; found = quotedText.exec(source)) {
+    if (opensAStaticImport(source, found.index)) {
+      files.push(found[2]);
+    } else {
+      // This quote may close a text before it, so the next one may start at the quote behind.
+      quotedText.lastIndex = found.index + 1;
+    }
+  }
+  return files;
+}
 
 /** The imports a file names: static ones and dynamic ones with a fixed string. */
 export function importsOf(source: string): string[] {
-  const found = new Set<string>();
-  for (const pattern of [staticImport, dynamicImport]) {
-    for (const match of source.matchAll(pattern)) {
-      found.add(match[2]);
-    }
-  }
-  return [...found];
+  const dynamicImports = [...source.matchAll(dynamicImport)].map((match) => match[2]);
+  return [...new Set([...staticImportsOf(source), ...dynamicImports])];
 }
 
 const isRelative = (specifier: string) => specifier.startsWith('./') || specifier.startsWith('../');
