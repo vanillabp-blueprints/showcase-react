@@ -8,7 +8,8 @@ mounted, because BuildKit, the default builder of Docker, did not work on the ma
 
 The image itself was built on 2026-12-23 with the classic builder of Docker
 (`DOCKER_BUILDKIT=0 sh plan/checks/S74.sh`). It built without a change, and the 5 tests of
-`nginx/nginx-image.test.mjs` passed against it.
+`nginx/nginx-image.test.mjs` passed against it. The run against the running cockpit was repeated the
+same day with this image, and with the backend on Spring Boot 4.2.1: 70 of 70 passed.
 
 Command against the running cockpit:
 `BC_COCKPIT_URL=http://localhost:8080 npx playwright test --project chromium`, 70 of 70 passed:
