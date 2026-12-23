@@ -551,3 +551,10 @@ Where: `references/module-loading.md`, section "Cells drawn by a workflow module
 Found while: probing cells drawn by a React, a Vue and an Angular module in the list of the React cockpit (MEASUREMENTS.md, part A)
 The problem: the text called the direction "one framework runtime per module and many mounts" unproven. In the React cockpit it worked for every pair and for Vue and Angular side by side: at most 18 cells at once with 30,000 rows, 1 to 2 MB more heap after 32,000 mounts, no frame over 50 ms while scrolling, a click shown within 12 ms (29 ms with zoneless Angular), and no state kept by a cell.
 The fix: a short paragraph with the result. The rule stays: not asked and not generated until the comparison with Module Federation and other cockpit frameworks is done.
+
+## F-70 The skill forbids the BOM of Spring Cloud, but a newer Spring Boot needs it
+
+Where: `references/backend.md`, section "The parent pom"
+Found while: moving the backend from Spring Boot 4.1.3 to 4.2.1
+The problem: the text says the application chooses its Spring Boot itself, and also "Do not import `spring-cloud-dependencies`". Cockpit 1.0.0 brings the gateway of the Spring Cloud train 2025.1, which accepts Spring Boot 4.0 and 4.1 only. On 4.2.1 the start ended with `CompatibilityNotMetException`.
+The fix: the ban holds for the Spring Boot of the cockpit only. A new section "A newer Spring Boot" says to import the train built for the chosen Spring Boot, 2026.0 for 4.2. With it all 32 integration tests of the backend pass.
