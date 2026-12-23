@@ -207,10 +207,18 @@ export class DevShell<Component> {
   }
 
   async #signedInUser(): Promise<CurrentUser | undefined> {
-    // The cockpit answers the user with the groups of the group hierarchies as well, and an empty
-    // answer for nobody.
-    const answer = await this.#clients.currentUser.currentUser().catch(() => undefined);
-    return answer && (answer as CurrentUser).id ? (answer as CurrentUser) : undefined;
+    // The simulator answers the user with the groups of the group hierarchies as well. While no user
+    // is chosen it answers 401, as the cockpit does. The simulator of VanillaBP 1.0.0 answers 200
+    // without a body instead.
+    try {
+      const answer = await this.#clients.currentUser.currentUser();
+      return answer && (answer as CurrentUser).id ? (answer as CurrentUser) : undefined;
+    } catch (error) {
+      if (statusOf(error) !== 401) {
+        this.#report(`The simulator does not say which user is chosen: ${String(error)}`);
+      }
+      return undefined;
+    }
   }
 
   navigate = (path: string): void => {

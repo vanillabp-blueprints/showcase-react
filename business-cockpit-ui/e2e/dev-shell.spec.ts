@@ -362,6 +362,25 @@ for (const devShell of devShells) {
       expect(errors).toEqual([]);
     });
 
+    test('DS-012 a 401 and an empty answer mean that no user is chosen, any other error is reported', async ({ page }) => {
+      const currentUserPath = '**/official-api/gui/api/v1/app/current-user';
+      const errors = collectConsoleErrors(page);
+      const statusOfTheAnswer = page.waitForResponse(currentUserPath).then((response) => response.status());
+      await openTheDevShell(page, devShell);
+      expect(await statusOfTheAnswer).toBe(401);
+      await expect(page.getByTestId('user-choice')).toContainText('No user');
+
+      // The simulator of VanillaBP 1.0.0 answers this way.
+      await page.route(currentUserPath, (route) => route.fulfill({ status: 200, body: '' }), { times: 1 });
+      await openTheDevShell(page, devShell);
+      await expect(page.getByTestId('user-choice')).toContainText('No user');
+      expect(errors).toEqual([]);
+
+      await page.route(currentUserPath, (route) => route.fulfill({ status: 500, body: '' }), { times: 1 });
+      await openTheDevShell(page, devShell);
+      await expect.poll(() => errors.join('\n')).toContain('does not say which user is chosen');
+    });
+
     test('DS-013 every extension point can be tried', async ({ page }) => {
       const errors = collectConsoleErrors(page);
       await registerModule(page.request, devShell.module.id);

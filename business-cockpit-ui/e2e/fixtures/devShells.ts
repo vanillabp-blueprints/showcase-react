@@ -6,7 +6,7 @@
 // The controls come from three design libraries (MUI, Vuetify, Angular Material). They all carry
 // the same test ids and ARIA roles, so one helper serves all three.
 
-import { expect, type Page } from '@playwright/test';
+import { expect, type ConsoleMessage, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { angularModule, reactModule, vueModule, type TestModule } from './modules.ts';
@@ -101,14 +101,19 @@ export function reportWorkflowOfTheModule(page: Page, devShell: DevShellUnderTes
 /**
  * Collects the console errors of the page; a test expects none. A file of another origin which
  * did not load, the web font of the theme for example, says something about the network of the
- * test machine and not about the dev shell, so it does not count.
+ * test machine and not about the dev shell, so it does not count. Neither does the 401 to the
+ * question for the current user: it is the normal answer while no user is chosen, and Chromium logs
+ * it all the same.
  */
 export function collectConsoleErrors(page: Page) {
   const errors: string[] = [];
   const isOfAnotherOrigin = (url: string) => url.startsWith('http') && !url.startsWith('http://127.0.0.1') && !url.startsWith('http://localhost');
+  const isTheAnswerForNoUser = (message: ConsoleMessage) =>
+    message.text().includes('status of 401') && message.location().url.endsWith('/official-api/gui/api/v1/app/current-user');
   page.on('console', (message) => {
     if (message.type() !== 'error') return;
     if (message.text().startsWith('Failed to load resource') && isOfAnotherOrigin(message.location().url)) return;
+    if (isTheAnswerForNoUser(message)) return;
     errors.push(`${message.text()} at ${message.location().url}`);
   });
   page.on('pageerror', (error) => errors.push(error.message));

@@ -61,11 +61,10 @@ test('AUTH-002 after a 401 of current-user the browser goes to the login', async
   expect(statusOfCurrentUser).toBe(401);
 });
 
-test('without a chosen user the simulator for the dev shells answers 200 without a body', async ({ request }) => {
+test('without a chosen user the simulator answers 401 to the dev shells as well', async ({ request }) => {
   const answer = await request.get('/official-api/gui/api/v1/app/current-user');
 
-  expect(answer.status()).toBe(200);
-  expect(await answer.text()).toBe('');
+  expect(answer.status()).toBe(401);
 });
 
 test('AUTH-003 after the login the user interface shows the user', async ({ page }) => {
