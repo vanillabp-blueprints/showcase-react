@@ -2,10 +2,13 @@
 
 Run: 2026-12-22, against the backend of `business-cockpit-backend` with `docker compose up` and the
 profile `local` on http://localhost:8080, the user interface in nginx on port 8090, and the
-Business Cockpit blueprints as workflow modules. The nginx image could not be built on this machine
-(`docker build` ends with a containerd timeout), so the official image `nginx:1.30.9-alpine` ran
-with `nginx/default.conf` and `packages/ui/dist` mounted. The tests of the image itself
-(`plan/checks/S74.sh`) need a run once `docker build` works.
+Business Cockpit blueprints as workflow modules. In this run the official image
+`nginx:1.30.9-alpine` served the user interface, with `nginx/default.conf` and `packages/ui/dist`
+mounted, because BuildKit, the default builder of Docker, did not work on the machine.
+
+The image itself was built on 2026-12-23 with the classic builder of Docker
+(`DOCKER_BUILDKIT=0 sh plan/checks/S74.sh`). It built without a change, and the 5 tests of
+`nginx/nginx-image.test.mjs` passed against it.
 
 Command against the running cockpit:
 `BC_COCKPIT_URL=http://localhost:8080 npx playwright test --project chromium`, 70 of 70 passed:

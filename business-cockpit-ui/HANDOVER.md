@@ -55,9 +55,9 @@ running cockpit (70 tests).
 
 ## What is not finished
 
-- Docker could not build images on the machine of this run. So the nginx image ran as the official
-  nginx image with the configuration and the built files mounted. The build of the image and its
-  test `nginx/nginx-image.test.mjs` need a run once `docker build` works again.
+- The nginx image builds and passes its own tests, `nginx/nginx-image.test.mjs`. The run against the
+  running cockpit used the official nginx image with the configuration and the built files mounted,
+  so the built image has not yet served a running cockpit.
 - Scrolling through 30,000 rows with the heap limit, the dev shell, and the tests that need a
   second logged-in user or a million rows ran against the simulator only. Against the running
   cockpit they would need 30,000 reports and a second login through Keycloak in the test.

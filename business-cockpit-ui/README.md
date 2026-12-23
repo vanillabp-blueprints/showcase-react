@@ -4,6 +4,23 @@ This repository holds the user interface of the ACME Business Cockpit and the li
 workflow modules use: the types, the module kit, the module host and the theme. It is one npm
 repository with npm workspaces. It needs Node 24 or newer, and no Java.
 
+1. [Building](#building)<br>
+   Build every package and the UI jar.
+2. [Publishing](#publishing)<br>
+   Publish the packages to the local npm registry, and release them.
+3. [The nginx image](#the-nginx-image)<br>
+   Build the image that serves the user interface in a deployment.
+4. [Developing against the simulator](#developing-against-the-simulator)<br>
+   Work on the user interface without Java and without a backend.
+5. [Developing against the backend](#developing-against-the-backend)<br>
+   Work on the user interface with the real login and the real GUI API.
+6. [Trying it by hand](#trying-it-by-hand)<br>
+   Start the whole cockpit with demo data, step by step.
+7. [Running the end-to-end tests against a running cockpit](#running-the-end-to-end-tests-against-a-running-cockpit)<br>
+   Which tests can run against a real backend, and how.
+8. [Measurements](#measurements)<br>
+   What the lists and the parts of the modules cost.
+
 ## Building
 
 ```bash
@@ -136,7 +153,8 @@ nginx image, 8180 Keycloak and 8025 Mailpit.
    cd ..
    ```
 
-   When `docker build` does not work on your machine, run the official nginx image with the
+   When `docker build` does not work on your machine, try the classic builder of Docker first:
+   `DOCKER_BUILDKIT=0 docker build ...`. Or run the official nginx image with the
    configuration and the built files of this repository instead. It serves the same files:
 
    ```bash
